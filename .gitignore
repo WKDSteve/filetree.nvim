@@ -12,3 +12,5 @@ docs/map/
 
 # Checkouts of the generated CI workflow (ci.workflow.checkouts in .testing.lua).
 .deps/
+# Pictures of the test sheets' shot steps.
+TESTS/sheets/out/

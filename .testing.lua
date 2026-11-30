@@ -5,6 +5,12 @@
 return {
   -- Lua module root of the project.
   plugin = "filetree",
+  -- A test sheet is one busted case (TESTS/sheets_spec.lua), all its steps share `case_ms`.
+  -- native-real-config starts the installed config (lazy.nvim, lua_ls, gitsuite) and takes four
+  -- pictures: 10 s were too short even at normal priority, 30 s at low priority (2026-11-30). The
+  -- sheets run in one file, so `file_ms` holds all of them (about 20 sheets). A real config may
+  -- take 60 s to start (testing.nvim docs/SHEETS.md).
+  timeouts = { case_ms = 60000, file_ms = 300000 },
   -- How the spec files are run: "auto" = sniffed per file, "h" = on the project's own TESTS/harness.lua,
   -- "script" = a self-running script in its own process.
   -- TESTS/sheets_spec.lua is busted style: one case per test sheet (`sheet:<id>`, testing sheets report).
@@ -81,6 +87,8 @@ return {
       "filetree-helper",
       -- TESTS/grep_in_dir_fallback_spec.lua runs grep_in_dir's grep fallback for real (rg hidden).
       "grep",
+      -- draws the picture of a test sheet's `shot` step (TESTS/sheets/native-real-config.sheet.lua).
+      "node",
     },
   },
   -- "c" = child started from a -c command (v:vim_did_enter is 0, <cword> works),
