@@ -139,6 +139,11 @@ return {
     { shot = "gB" },
 
     -- the view symbols with the real lua_ls
+    -- gB left the tree window; for 3 s close_on_open takes the next file shown for an open from the
+    -- tree and closes it, unless a key was typed in between. A person always types one before the
+    -- next file; the :edit below comes from Lua, so the sheet types the key itself. Without it the
+    -- tree closed right after the switch below whenever the gB picture took less than 3 s.
+    { keys = "<Esc>", note = "a key after gB, as a person types before opening the next file" },
     {
       lua = [[vim.cmd("silent! only"); vim.cmd.edit(vim.fn.fnameescape(_G.file))
       _G.W(); _G.sw.switch("symbols")]],
