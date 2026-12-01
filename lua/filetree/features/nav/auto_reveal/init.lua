@@ -6,7 +6,10 @@
 ---   1. Scrolls to the file's line if it is already rendered (cheap).
 ---   2. Otherwise expands collapsed parent directories to reveal it, within
 ---      the tree's CURRENT root (adapter.open_reveal is called with that
----      root pinned) -- so the tree's root stays where it was.
+---      root pinned) -- so the tree's root stays where it was. Unless a root
+---      provider (`filetree.roots`) gives a narrower root inside it (a case
+---      folder inside the repository the tree shows): then the tree re-roots
+---      there, as the tree toggle does.
 ---   3. When the file lives OUTSIDE the current root: re-roots the tree to
 ---      wherever filetree.util.target_dir resolves for that file (the same
 ---      resolver cwd_sync uses, so both agree on the target), unless
@@ -255,12 +258,48 @@ local function do_open_reveal(path, root)
   end
 end
 
+---The root a provider of `filetree.roots` gives for `path` when it lies strictly inside the tree's current `root`
+---(a case folder inside the repository the tree shows), or nil. nil too when the tree already sits at that root or
+---below it (the person went into a sub folder: that stays), with `follow_root = false`, while cwd_sync does its own
+---reveal, and while a cwd_mode policy decides the root (`lock`, `manual`, ...: a pin wins).
+---@internal
+---@param path string
+---@param root string  the tree's current root
+---@return string?
+local function provided_root(path, root)
+  if not _cfg.follow_root then return nil end
+  local roots = require("filetree.roots")
+  if not roots.any() then return nil end
+  local dir = roots.resolve(path)
+  if type(dir) ~= "string" or dir == "" then return nil end
+  if under_root(root, dir) or not under_root(dir, root) or not under_root(path, dir) then
+    return nil
+  end
+  local cwd_sync = require("filetree.features").require("cwd_sync")
+  if cwd_sync and cwd_sync.reveal_active() then return nil end
+  if policy_decision(path) then return nil end
+  return dir
+end
+
 ---Move the tree cursor onto `path`, expanding parents if it takes that. No
 ---guards: every caller has already decided that a reveal is wanted.
 ---@internal
 ---@param path string
 local function reveal_to(path)
   if not _adapter then return end
+
+  -- A root provider's narrower root first: a case folder inside the repository the tree shows is the root
+  -- `tree_toggle`, `cwd_mode` and `target_dir` give that file, so following the buffer lands there too -- not
+  -- inside the repository, with the root left where it was (and, for a folder created a moment ago, the cursor
+  -- left wherever the expansion stopped).
+  if type(_adapter.get_root_path) == "function" and type(_adapter.open_reveal) == "function" then
+    local current = _adapter.get_root_path()
+    local narrower = current and current ~= "" and provided_root(path, current)
+    if narrower then
+      do_open_reveal(path, narrower)
+      return
+    end
+  end
 
   -- Fast path: the file is already rendered (its parent dirs are expanded) —
   -- just move the tree cursor to it (cheap; the adapter caches the path→line map).

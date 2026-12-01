@@ -719,7 +719,11 @@ Reveal per buffer switch:
      path→line map.
   2. Otherwise, if the file IS under the tree's CURRENT root, expand collapsed
      parent directories to reveal it (`adapter.open_reveal` is called with
-     that same root pinned) — the root itself stays put.
+     that same root pinned) — the root itself stays put. Except when a root
+     provider (`filetree.roots`, e.g. casedesk.nvim's case folders) gives a
+     narrower root for the file inside the current one: the tree re-roots
+     there first, as the tree toggle does (unless `follow_root = false`, a
+     cwd_mode pin, or the tree already sits at or below that root).
   3. If the file lives OUTSIDE the current root: re-roots the tree to
      wherever it resolves via the same directory logic cwd_sync uses (see
      |filetree-cwd-sync|'s "project root is resolved in this order" list),

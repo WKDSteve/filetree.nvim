@@ -2235,6 +2235,53 @@ do
   vim.cmd("edit " .. vim.fn.fnameescape(inside_file))
   ar.reveal_current()
 
+  -- A root provider's narrower root inside the tree's root (a case folder inside the repository the tree
+  -- shows, casedesk.nvim): following the buffer re-roots the tree there, as tree_toggle does; it used to
+  -- expand within the repository and keep its root. A tree already inside that root (a sub folder) stays.
+  do
+    local roots = require("filetree.roots")
+    local case_dir = root_dir .. "/inside"
+    vim.fn.mkdir(case_dir .. "/sub", "p")
+    local deep_file = case_dir .. "/sub/c.lua"
+    vim.fn.writefile({ "x" }, deep_file)
+    roots.register("gaps27-case", function(p)
+      p = p:gsub("\\", "/")
+      if p == case_dir or p:sub(1, #case_dir + 1) == case_dir .. "/" then return case_dir end
+      return nil
+    end)
+    local seen = {}
+    stub.open_reveal = function(path, _parent_levels, reveal_root)
+      seen[#seen + 1] = { path = path, root = reveal_root and reveal_root:gsub("\\", "/") }
+    end
+    vim.cmd("edit " .. vim.fn.fnameescape(inside_file))
+    ar.reveal_current()
+    eq(
+      "auto_reveal: a provider's case root inside the tree's root re-roots the tree at the case",
+      seen[1] and seen[1].root,
+      case_dir
+    )
+    -- the tree already in a sub folder of the case: it stays there
+    seen = {}
+    local root_of = stub.get_root_path
+    stub.get_root_path = function()
+      return case_dir .. "/sub"
+    end
+    vim.cmd("edit " .. vim.fn.fnameescape(deep_file))
+    ar.reveal_current()
+    eq(
+      "auto_reveal: a tree already below the provider's root keeps its root",
+      seen[1] and seen[1].root,
+      case_dir .. "/sub"
+    )
+    stub.get_root_path = root_of
+    roots.unregister("gaps27-case")
+    stub.open_reveal = function(path)
+      open_reveal_calls[#open_reveal_calls + 1] = path
+    end
+    vim.cmd("edit " .. vim.fn.fnameescape(inside_file))
+    ar.reveal_current()
+  end
+
   -- Windows-separator robustness of under_root(): the adapter's root comes
   -- back with native backslashes (as a real Windows adapter might report),
   -- while the buffer path (from nvim_buf_get_name) uses forward slashes.

@@ -45,6 +45,12 @@ when `cwd_sync` is already handling the reveal for that switch, since both
 resolve the same directory. Set `follow_root = false` to go back to doing
 nothing for a file outside the current root.
 
+A root provider (`filetree.roots`, e.g. casedesk.nvim's case folders) also
+counts for a file INSIDE the current root: when it gives a narrower root (a
+case folder inside the repository the tree shows), the tree re-roots there,
+as `tree_toggle` does. A tree that already sits at that root or below it
+keeps its root, and a pinned cwd_mode root (`lock`, `manual`) wins.
+
 Entering the tree window (`<C-w>w`, `<C-h>`, a mouse click) also puts the
 tree cursor on the current file's node (`sync_on_enter`, default `true`).
 That reveal skips the debounce deliberately: without it, whether you landed
