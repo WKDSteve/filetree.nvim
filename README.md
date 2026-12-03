@@ -24,10 +24,9 @@
 
 > Part of the [wkd](https://wkdsteve.github.io/wkd/) family — see this plugin's [page](https://wkdsteve.github.io/wkd/p/filetree/) on the site.
 
-**Adapter-agnostic filetree features for Neovim.** Works with neo-tree.nvim,
-nvim-tree.lua, netrw, oil.nvim and mini.files through one adapter interface, so
-changing tree plugins costs you the plugin, not the workflow you built on top
-of it.
+Filetree features for Neovim that work with neo-tree.nvim, nvim-tree.lua, netrw,
+oil.nvim and mini.files through one adapter interface; they stay the same when
+the tree plugin changes.
 
 **And a tree of its own.** `adapter = "native"` is filetree.nvim's own tree, with
 no tree plugin behind it: lazy, one read per folder shared by every tab, the
