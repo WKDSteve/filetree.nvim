@@ -2,9 +2,9 @@
 
 Every feature here is documented on its own elsewhere
 (`docs/FEATURES/CORE.md`, `BACKENDS.md`, `NAVIGATION.md`,
-`docs/BINDINGS/KEYMAPS.md`). This is the different question: once several
-features exist across five backends and a whole cwd-policy stack, *how do
-they actually combine* in daily use, and where do they collide.
+`docs/BINDINGS/KEYMAPS.md`). This page shows how the features, the five
+backends and the cwd policy work together in daily use, and where they
+conflict.
 
 ## Pick the backend first, then read its caveat — `opts.adapter`
 
