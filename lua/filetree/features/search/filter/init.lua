@@ -239,7 +239,7 @@ end
 ---Try the adapter's native filter. Returns false when the backend has none, or
 ---when driving it failed -- the caller then falls back to dimming.
 ---
----Reporting failure honestly is the point. Both branches used to wrap the call
+---Reporting failure is the point. Both branches used to wrap the call
 ---in a bare `pcall(...)` and `return true` regardless, so when
 ---`manager.filter_all` disappeared from neo-tree, `/` silently did nothing at
 ---all: the native call raised, the error was swallowed, and the fallback was

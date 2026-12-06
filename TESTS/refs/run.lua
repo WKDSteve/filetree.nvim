@@ -248,7 +248,7 @@ end
 ---and stayed on the roadmap for three weeks after the fixture was fixed
 ---(41395fc).
 ---
----Checking up front turns spec/fixture drift into one honest failure that
+---Checking up front turns spec/fixture drift into one accurate failure that
 ---names the real cause, instead of a half-signal that looks like a scanner
 ---bug.
 ---@param label string

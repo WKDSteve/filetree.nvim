@@ -392,7 +392,7 @@ end
 ---whichever feature places the second, colliding call). A user who sets
 ---`reveal = false` without a working native follow configured is already
 ---outside this feature's documented recipe (doc/filetree.txt §5.3 pairs the
----two), so that misconfiguration -- not a race -- is the more honest failure
+---two), so that misconfiguration -- not a race -- is the more accurate failure
 ---mode to leave them with.
 ---
 ---Also false while `paused()` (the user just navigated manually in the tree):
