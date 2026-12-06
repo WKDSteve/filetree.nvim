@@ -2414,8 +2414,8 @@ nvim-tree's `api.tree.search_node` takes no argument at all (it opens its own
 `Search:` prompt and reveals a single file). So `/` raised, the error was
 swallowed, the branch claimed to have handled it, and the dim fallback was
 never reached — `/` silently did nothing on the two backends that had a
-filter. `try_native_filter` now reports failure honestly, so a native path
-that breaks again degrades to dimming instead of to nothing.
+filter. `try_native_filter` now reports failure, so a native path that breaks
+again degrades to dimming instead of to nothing.
 
 On neo-tree the filter drives the tree the adapter resolves
 (`adapter.get_state`: the tree `/` was pressed in, else the live tree on the

@@ -1,7 +1,7 @@
 # Quickstart
 
 Install it, open your tree, and the full keymap set is already bound — that
-is the whole point of opt-out defaults. `?` in the tree shows what is
+is what opt-out defaults mean. `?` in the tree shows what is
 available in the buffer you are in.
 
 Then turn off what you do not want, and turn on what stays off by default:

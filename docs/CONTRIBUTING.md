@@ -22,7 +22,7 @@ require("filetree").setup({ adapter = "neotree" })
   `if adapter == "neotree"`, the whole premise of the plugin is gone. If the
   interface cannot express what a feature needs, extend the interface and
   implement it in all five adapters — that is the cost, and it is the right one.
-- **Batteries included, opt-out by design.** A new feature is on by default
+- **On by default, opt-out by design.** A new feature is on by default
   unless there is an argument for why not, and that argument goes in
   [`FEATURES/README.md`](FEATURES/README.md) rather than being implicit in the
   default table.
@@ -53,7 +53,7 @@ require("filetree").setup({ adapter = "neotree" })
 ## Adding an adapter
 
 [`api.md`](api.md) has the interface. In short: implement every method, including
-the ones your backend answers poorly — an honest "not supported" is part of the
+the ones your backend answers poorly — an explicit "not supported" is part of the
 contract, and the features branch on capability, not on name. Then add the row to
 [`FEATURES/BACKENDS.md`](FEATURES/BACKENDS.md) with what it does and does not
 support, measured rather than assumed.

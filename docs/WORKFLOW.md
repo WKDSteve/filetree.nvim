@@ -91,7 +91,7 @@ you are waiting on the tail of it.
 **You get one chooser per operation, across every language** — not one per
 file and not one per provider. *Update all* / *Select…* / *Show diff* /
 *Leave as-is*. Reach for *Show diff* the first few times in a new project;
-after that *Update all* is the honest default, because every rewrite is
+after that *Update all* is the sensible default, because every rewrite is
 content-verified at the byte range the scan recorded and a line that changed
 in the meantime is skipped rather than corrupted. `:Filetree refs undo`
 reverts the last batch — and verifies the same way round, restoring a line
