@@ -1,0 +1,75 @@
+name: Consumer drives
+
+# The runs of the consumer plugins through the real own tree of this filetree.nvim (scripts/consumer_drives.lua):
+# every public `*.nvim` repository of the owner that keeps a `TESTS/*tree_drive*.lua` on this plugin's bench
+# (tasks.nvim, images.nvim, media.nvim, sessions.nvim, replacer.nvim, ...). Their own suites leave these runs out
+# (filetree.nvim is no dependency of theirs), so a change here that breaks one shows up in this run, not in theirs.
+# A new consumer joins by adding its drive file: nothing here names the consumers.
+#
+# Nightly against main and by hand (`gh workflow run consumer-drives.yml -R WKDSteve/filetree.nvim`). It never
+# decides whether a push is green: a consumer's main may be red for its own reasons.
+on:
+  schedule:
+    - cron: "17 3 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: consumer-drives
+  cancel-in-progress: true
+
+jobs:
+  drives:
+    name: consumer drives (ubuntu-latest)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Checkout filetree.nvim
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+          path: filetree.nvim
+      # The dependencies of the bench, from the branch that only moves once their own CI is green.
+      - name: Checkout lib.nvim
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+          repository: WKDSteve/lib.nvim
+          path: lib.nvim
+          ref: ci-verified
+      - name: Checkout ui.nvim
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+          repository: WKDSteve/ui.nvim
+          path: ui.nvim
+          ref: ci-verified
+      # The consumers: the main of every other public *.nvim repository, as a person installs it (shallow, without
+      # credentials). The script picks those that have a drive.
+      - name: Clone the other plugins
+        env:
+          GH_TOKEN: ${{ github.token }}
+          OWNER: ${{ github.repository_owner }}
+        run: |
+          gh repo list "$OWNER" --visibility public --no-archived --limit 200 --json name \
+            --jq '.[].name | select(endswith(".nvim"))' |
+            while read -r name; do
+              case "$name" in filetree.nvim | lib.nvim | ui.nvim) continue ;; esac
+              git clone -q --depth 1 "https://github.com/$OWNER/$name.git" "$name" || echo "could not clone $name"
+            done
+
+      - name: Install Neovim (stable)
+        uses: rhysd/action-setup-vim@v1
+        with:
+          neovim: true
+          version: stable
+
+      - name: Run the drives
+        run: |
+          nvim --clean --headless -u NONE -l filetree.nvim/scripts/consumer_drives.lua \
+            --filetree="$GITHUB_WORKSPACE/filetree.nvim" --repos="$GITHUB_WORKSPACE"
