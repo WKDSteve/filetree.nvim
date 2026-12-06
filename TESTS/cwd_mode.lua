@@ -604,7 +604,7 @@ do
   vim.cmd("wincmd p")
   local adapter = stub_adapter(tree_win)
 
-  -- indicator.enabled = false is the whole point of this API: the internal
+  -- indicator.enabled = false is the point of this API: the internal
   -- badge stays off, but badge()/component() and the change event must still
   -- work — otherwise there would be no way to consume the mode externally
   -- without the tree window also showing it. show_path is covered by its own

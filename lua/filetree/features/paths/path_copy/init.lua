@@ -122,7 +122,7 @@ end
 ---Directory the *open buffer* lives in — the base a Markdown link written
 ---into that buffer resolves against.
 ---
----cwd is the wrong base for this and that is the whole point: with the cwd at
+---cwd is the wrong base for this and that is the point: with the cwd at
 ---the repo root, `docs/ROADMAP/ROADMAP.md` is right for a link written in the
 ---root README and wrong for one written in `docs/ROADMAP/Notes.md`, where the
 ---same file is `./ROADMAP.md`. So the base is the editor window's file, then

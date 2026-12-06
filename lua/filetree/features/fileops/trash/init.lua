@@ -670,7 +670,7 @@ end
 ---rather than interleaved between individual OS calls.
 ---
 ---Also where a `require_symlink` re-check lands for this route: unlike the
----per-path chain below, this never calls `do_trash` (that's the whole point
+---per-path chain below, this never calls `do_trash` (that's the point
 ---of batching), so it needs the exact same `symlink_still_ok` guard inline
 ---— a path dropped here is simply excluded from `existing`, same as one
 ---that no longer exists.

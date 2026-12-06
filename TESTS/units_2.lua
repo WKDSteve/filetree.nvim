@@ -898,7 +898,7 @@ do
   -- Move to a second destination and paste again -- the marked source must
   -- still be there, i.e. paste() does not consume/clear it (a link, unlike a
   -- cut, never removes the source, so re-pasting the same mark elsewhere is
-  -- the whole point of a "mark once" step).
+  -- the point of a "mark once" step).
   cur_node = { path = tmp .. "/dest2", type = "directory" }
   lc.paste()
 

@@ -10,7 +10,7 @@
 -- next to your file. So every assertion here resolves the line an extmark
 -- actually sits on and compares it against the node that mark is about.
 --
--- Unlike the other suites this one needs real backends: the whole point is the
+-- Unlike the other suites this one needs real backends: the point is the
 -- mapping between what a backend DREW and what it reports, which a stub
 -- adapter cannot have. It runs neo-tree and nvim-tree, and skips whichever is
 -- not installed.
@@ -1280,7 +1280,7 @@ local function run_neotree_link_marker_check()
   if not bufnr then return end
 
   -- Give the async scan's own follow-up redraw time to actually happen --
-  -- reproducing it, not dodging it, is the whole point of this test.
+  -- reproducing it, not dodging it, is the point of this test.
   vim.wait(1000, function()
     return false
   end, 50)

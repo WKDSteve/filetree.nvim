@@ -197,7 +197,7 @@ end
 ---pdfport.util.picker's module docs for why that entry is guaranteed).
 ---Falls back to `M.system_open` with no prompt when pdfport.nvim is absent
 ---or exposes no `pick_open()` (older pdfport.nvim): a picker with nothing to
----pick pdfport-side is not worth showing, and the whole point of this module
+---pick pdfport-side is not worth showing, and the point of this module
 ---is that filetree never blocks a PDF open on pdfport being installed.
 ---
 ---The system entry is routed back through `M.system_open` (not pdfport's own

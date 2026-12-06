@@ -2314,7 +2314,7 @@ end
 -- the half of a delete that touches files the user did not select, so a
 -- dry-run has even less business making it than the delete itself.
 --
--- The whole point rests on the delete genuinely HAVING references to rewrite:
+-- The test rests on the delete genuinely HAVING references to rewrite:
 -- a victim nothing points at would take the plain yes/no branch and pass this
 -- vacuously, so the scan is asserted first.
 local function run_trash_dry_run_check()

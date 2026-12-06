@@ -772,7 +772,7 @@ local function find_repair_candidates(tail, on_done)
         )
       end
 
-      -- The whole point of a second pass over possibly-large roots is that
+      -- The point of a second pass over possibly-large roots is that
       -- it usually finishes fast anyway (measured: ~0.1s against a real
       -- 5.8k-file Neovim config) -- but "usually" isn't "always" (a network
       -- drive, an exceptionally large repos root, ...), so a genuinely slow

@@ -71,7 +71,7 @@ end
 ---from the race described on `M.attach_refs`.
 ---
 ---Call this BEFORE kicking off the (possibly multi-tick) rewrite, not after:
----the whole point is to have already recorded "a rewrite for this path is in
+---the point is to have already recorded "a rewrite for this path is in
 ---flight" before there is any window for `U` to race it.
 ---@param original_path string
 function M.mark_refs_pending(original_path)

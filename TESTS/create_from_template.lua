@@ -335,7 +335,7 @@ do
     inp.title
   )
 
-  -- Keeping the extension is the whole point: the content's language survives.
+  -- Keeping the extension is the point: the content's language survives.
   inp.on_submit("widget.lua")
   eq("flow: file created at dest/<name>", vim.fn.filereadable(dest .. "/widget.lua"), 1)
   eq(
