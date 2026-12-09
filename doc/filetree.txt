@@ -720,7 +720,7 @@ Reveal per buffer switch:
   2. Otherwise, if the file IS under the tree's CURRENT root, expand collapsed
      parent directories to reveal it (`adapter.open_reveal` is called with
      that same root pinned) — the root itself stays put. Except when a root
-     provider (`filetree.roots`, e.g. casedesk.nvim's case folders) gives a
+     provider (`filetree.roots`, e.g. a plugin that manages case folders) gives a
      narrower root for the file inside the current one: the tree re-roots
      there first, as the tree toggle does (unless `follow_root = false`, a
      cwd_mode pin, or the tree already sits at or below that root).
@@ -1325,7 +1325,7 @@ the node under the cursor), one at a time.
 
 Before any search, `repair` tries the cheapest candidate first: the same path
 under this machine's roots. A link recorded on another machine as
-`E:/repos/casedesk.nvim/x.md` is re-anchored by its root's folder name —
+`E:/repos/some-plugin.nvim/x.md` is re-anchored by its root's folder name —
 everything after a `repos` segment is looked up under this machine's
 `$REPOS_DIR` (likewise `nvim` for `$NVIM_CONFIG_DIR`, or the folder name of a
 root of your own). This is what makes a cross-root link — which has to be
@@ -2097,10 +2097,10 @@ runs as before.
 
 `use_root_providers` (default true): when a key opens the tree and a root
 provider (`filetree.roots`) names a folder for the current file, the tree is
-rooted there instead of at the cwd. casedesk.nvim registers the case folder,
-so inside a case the tree shows that case and not every sibling case. Without
-a provider, or outside a case, nothing changes; a toggle that closes the tree
-is untouched.
+rooted there instead of at the cwd. a plugin that manages case folders can
+register the case folder, so inside a case the tree shows that case and not
+every sibling case. Without a provider, or outside a case, nothing changes; a
+toggle that closes the tree is untouched.
 
 Keymaps: <M-c> <M-f> <M-l> <M-r>
 
@@ -2756,7 +2756,7 @@ the features). `<Tab>` / `<S-Tab>` (or `1`..`4`) turn the pages:
 
 Design presets (`style`). The float's border and highlighting come from
 `ui.nvim`'s own `ui.kit.theme` preset system (the same one behind
-`sessions.nvim`'s and `casedesk.nvim`'s chips) — set
+`sessions.nvim`'s chips and those of other plugins) — set
 `features.cheatsheet.style` to one of this ecosystem's three shared names:
 
   `style` · Look

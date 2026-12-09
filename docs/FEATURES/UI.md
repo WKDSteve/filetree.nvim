@@ -304,7 +304,7 @@ that lagged the features). `<Tab>` / `<S-Tab>` (or `1`..`4`) turn the pages:
 
 **Design presets (`style`).** The float's border and highlighting come from
 `ui.nvim`'s own `ui.kit.theme` preset system (the same one behind
-`sessions.nvim`'s and `casedesk.nvim`'s chips) — set
+`sessions.nvim`'s chips and those of other plugins) — set
 `features.cheatsheet.style` to one of this ecosystem's three shared names:
 
 | `style` | Look |

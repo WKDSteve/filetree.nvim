@@ -45,7 +45,7 @@ when `cwd_sync` is already handling the reveal for that switch, since both
 resolve the same directory. Set `follow_root = false` to go back to doing
 nothing for a file outside the current root.
 
-A root provider (`filetree.roots`, e.g. casedesk.nvim's case folders) also
+A root provider (`filetree.roots`, e.g. a plugin that manages case folders) also
 counts for a file INSIDE the current root: when it gives a narrower root (a
 case folder inside the repository the tree shows), the tree re-roots there,
 as `tree_toggle` does. A tree that already sits at that root or below it
@@ -155,7 +155,7 @@ and mini.files there is nothing to collapse and the toggle runs as before.
 **`use_root_providers`** (default **true**): when a key opens the tree and a
 root provider ([`filetree.roots`](../../lua/filetree/roots.lua)) names a folder
 for the current file, the tree is rooted there instead of at the cwd.
-casedesk.nvim registers the case folder, so inside a case the tree shows that
+a plugin that manages case folders can register the case folder, so inside a case the tree shows that
 case and not every sibling case. Without a provider, or outside a case, nothing
 changes; a toggle that closes the tree is untouched.
 

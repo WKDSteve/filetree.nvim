@@ -757,7 +757,7 @@ under the cursor), one at a time.
 
 Before any search, `repair` tries the cheapest candidate first: **the same
 path under this machine's roots**. A link recorded on another machine as
-`E:/repos/casedesk.nvim/x.md` is re-anchored by its root's folder name —
+`E:/repos/some-plugin.nvim/x.md` is re-anchored by its root's folder name —
 everything after a `repos` segment is looked up under *this* machine's
 `$REPOS_DIR` (likewise `nvim` for `$NVIM_CONFIG_DIR`, or the folder name of a
 root of your own). This is what makes a cross-root link — which has to be
