@@ -14,3 +14,6 @@ docs/map/
 .deps/
 # Pictures of the test sheets' shot steps.
 TESTS/sheets/out/
+
+# Agent worktrees (marksman reads only .gitignore)
+.claude/worktrees/
