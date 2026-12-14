@@ -20,8 +20,8 @@ local M = {}
 
 ---@alias FiletreeCreateNameProvider fun(dir: string): string|nil
 
----@type { id: string, fn: FiletreeCreateNameProvider }[]
-local providers = {}
+-- id -> provider in registration order; registering an id again replaces its provider in place.
+local providers = require("lib.nvim.registry").new({ name = "filetree.create_names" })
 
 --- Register (or replace, by `id`) a provider.
 ---@param id string
@@ -32,24 +32,13 @@ function M.register(id, fn)
     "filetree.create_names.register: id must be a non-empty string"
   )
   assert(type(fn) == "function", "filetree.create_names.register: fn must be a function")
-  for _, p in ipairs(providers) do
-    if p.id == id then
-      p.fn = fn
-      return
-    end
-  end
-  providers[#providers + 1] = { id = id, fn = fn }
+  providers:register(id, fn)
 end
 
 --- Drop the provider registered under `id`; a no-op for an unknown one.
 ---@param id string
 function M.unregister(id)
-  for i, p in ipairs(providers) do
-    if p.id == id then
-      table.remove(providers, i)
-      return
-    end
-  end
+  providers:unregister(id)
 end
 
 --- The suggestion for a create in `dir` (`/`-separated, no trailing slash),
@@ -57,8 +46,8 @@ end
 ---@param dir string
 ---@return string|nil
 function M.suggest(dir)
-  for _, p in ipairs(providers) do
-    local ok, name = pcall(p.fn, dir)
+  for _, fn in ipairs(providers:all()) do
+    local ok, name = pcall(fn, dir)
     if ok and type(name) == "string" and name ~= "" then return name end
   end
   return nil

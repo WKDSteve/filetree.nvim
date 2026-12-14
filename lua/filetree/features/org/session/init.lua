@@ -80,8 +80,7 @@ local MAX_EXPANDED_DIRS = 5000
 local _sessions = {}
 
 local function ensure_dir()
-  local dir = vim.fn.fnamemodify(_store_path, ":h")
-  if vim.fn.isdirectory(dir) == 0 then vim.fn.mkdir(dir, "p") end
+  require("lib.nvim.fs.mkdirp")(vim.fn.fnamemodify(_store_path, ":h"))
 end
 
 ---Back up `_store_path`'s current on-disk lines to `<path>.corrupt`, once, so

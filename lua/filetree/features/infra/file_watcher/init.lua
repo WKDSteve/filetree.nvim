@@ -1,4 +1,5 @@
 ---@module 'filetree.features.infra.file_watcher'
+-- handrolled-ok: ignore_events filters every raw fs_event before the debounce; lib.nvim.fs.watch hands on only the last event of a burst, so a skipped last event would drop the change before it
 ---@brief Watch the tree root for filesystem changes and auto-refresh.
 ---@description
 --- Uses vim.uv.fs_event (libuv) to watch the tree root directory.

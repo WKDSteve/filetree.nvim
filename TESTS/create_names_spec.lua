@@ -66,6 +66,15 @@ eq("the first provider with an answer wins", names.suggest("/c/1234/assets"), "0
 eq("a later one answers where the first has nothing", names.suggest("/elsewhere"), "from b")
 
 names.register("a", function()
+  return "a again"
+end)
+eq(
+  "re-registering an id keeps its place: the replaced first provider still answers first",
+  names.suggest("/elsewhere"),
+  "a again"
+)
+
+names.register("a", function()
   error("broken")
 end)
 eq(

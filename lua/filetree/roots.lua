@@ -27,8 +27,8 @@ local M = {}
 
 ---@alias FiletreeRootProvider fun(path: string): string|nil
 
----@type { id: string, fn: FiletreeRootProvider }[]
-local providers = {}
+-- id -> provider in registration order; registering an id again replaces its provider in place.
+local providers = require("lib.nvim.registry").new({ name = "filetree.roots" })
 
 --- Register (or replace, by `id`) a provider.
 ---@param id string
@@ -39,30 +39,19 @@ function M.register(id, fn)
     "filetree.roots.register: id must be a non-empty string"
   )
   assert(type(fn) == "function", "filetree.roots.register: fn must be a function")
-  for _, p in ipairs(providers) do
-    if p.id == id then
-      p.fn = fn
-      return
-    end
-  end
-  providers[#providers + 1] = { id = id, fn = fn }
+  providers:register(id, fn)
 end
 
 --- Drop the provider registered under `id`; a no-op for an unknown one.
 ---@param id string
 function M.unregister(id)
-  for i, p in ipairs(providers) do
-    if p.id == id then
-      table.remove(providers, i)
-      return
-    end
-  end
+  providers:unregister(id)
 end
 
 --- Whether any provider is registered (lets callers skip the call entirely).
 ---@return boolean
 function M.any()
-  return providers[1] ~= nil
+  return providers:count() > 0
 end
 
 --- The root a provider gives for `path` (a file or a directory), or nil when
@@ -72,8 +61,8 @@ end
 ---@return string|nil
 function M.resolve(path)
   if type(path) ~= "string" or path == "" then return nil end
-  for _, p in ipairs(providers) do
-    local ok, dir = pcall(p.fn, path)
+  for _, fn in ipairs(providers:all()) do
+    local ok, dir = pcall(fn, path)
     -- uv.fs_stat, not vim.fn.isdirectory: callable from a fast-event context
     -- (a libuv callback), where vim.fn raises E5560 and would take the whole
     -- root resolution of cwd_mode and target_dir down with it.
