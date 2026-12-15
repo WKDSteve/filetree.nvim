@@ -56,7 +56,7 @@ require("filetree").setup({
 
   -- Style for batch-operation progress indicators (trash, paste, …) — see
   -- "Progress indicators" below.
-  progress_style = "auto",  -- "auto" | "notify" | "statusline" | "fidget" | "float" | "kit"
+  progress_style = "auto",  -- "auto" | "notify" | "statusline" | "echo" | "fidget" | "float" | "kit"
 
   -- The own tree, used with adapter = "native" (see docs/FEATURES/BACKENDS.md).
   -- native = {
