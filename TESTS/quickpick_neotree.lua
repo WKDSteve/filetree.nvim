@@ -266,8 +266,10 @@ check("the open tree is numbered at once", qp.is_active())
 local entries_before = qp.snapshot().count
 local src_no = number_of("src")
 check("src has a number", src_no ~= nil, tostring(src_no))
-press(src_no)
-local grew = vim.wait(5000, function()
+if src_no then press(src_no) end
+-- neo-tree loads a never-opened folder asynchronously; on the hosted macOS runner that once took longer than the
+-- old 5 s (task filetree.nvim/quickpick-neotree-flackert-auf-macos), so the wait is longer and a miss is dumped.
+local grew = vim.wait(10000, function()
   return qp.is_active() and qp.snapshot().count > entries_before
 end, 50)
 check(
@@ -276,6 +278,30 @@ check(
   ("count %s -> %s"):format(entries_before, qp.is_active() and qp.snapshot().count or "inactive")
 )
 check("the mode is still running after a folder", qp.is_active())
+
+if not grew then
+  -- What the tree and the labels looked like when the folder did not open, for the next red run.
+  local now = vim.api.nvim_buf_get_lines(buf, 0, -1, false)
+  local now_labels = ns_labels(buf)
+  print(
+    ("  dump: src label %s, mode %s, %d lines"):format(
+      tostring(src_no),
+      tostring(qp.is_active()),
+      #now
+    )
+  )
+  for i = 0, #now - 1 do
+    print(
+      ("  [%02d] %-30s %s"):format(i, (now[i + 1] or ""):gsub("%s+$", ""), now_labels[i + 1] or "")
+    )
+  end
+  -- Leave the mode the way a user would, so the checks below test the cleanup, not the miss above.
+  pcall(qp.cancel)
+  vim.wait(2000, function()
+    return not qp.is_active()
+  end, 50)
+  if vim.api.nvim_win_is_valid(editor) then vim.api.nvim_set_current_win(editor) end
+end
 
 print("-- file number with a prefix: vsplit")
 local function normal_wins()
@@ -286,19 +312,24 @@ local function normal_wins()
   return n
 end
 local wins_before = normal_wins()
+if not grew then
+  print("  skip the vsplit case: src did not open (see above); the checks below still run")
+end
 -- The node count can grow before neo-tree has drawn the new lines and the labels are on them (seen
 -- on Linux under load): wait for the label of a.lua itself, never read it right away.
 vim.wait(3000, function()
   return qp.is_active() and number_of("a.lua") ~= nil
 end, 50)
-local a_no = number_of("a.lua")
-check("a.lua has a number", a_no ~= nil, tostring(a_no))
--- without a number there is nothing to press: the checks below fail instead of the script dying
-if a_no then press("v" .. a_no) end
-check("the mode ended", not qp.is_active())
-eq("the file is open", slash(vim.fn.expand("%:p")), work .. "/src/a.lua")
-check("in a new split next to the editor, not in the tree", normal_wins() > wins_before)
-check("the current window is not the tree", vim.bo.filetype ~= "neo-tree")
+if grew then
+  local a_no = number_of("a.lua")
+  check("a.lua has a number", a_no ~= nil, tostring(a_no))
+  -- without a number there is nothing to press: the checks below fail instead of the script dying
+  if a_no then press("v" .. a_no) end
+  check("the mode ended", not qp.is_active())
+  eq("the file is open", slash(vim.fn.expand("%:p")), work .. "/src/a.lua")
+  check("in a new split next to the editor, not in the tree", normal_wins() > wins_before)
+  check("the current window is not the tree", vim.bo.filetype ~= "neo-tree")
+end
 
 print("-- neo-tree's own keys are back, exactly")
 local after = maps()

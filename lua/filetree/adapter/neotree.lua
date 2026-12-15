@@ -684,6 +684,15 @@ function M.expand_node(node)
     return state.tree:get_node(node.id)
   end)
   if not ok2 or not tree_node then return false end
+  -- A folder neo-tree has not scanned yet (`loaded == false`: never opened, and its background prefetch has not
+  -- landed) has no children to show: flipping nui's expanded flag alone draws it open and empty. neo-tree's own
+  -- toggle scans it and renders the children once they are read (asynchronously in scan_mode "auto").
+  if tree_node.loaded == false and tree_node.type == "directory" then
+    local ok_fs, fs = pcall(require, "neo-tree.sources.filesystem")
+    if ok_fs and type(fs.toggle_directory) == "function" and state.name == "filesystem" then
+      return (pcall(fs.toggle_directory, state, tree_node))
+    end
+  end
   if tree_node.is_expanded and not tree_node:is_expanded() and tree_node.expand then
     tree_node:expand()
     do_narrow_redraw(state)
