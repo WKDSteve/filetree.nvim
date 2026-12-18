@@ -2190,6 +2190,60 @@ local function measure(view, row, win)
   return line, badges, layout, cut_of(line, layout.name_width)
 end
 
+---Columns the longest visible row needs in full: its text, what is drawn right of the name and the
+---offset of the text in the window. Rows scrolled out of the window do not count; a view without a
+---window counts every row.
+---@return integer
+function View:content_width()
+  local first, last = 1, self.tree:count()
+  local offset = 0
+  if self:is_open() and self.win then
+    local info = vim.fn.getwininfo(self.win)[1]
+    if info then
+      first, last = math.max(1, info.topline), math.min(last, info.botline)
+      offset = info.textoff or 0
+    end
+  end
+  local widest = 0
+  for i = first, last do
+    local row = self.tree:row(i)
+    if row then
+      local line = line_of_row(self, row)
+      local node = row.node
+      local badges = QUIET[node.kind] and {}
+        or decor.badges(node, row.expandable or node.kind == "dir")
+      local need = vim.fn.strdisplaywidth(line.text)
+      for _, item in ipairs(QUIET[node.kind] and {} or right_of(row, badges, line)) do
+        need = need + item.width + 1
+      end
+      widest = math.max(widest, need)
+    end
+  end
+  return widest + offset
+end
+
+---`e`: put a side tree on its next width (about 1/6, about 2/6 of the editor, then as wide as the
+---longest visible row needs). The step is kept on the view (a tab has one view, so per tab) and the
+---width is what a reopened window gets. Only a tree docked left or right has a width to cycle.
+---@return integer|nil step  nil when the tree has no side window.
+---@return integer|nil width
+function View:cycle_width()
+  if
+    not self:is_open()
+    or not self.win
+    or (self.position ~= "left" and self.position ~= "right")
+  then
+    return nil
+  end
+  local widths = require("filetree.native.width")
+  local step = widths.next_step(self._width_step)
+  local width = widths.target(step, vim.o.columns, self:content_width())
+  pcall(api.nvim_win_set_width, self.win, width)
+  self._width_step = step
+  self.width = api.nvim_win_get_width(self.win)
+  return step, self.width
+end
+
 ---The full name of a line whose name is drawn cut in `win`, and the display column it starts at;
 ---nil for a name that fits (and for a buffer that is no tree).
 ---@param buf integer

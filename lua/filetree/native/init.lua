@@ -32,6 +32,7 @@ local M = {}
 ---@field view_bar? boolean  Show the views as tabs in the winbar of the tree window, clickable (default true; with one view there is no bar).
 ---@field name_float? boolean  A name too long for the window is drawn cut; while the cursor is on such a line, show the full name in a small float next to it (default true).
 ---@field ai? Filetree.Ai.Opts  Words to tree actions through ai.nvim: `:Filetree ask <text>` and a microphone in the view bar (default off: `enabled = false`).
+---@field width_key? string|false  The key that cycles the width of a side tree through three steps (default "e"; false: no key, `:Filetree action cycle_width` stays).
 ---@field expand_all_max? integer  Folders "expand all" (`E`) opens at most; it says how many it left closed (default 200).
 ---@field sticky_parents? integer|false  While the tree is scrolled, the folders the top row lies in stay pinned on top: at most this many, the nearest ones (default 3; 0 or false: none).
 ---@field fs? { helper?: "auto"|false|string }  The helper process (`filetree.native.fs.helper`): `"auto"` (default) uses `stdpath("data")/filetree-helper/filetree-helper` when it is there and not on a machine with `NVIM_MACHINE_ROLE=workstation`; `false` never; a path uses that program.
@@ -58,6 +59,7 @@ local DEFAULTS = {
   view_bar = true,
   name_float = true,
   expand_all_max = 200,
+  width_key = "e",
   sticky_parents = 3,
 }
 

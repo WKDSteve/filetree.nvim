@@ -34,6 +34,7 @@ require("filetree").setup({
     view_bar = true,          -- the views as tabs in the winbar of the tree window
     name_float = true,        -- the full name next to the cursor line while that name is drawn cut
     expand_all_max = 200,     -- folders "expand all" (E) opens at most
+    width_key = "e",          -- cycles the width of a side tree in three steps (false: no key)
     sticky_parents = 3,       -- folders pinned on top while the tree is scrolled (0 or false: none)
     views = nil,              -- which views there are; nil: files, the tree's sources, registered ones
     ai = { enabled = false }, -- words to tree actions through ai.nvim: see AI.md
@@ -368,6 +369,7 @@ the same buffer.
 | `-` | show the parent folder as the root |
 | `<BS>`, `g<BS>` | go back to the root shown before, and forward again (up to 50 roots per tree) |
 | `E` | open every folder below the one under the cursor, level by level, up to `native.expand_all_max`; it says how many it opened and how many it left closed |
+| `e` | cycle the width of a side tree: about 1/6, about 2/6 of the editor, then as wide as the longest visible name needs (never more than the editor leaves room for); per tab, kept over a refresh and a reopen; `native.width_key` changes or (`false`) removes the key |
 | `sw` | open the file in a window you pick |
 | `q` | close the tree |
 

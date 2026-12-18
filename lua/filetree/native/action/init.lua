@@ -92,6 +92,16 @@ local function view_of(ctx)
   return ctx.tree --[[@as Filetree.View]]
 end
 
+---The key of `cycle_width` (option `native.width_key`): "e" by default, `false` or "" for none.
+---@return string|string[]|nil
+local function width_key()
+  local ok, native = pcall(require, "filetree.native")
+  local key = ok and native.options().width_key
+  if key == nil then return "e" end
+  if key == false then return nil end
+  return key
+end
+
 ---The tree's own actions. Every one acts on the node under the cursor; a feature on the same key
 ---ranks above them (see `table`), as a feature key replaced the tree's own one before this table.
 ---@return Filetree.Action[]
@@ -158,6 +168,20 @@ function M.builtins()
       desc = "Read the folders again, or ask the sources of the view again",
       run = function(_, ctx)
         view_of(ctx):refresh()
+      end,
+    },
+    {
+      name = "cycle_width",
+      -- native.width_key: "e" unless the user chose another key or `false` (no key; the action stays)
+      key = width_key(),
+      desc = "Cycle the tree width: about 1/6, 2/6 of the editor, then as wide as the longest visible name",
+      run = function(_, ctx)
+        local step, width = view_of(ctx):cycle_width()
+        if not step then
+          notify.info("cycle_width: only a tree docked left or right has a width to cycle")
+          return
+        end
+        notify.info(("tree width: step %d of 3 (%d columns)"):format(step, width))
       end,
     },
     {
