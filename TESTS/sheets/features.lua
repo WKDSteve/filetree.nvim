@@ -58,9 +58,6 @@ return {
     id = "filetree.system-open",
     title = "A node opens in the system's default application (<leader>sm, preview of system_exts, a PDF without pdfport)",
     surface = { "config:features.open_with.keymap", "config:features.preview.system_exts" },
-    -- lib.nvim.cross.open_default starts explorer.exe / rundll32.exe on Windows by their .exe names,
-    -- which a sheet's stand-in (a .cmd file there) cannot catch: a sheet would open real windows
-    perf = "manual:on Windows the opener is explorer.exe/rundll32.exe, which no stand-in catches; a sheet would open a real window",
   },
   {
     id = "filetree.open-in-fm",

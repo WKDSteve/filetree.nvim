@@ -126,7 +126,12 @@ return {
     {
       wait = "#_G.notes > _G.before_undo",
       timeout = 10000,
-      note = "U says how the restore went (on Windows PowerShell was asked to bring third.log back from the Recycle Bin; its script holds & and |, which a .cmd stand-in cannot record)",
+      note = "U says how the restore went (on Windows PowerShell was asked to bring third.log back from the Recycle Bin)",
+    },
+    {
+      wait = "vim.fn.has('win32') == 0 or _G.naming('third.log') == 2",
+      timeout = 10000,
+      note = "on Windows the restore asked PowerShell about third.log a second time (read() records the script's `&` and `|` now that testing.fake_redirect sends the start to the stand-in)",
     },
     { expect = "vim.v.errmsg == ''", note = "and nothing raised" },
   },
