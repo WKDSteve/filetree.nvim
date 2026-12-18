@@ -64,8 +64,9 @@
 --- match kit.picker does) plus a native content preview of the highlighted
 --- template (telescope's own file previewer, snacks', or fzf-lua's, via
 --- pickers.nvim's `Pickers.Item` preview support). Trade-off: pickers.nvim's
---- `pick_item()` has no concept of custom in-picker keymaps, so the
---- <M-j>/<M-k> reorder keymaps above only work through the built-in picker —
+--- `pick_item()` takes per-call `keys`, but the <M-j>/<M-k> reorder is not wired
+--- through them (this call passes none), so those keymaps above only work
+--- through the built-in picker —
 --- set `prefer = "builtin"` to keep reordering instead of fuzzy search +
 --- preview. pickers.nvim is a genuinely optional third-party plugin
 --- (pcall-required): absent, or `prefer = "builtin"`, and this falls back
@@ -762,9 +763,9 @@ end
 
 ---Delegate to pickers.nvim for real fuzzy search + a native content preview
 ---of the highlighted template. Loses the <M-j>/<M-k> reorder keymaps that
----`pick_template_reorderable` has — pickers.nvim's `pick_item()` has no
----concept of custom in-picker keymaps; `prefer = "builtin"` keeps reordering
----instead. Each item carries the original template descriptor under `tmpl`
+---`pick_template_reorderable` has — `pick_item()` of pickers.nvim takes per-call
+---`keys`, but the reorder is not wired through them here; `prefer = "builtin"`
+---keeps reordering instead. Each item carries the original template descriptor under `tmpl`
 ---(alongside the `text`/`file` fields pickers.nvim itself reads) purely so
 ---`on_select` gets it back directly — pickers.nvim always passes an item
 ---through unchanged, so this needs no lookup-by-label the way a plain
