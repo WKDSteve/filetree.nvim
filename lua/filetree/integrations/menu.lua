@@ -412,6 +412,7 @@ function M.items()
       entry("marks", "toggle_current", "Toggle mark", "m", ICON.mark_on),
       entry("marks", "mark_all_visible", "Mark all visible", "]m", ICON.mark_on),
       entry("marks", "unmark_all_visible", "Unmark all visible", "[m", ICON.mark_off),
+      entry("marks", "invert_visible", "Invert marks", "<leader>mi", ICON.mark_on),
       entry("marks", "clear_all", "Clear marks", "<leader>mc", ICON.mark_off),
       entry("marks", "show", "Show marked nodes", "<leader>ms", ICON.mark_list)
     )

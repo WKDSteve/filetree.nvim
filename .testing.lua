@@ -36,6 +36,7 @@ return {
     "^TESTS/file_clipboard%.lua$",
     "^TESTS/marks_auto_clear%.lua$",
     "^TESTS/marks_order%.lua$",
+    "^TESTS/marks_invert%.lua$",
     "^TESTS/sibling_nav%.lua$",
     "^TESTS/quickpick%.lua$",
     "^TESTS/refs/run%.lua$",

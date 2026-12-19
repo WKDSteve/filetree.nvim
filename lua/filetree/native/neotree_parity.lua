@@ -51,8 +51,9 @@ M.rows = {
     neo = "<C-S-i>",
     cmd = "invert_selection",
     scope = "window",
-    status = "missing",
-    task = "filetree.nvim/native-tree-keys-missing-from-the-neo-tree-audit-invert",
+    status = "moved",
+    native = "<leader>mi",
+    note = "inverts the marks of the visible nodes",
   },
   {
     neo = "<C-;>",

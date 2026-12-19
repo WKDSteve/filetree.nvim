@@ -14,7 +14,7 @@ tracked by the task named. `n/a`: no meaning on the own tree.
 | --- | --- | --- | --- | --- | --- |
 | `<C-s>` | `quick_jump` | window | moved | `<leader>;` | quickpick (opt-in): numbers the visible entries; not bound on the files tree buffer |
 | `<Tab>` | `select` | window | moved | `m` | toggle mark; `<Tab>` is the preview |
-| `<C-S-i>` | `invert_selection` | window | missing | - | task `filetree.nvim/native-tree-keys-missing-from-the-neo-tree-audit-invert` |
+| `<C-S-i>` | `invert_selection` | window | moved | `<leader>mi` | inverts the marks of the visible nodes |
 | `<C-;>` | `clear_selection` | window | moved | `<leader>mc` |  |
 | `<space>` | `toggle_node` | window | moved | `o` |  |
 | `<2-LeftMouse>` | `open` | window | same | `<2-LeftMouse>` |  |

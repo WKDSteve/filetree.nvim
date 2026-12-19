@@ -28,6 +28,7 @@ at runtime with `:lua vim.print(require("filetree.bindings").live())` —
 | `m` | marks | `keymap` | Toggle mark on current node |
 | `]m` | marks | `keymap_all` | Mark all nodes in current directory |
 | `[m` | marks | `keymap_unmark_all` | Unmark all nodes in current directory |
+| `<leader>mi` | marks | `keymap_invert` | Invert the marks of all visible nodes |
 | `<leader>mc` | marks | `keymap_clear` | Clear all marks |
 | `<leader>ms` | marks | `keymap_show` | Show floating list of marked nodes |
 | `gm` | marks | `keymap_goto` | Go to the Nth marked node in render order (`Ngm`; a too-large count clamps to the last) |

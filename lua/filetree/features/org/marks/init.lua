@@ -53,6 +53,7 @@ local DEFAULTS = {
   keymap = "m",
   keymap_all = "]m",
   keymap_unmark_all = "[m",
+  keymap_invert = "<leader>mi",
   -- Deliberately NOT "<C-m>": outside an extended encoding ("CSI u" /
   -- modifyOtherKeys) Ctrl+M and Enter are the same byte, 0x0D, and Neovim
   -- always resolves that byte to <CR> -- even when nothing maps <CR> at all.
@@ -86,6 +87,7 @@ M.SCHEMA = {
   keymap = "keymap",
   keymap_all = "keymap",
   keymap_unmark_all = "keymap",
+  keymap_invert = "keymap",
   keymap_clear = "keymap",
   keymap_show = "keymap",
   keymap_goto = "keymap",
@@ -296,6 +298,29 @@ function M.unmark_all_visible()
   end
   touch()
   redraw()
+end
+
+---Invert the marks of all currently visible nodes: marked ones are unmarked,
+---unmarked ones are marked (neo-tree's `invert_selection`). Newly marked
+---nodes are numbered in tree order after the marks that stay; marks of nodes
+---that are not visible (a collapsed folder's children) are left alone.
+---@return integer marked    how many visible nodes are marked now
+---@return integer unmarked  how many visible nodes were unmarked
+function M.invert_visible()
+  if not _adapter then return 0, 0 end
+  local marked, unmarked = 0, 0
+  for _, node in ipairs(_adapter.get_visible_nodes()) do
+    if _marks[node.path] then
+      _marks[node.path] = nil
+      unmarked = unmarked + 1
+    else
+      set_mark(node.path)
+      marked = marked + 1
+    end
+  end
+  touch()
+  redraw()
+  return marked, unmarked
 end
 
 ---Marked nodes that are actually on screen, in buffer order.
@@ -569,6 +594,15 @@ function M.setup(config, adapter)
           end,
         },
       },
+    },
+    {
+      name = "invert",
+      field = "keymap_invert",
+      rhs = function()
+        local marked, unmarked = M.invert_visible()
+        notify.info(("Inverted marks: %d marked, %d unmarked"):format(marked, unmarked))
+      end,
+      desc = "invert marks of all visible nodes",
     },
     {
       name = "clear",

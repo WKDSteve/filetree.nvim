@@ -28,7 +28,7 @@ change.
 ## Marks
 
 Toggle a mark on the node under the cursor (`m`), batch mark/unmark
-(`]m`/`[m`), clear every mark (`<leader>mc`) and list them
+(`]m`/`[m`), invert the marks of the visible nodes (`<leader>mi`), clear every mark (`<leader>mc`) and list them
 (`<leader>ms`) — the selection
 mechanism several fileops features (trash, copy/move, copy_file_list)
 build on for "act on more than one node at once".
@@ -92,7 +92,7 @@ idle time does. Set to `0` to disable the timeout and go back to the old
 
 - **Module:** `lua/filetree/features/org/marks/` (`goto_mark`,
   `goto_adjacent_mark`, `mark_visual`)
-- **Keymaps:** `m`, `]m`, `[m`, `<leader>mc`, `<leader>ms`, `gm`, `]M`, `[M`,
+- **Keymaps:** `m`, `]m`, `[m`, `<leader>mi`, `<leader>mc`, `<leader>ms`, `gm`, `]M`, `[M`,
   plus `m`/`[m` in Visual mode
 - **Config:** `marks.keymap_goto` (default `gm`), `marks.keymap_next`
   (`]M`), `marks.keymap_prev` (`[M`), `marks.auto_clear_ms` (default `60000`,
