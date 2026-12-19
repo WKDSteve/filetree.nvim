@@ -329,7 +329,7 @@ do
   eq(
     "the bound actions",
     table.concat(names, ","),
-    "clear,goto,mark_all,next,prev,show,toggle,unmark_all"
+    "clear,goto,invert,mark_all,next,prev,show,toggle,unmark_all"
   )
 
   M.toggle("/proj/a.lua") -- something for the navigation actions to land on

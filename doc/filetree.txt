@@ -1590,6 +1590,12 @@ events, so a branch switch or clearing the last conflict marker in a buffer
 updates the decorations immediately instead of waiting for the next write or
 focus change.
 
+`]g` / `[g` jump to the next / previous visible entry git reports as changed
+(ignored ones and folders that only carry what lies below them do not count),
+wrapping at the ends; a count jumps that many.
+
+Keymaps: [g ]g
+
 Module: lua/filetree/features/git/git_status/
 
 ------------------------------------------------------------------------------
@@ -2011,7 +2017,14 @@ same. The cursor stays on its entry. neo-tree only (it needs the adapter
 methods `set_sort` and `get_sort`); the other adapters report that they cannot
 sort. Off by default.
 
-Keymaps: <leader>so <leader>sO
+`<leader>od` does the same by the worst LSP diagnostic (error, warning, hint,
+info; needs the `lsp_diagnostics` feature). `<leader>og` orders by git status,
+worst first (conflict, deleted, modified, renamed, added, untracked; clean
+entries last, a folder as its worst entry below), and again puts the name
+order back. It follows the `git_status` feature: with it off nothing has a
+status. Folders stay first, as in every order.
+
+Keymaps: <leader>so <leader>sO <leader>og <leader>od
 
 Module: lua/filetree/features/nav/sort_cycle/
 
@@ -2143,9 +2156,10 @@ Module: lua/filetree/features/nav/tree_traverse/
 MARKS                                                         *filetree-marks*
 
 Toggle a mark on the node under the cursor (`m`), batch mark/unmark
-(`]m`/`[m`), clear every mark (`<leader>mc`) and list them (`<leader>ms`) —
-the selection mechanism several fileops features (trash, copy/move,
-copy_file_list) build on for "act on more than one node at once".
+(`]m`/`[m`), invert the marks of the visible nodes (`<leader>mi`), clear every
+mark (`<leader>mc`) and list them (`<leader>ms`) — the selection mechanism
+several fileops features (trash, copy/move, copy_file_list) build on for "act
+on more than one node at once".
 
 Marks come out in the order you marked them. Every action that takes the
 marked set — copy path (including `[e`, env-rooted), copy file list,
@@ -2205,7 +2219,7 @@ resets the idle clock nor clears marks by itself, only elapsed idle time does.
 Set to `0` to disable the timeout and go back to the old "forever until
 cleared" behavior.
 
-Keymaps: m ]m [m <leader>mc <leader>ms gm ]M [M
+Keymaps: m ]m [m <leader>mi <leader>mc <leader>ms gm ]M [M
 
 Config: `marks.keymap_goto` (default `gm`), `marks.keymap_next` (`]M`),
         `marks.keymap_prev` (`[M`), `marks.auto_clear_ms` (default `60000`,
@@ -2445,7 +2459,11 @@ With `reveal_on_open` (default on) the picked file is revealed in the tree,
 also when the pick went through pickers.nvim (needs a pickers.nvim that ships
 the `on_select` hook; an older one just opens the file).
 
-Keymaps: f tf
+`<leader>fd` lists the directories below the same root (ignored folders and,
+unless `hidden`, dot folders left out) in the selection prompt and reveals the
+one you pick.
+
+Keymaps: f tf <leader>fd
 
 Module: lua/filetree/features/search/find_files/
 
@@ -2993,7 +3011,7 @@ view, or the part that needs a tool says so once):
 `image.float = false`, a `backend` other than `"auto"`/`"images.nvim"`, or an
 images.nvim without the float gives `<CR>` the same view as `<Tab>`.
 
-Keymaps: <Tab> <CR> <C-b> <C-f> <PageUp> <PageDown>
+Keymaps: <Tab> <S-Tab> <CR> <C-b> <C-f> <PageUp> <PageDown>
 
 Module: lua/filetree/features/ui/preview/
 
