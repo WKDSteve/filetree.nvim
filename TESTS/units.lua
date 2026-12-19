@@ -1749,8 +1749,10 @@ do
   copy_move.paste()
   -- Same reasoning as the lockfail (move) test above: 5000ms, not 2000ms,
   -- to stay clear of refs.prefetch's own 3000ms scan.timeout_ms default.
+  -- An EBUSY failure is explained first (lock_hint looks the holder up asynchronously
+  -- on Windows), so its notice can arrive after the "Pasted 0/1" summary: wait for it.
   vim.wait(5000, function()
-    return #captured >= 2
+    return #captured >= 2 and table.concat(captured, " | "):lower():find("failed", 1, true) ~= nil
   end, 20)
 
   vim.notify = orig_notify
@@ -1848,8 +1850,9 @@ do
     return dest_node
   end
   copy_move.paste()
+  -- EBUSY is explained asynchronously (see the copy-lockfail case): wait for the failure notice.
   vim.wait(5000, function()
-    return #captured >= 2
+    return #captured >= 2 and table.concat(captured, " | "):lower():find("failed", 1, true) ~= nil
   end, 20)
 
   vim.notify = orig_notify

@@ -321,14 +321,11 @@ end
 ---@param dst string
 ---@param err string?
 local function notify_transfer_failure(src, dst, err)
-  notify.error(
-    string.format(
-      "Failed: %s → %s (%s)",
-      ftpath.relative(src),
-      ftpath.relative(dst),
-      tostring(err)
-    )
-  )
+  -- EBUSY (a move): name the holder (own cwd, or process name and PID); other errors pass through
+  local rel_src, rel_dst = ftpath.relative(src), ftpath.relative(dst)
+  require("filetree.util.lock_hint").explain(err, src, function(msg)
+    notify.error(string.format("Failed: %s → %s (%s)", rel_src, rel_dst, msg))
+  end)
 end
 
 ---@internal

@@ -189,14 +189,11 @@ local function run(plan, resolution, scan_result)
       local ok, err = mutate.move(op.src, dst)
       hooks.emit("after_move", { src = op.src, dst = dst, ok = ok == true })
       if not ok then
-        notify.error(
-          string.format(
-            "Failed: %s → %s (%s)",
-            path.relative(op.src),
-            path.relative(dst),
-            tostring(err)
-          )
-        )
+        -- EBUSY: name the holder (own cwd, or process name and PID) instead of a bare errno
+        local rel_src, rel_dst = path.relative(op.src), path.relative(dst)
+        require("filetree.util.lock_hint").explain(err, op.src, function(msg)
+          notify.error(string.format("Failed: %s → %s (%s)", rel_src, rel_dst, msg))
+        end)
         errors = errors + 1
       else
         relocated = relocated + buffer.relocate(op.src, dst)

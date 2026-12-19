@@ -137,14 +137,11 @@ local function run_plan(plan, on_done)
     for _, op in ipairs(plan) do
       local ok, err = mutate.move(op.src, op.dst)
       if not ok then
-        notify.error(
-          string.format(
-            "Failed: %s → %s (%s)",
-            path.relative(op.src),
-            path.relative(op.dst),
-            tostring(err)
-          )
-        )
+        -- EBUSY: name the holder (own cwd, or process name and PID) instead of a bare errno
+        local rel_src, rel_dst = path.relative(op.src), path.relative(op.dst)
+        require("filetree.util.lock_hint").explain(err, op.src, function(msg)
+          notify.error(string.format("Failed: %s → %s (%s)", rel_src, rel_dst, msg))
+        end)
         errors = errors + 1
       else
         -- Repoint any open buffer(s) at the old path (or nested under it, for a
