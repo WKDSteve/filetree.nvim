@@ -146,6 +146,12 @@ return {
       scope = "tree",
     },
     {
+      lhs = "<S-Tab>",
+      desc = "Focus the open preview",
+      feature = "preview",
+      scope = "tree",
+    },
+    {
       lhs = "<CR>",
       desc = "Image/PDF dispatch; else adapter default",
       feature = "preview",

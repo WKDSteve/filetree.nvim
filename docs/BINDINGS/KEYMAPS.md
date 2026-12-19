@@ -83,6 +83,7 @@ at runtime with `:lua vim.print(require("filetree.bindings").live())` —
 | `<C-c>` | filter | `keymap_clear` | Clear an applied filter directly |
 | `<Tab>` | preview | `keymap` | Text/dir: toggle floating preview; image: open via backend; PDF: pdfport/system |
 | `<CR>` | preview | `keymap_open` | Image: images.nvim float (`image.float`, `<S-Up>`/`<S-Down>` resize; zoom, pan, select, `gs`/`gy` and `?` in it are images.nvim's [zen window keys](https://github.com/WKDSteve/images.nvim/blob/main/docs/BINDINGS.md#zen-window), off with `image.float.viewport = false`), else the backend; PDF: open via backend; `system_exts` files (`.msg`, `.eml`, `.oft`): OS default app; other nodes: adapter's default `<CR>` |
+| `<S-Tab>` | preview | `keymap_focus` | Move the cursor into the open preview (float, or the editor window in buffer mode); says so when none is open |
 | `<C-b>` | preview | `keymap_scroll_up` | Scroll float preview up 1 line (×count). Float mode only. |
 | `<C-f>` | preview | `keymap_scroll_down` | Scroll float preview down 1 line (×count). Float mode only. |
 | `<PageUp>` | preview | `keymap_scroll_up10` | Scroll float preview up 10 lines (×count); in buffer-mode preview, pages the previewed file instead via native `<PageUp>` |

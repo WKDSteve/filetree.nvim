@@ -23,7 +23,7 @@ tracked by the task named. `n/a`: no meaning on the own tree.
 | `P` | `toggle_preview` | window | moved | `<Tab>` |  |
 | `<C-f>` | `scroll_preview` | window | moved | `<PageDown>` |  |
 | `<C-b>` | `scroll_preview` | window | moved | `<PageUp>` |  |
-| `l` | `focus_preview` | window | missing | - | `l` opens the folder or file; task `filetree.nvim/native-tree-keys-missing-from-the-neo-tree-audit-invert` |
+| `l` | `focus_preview` | window | moved | `<S-Tab>` | moves the cursor into the open preview; `l` opens the folder or file |
 | `S` | `open_split` | window | moved | `sv` |  |
 | `s` | `open_vsplit` | window | moved | `sg` |  |
 | `t` | `open_tabnew` | window | moved | `st` |  |

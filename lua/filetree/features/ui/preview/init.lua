@@ -39,6 +39,7 @@ local DEFAULTS = {
   cursor_debounce_ms = 80, -- delay live-update while scrolling the tree
   keymap = "<Tab>",
   keymap_open = "<CR>",
+  keymap_focus = "<S-Tab>",
   max_lines = 40,
   max_bytes = 1024 * 1024, -- buffer mode: larger files are not loaded (0 = no limit)
   max_width = 80,
@@ -78,6 +79,7 @@ M.SCHEMA = {
   cursor_debounce_ms = { "number", min = 0 },
   keymap = "keymap",
   keymap_open = "keymap",
+  keymap_focus = "keymap",
   max_lines = { "number", min = 1 },
   max_bytes = { "number", min = 0 },
   max_width = { "number", min = 1 },
@@ -895,6 +897,35 @@ function M.media_kind(path)
   return nil
 end
 
+---True while `M.focus` moves the cursor into the preview: that leave of the tree keeps it open.
+local _focusing = false
+
+---Move the cursor into the open preview (neo-tree's `focus_preview`): the float in float
+---mode, the editor window that shows the previewed file in buffer mode. With no preview
+---open it says so and stays in the tree.
+---@return boolean focused
+function M.focus()
+  local target
+  if _cfg.mode == "float" then
+    target = _win
+  elseif _buf_active then
+    target = _editor_win
+  end
+  if not (target and vim.api.nvim_win_is_valid(target)) then
+    notify.info("No preview open (<Tab> opens one)")
+    return false
+  end
+  -- leaving the tree ends the preview (the autocmd below); this one leave must not
+  _focusing = true
+  local done, err = pcall(vim.api.nvim_set_current_win, target)
+  _focusing = false
+  if not done then
+    notify.warn("cannot focus the preview: " .. tostring(err))
+    return false
+  end
+  return true
+end
+
 function M.close()
   custom.cancel()
   close_preview()
@@ -947,6 +978,13 @@ function M.setup(config, adapter)
         field = "keymap",
         rhs = M.toggle_or_open,
         desc = "preview / open image or PDF",
+      },
+      -- <S-Tab>: move the cursor into the open preview
+      {
+        name = "focus",
+        field = "keymap_focus",
+        rhs = M.focus,
+        desc = "focus the open preview",
       },
       -- <CR>: image/PDF dispatch; save and call the adapter's original <CR>
       -- for other nodes
@@ -1022,6 +1060,12 @@ function M.setup(config, adapter)
     pattern = "*",
     desc = "[filetree] End the preview when the cursor leaves the tree",
     callback = function(ev)
+      if _focusing then return end
+      if _cfg.mode == "float" and _bufnr and ev.buf == _bufnr then
+        -- the cursor was moved into the float (`focus`) and leaves it again: the float ends
+        vim.schedule(close_preview)
+        return
+      end
       if bufutil.is_tree_buffer(ev.buf) then
         if _cfg.mode == "float" then
           close_preview()
