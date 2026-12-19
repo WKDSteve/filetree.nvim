@@ -53,6 +53,8 @@ on it as on any backend.
 | `sw` | open the file in a window you pick (`ui.windowpicker`) |
 | `q` | close the tree |
 
+Every neo-tree default mapping and its answer on the own tree (same, moved, missing): [native-neotree-parity.md](native-neotree-parity.md).
+
 **One table for every key.** On the own tree a key is an entry of its action
 table: the tree's own keys, the features' keys, the actions other plugins
 register and those of the view's source. When several claim one key, the first
