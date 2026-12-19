@@ -68,6 +68,7 @@ function Section:_nodes(dir, entries, loader)
     keep = view._kept,
     loader = loader,
     sort = view.sort,
+    rank = view:_sort_rank(),
     hide = view:_hide(),
     group_empty = view._opts.group_empty,
   })

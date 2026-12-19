@@ -64,7 +64,7 @@ tracked by the task named. `n/a`: no meaning on the own tree.
 | `o` | `show_help (order by)` | filesystem | moved | `<leader>so` |  |
 | `oc` | `order_by_created` | filesystem | moved | `<leader>so` | `<leader>so` steps through the criteria |
 | `od` | `order_by_diagnostics` | filesystem | missing | - | task `filetree.nvim/native-tree-keys-missing-from-the-neo-tree-audit-invert` |
-| `og` | `order_by_git_status` | filesystem | missing | - | task `filetree.nvim/native-tree-keys-missing-from-the-neo-tree-audit-invert` |
+| `og` | `order_by_git_status` | filesystem | moved | `<leader>og` | worst git status first; again: back to the name |
 | `om` | `order_by_modified` | filesystem | moved | `<leader>so` |  |
 | `on` | `order_by_name` | filesystem | moved | `<leader>so` |  |
 | `os` | `order_by_size` | filesystem | moved | `<leader>so` |  |

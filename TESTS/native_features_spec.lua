@@ -382,6 +382,39 @@ if vim.fn.executable("git") == 1 then
   eq("a count jumps that many", cursor_line(), changed[(2 % #changed) + 1])
   vim.api.nvim_set_current_win(editor_win)
 
+  -- <leader>og: worst git status first (added before untracked), again: back to the name
+  local mod_a, mod_b = dir .. "/lua/mod/a.lua", dir .. "/lua/mod/b.lua"
+  vim.fn.system({ "git", "-C", dir, "add", "lua/mod/b.lua" })
+  git.refresh()
+  vim.wait(5000, function()
+    return right_of(mod_b) == "+"
+  end)
+  local function b_first()
+    return adapter.get_node_line(mod_b) < adapter.get_node_line(mod_a)
+  end
+  eq("by name a.lua comes before b.lua", b_first(), false)
+  vim.api.nvim_set_current_win(tree_win)
+  feed("<leader>og")
+  vim.wait(3000, b_first)
+  eq("<leader>og puts the added file before the untracked one", b_first(), true)
+  -- a status that changes while sorted by it moves the entry: both added, the name decides again
+  vim.fn.system({ "git", "-C", dir, "add", "lua/mod/a.lua" })
+  git.refresh()
+  vim.wait(5000, function()
+    return not b_first()
+  end)
+  eq("a status change re-sorts the tree", b_first(), false)
+  vim.fn.system({ "git", "-C", dir, "reset", "-q", "lua/mod/a.lua" })
+  git.refresh()
+  vim.wait(5000, b_first)
+  eq("... and back", b_first(), true)
+  feed("<leader>og")
+  vim.wait(3000, function()
+    return not b_first()
+  end)
+  eq("<leader>og again puts the name order back", b_first(), false)
+  vim.api.nvim_set_current_win(editor_win)
+
   -- a file created outside the editor: the tree shows it by itself, and git_status hears of it
   local full_refreshes = 0
   local real_refresh = adapter.refresh

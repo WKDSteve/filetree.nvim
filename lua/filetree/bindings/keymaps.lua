@@ -41,6 +41,12 @@ return {
       scope = "tree",
     },
     {
+      lhs = "<leader>og",
+      desc = "Order by git status, worst first (again: name)",
+      feature = "sort_cycle",
+      scope = "tree",
+    },
+    {
       lhs = "+",
       desc = "Set dir under cursor as root",
       feature = "tree_traverse",

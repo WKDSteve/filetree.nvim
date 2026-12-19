@@ -12,6 +12,7 @@
 ---   enabled         boolean
 ---   keymap_cycle    string?  Next criterion (default "<leader>so").
 ---   keymap_reverse  string?  Flip the direction of the current criterion (default "<leader>sO").
+---   keymap_git      string?  Toggle the order by git status, worst first (default "<leader>og").
 
 local notify = require("filetree.util.notify").create("[filetree.sort_cycle]")
 local bind = require("filetree.util.bind")
@@ -25,6 +26,7 @@ local M = {}
 M.SCHEMA = {
   keymap_cycle = "keymap",
   keymap_reverse = "keymap",
+  keymap_git = "keymap",
 }
 
 ---@type FiletreeSortCycleConfig
@@ -32,6 +34,7 @@ local DEFAULTS = {
   enabled = false,
   keymap_cycle = "<leader>so",
   keymap_reverse = "<leader>sO",
+  keymap_git = "<leader>og",
 }
 
 ---@type FiletreeSortCycleConfig
@@ -41,7 +44,9 @@ local _cfg = vim.deepcopy(DEFAULTS)
 local _adapter = nil
 
 local ORDER = { "name", "size", "mtime" }
-local LABEL = { name = "name", size = "size", mtime = "modified" }
+local LABEL = { name = "name", size = "size", mtime = "modified", git = "git status" }
+--- Orders that go by a status of the entry: not a step of the cycle, a switch of their own.
+local BY_STATUS = { git = true }
 
 ---Newest and largest first reads naturally; names run A to Z.
 ---@param kind string
@@ -69,7 +74,9 @@ local function apply(kind, descending)
     notify.warn(reason or "sort failed")
     return false
   end
-  local said = ("sorted by %s (%s)"):format(LABEL[kind], descending and "descending" or "ascending")
+  local direction = descending and "descending" or "ascending"
+  if BY_STATUS[kind] then direction = descending and "best first" or "worst first" end
+  local said = ("sorted by %s (%s)"):format(LABEL[kind], direction)
   -- the own tree showing another view: the order is the one of the files, the view keeps its own
   local view = require("filetree.util.other_view")(_adapter)
   if view then said = ("the files are %s; the view %q keeps its own order"):format(said, view) end
@@ -98,6 +105,17 @@ function M.reverse()
   return apply(current.kind, not current.descending)
 end
 
+---Switch the order by a status (`kind`: "git") on, or off again (back to the name) when it is
+---the one in force.
+---@param kind string
+---@return boolean ok
+function M.order_by(kind)
+  if not supported() then return false end
+  local current = _adapter.get_sort()
+  if current and current.kind == kind then return apply("name", false) end
+  return apply(kind, false)
+end
+
 ---@param cfg FiletreeSortCycleConfig
 ---@param adapter FiletreeAdapter
 function M.setup(cfg, adapter)
@@ -119,6 +137,14 @@ function M.setup(cfg, adapter)
       desc = "reverse the sort",
       rhs = function()
         M.reverse()
+      end,
+    },
+    {
+      name = "order_by_git",
+      field = "keymap_git",
+      desc = "order by git status, worst first (again: back to the name)",
+      rhs = function()
+        M.order_by("git")
       end,
     },
   })

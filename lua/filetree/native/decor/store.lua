@@ -28,6 +28,7 @@ local UNRANKED = 2 ^ 52
 ---@field private _counts table<string, table<string, integer>>  folder -> status -> paths below
 ---@field private _rank table<string, integer>
 ---@field private _root string|nil
+---@field private _version integer
 local Store = {}
 Store.__index = Store
 
@@ -81,6 +82,7 @@ function Store:_put(path, badge, changed)
   self._badges[path] = badge
   changed[path] = true
   if old_status == new_status then return end
+  self._version = self._version + 1
   if old_status then self:_count(path, old_status, -1, changed) end
   if new_status then self:_count(path, new_status, 1, changed) end
 end
@@ -145,6 +147,30 @@ function Store:rollup(path)
   return { status = worst, counts = vim.deepcopy(counts), total = total }
 end
 
+---Bumped whenever the status of some path changed (not for a new text with the same status):
+---what a sort by status has to follow.
+---@return integer
+function Store:version()
+  return self._version
+end
+
+---Where a path stands in the severity list: 1 is the worst, a status the list does not name comes
+---after every one it does, nil when the path has no status. A folder without a badge of its own
+---stands where the worst status below it does.
+---@param path string
+---@param is_dir? boolean
+---@return number|nil
+function Store:rank(path, is_dir)
+  local badge = self._badges[path]
+  local status = badge and badge.status or nil
+  if not status and is_dir then
+    local below = self:rollup(path)
+    status = below and below.status or nil
+  end
+  if not status then return nil end
+  return self._rank[status] or UNRANKED
+end
+
 ---How many paths carry a badge.
 ---@return integer
 function Store:size()
@@ -160,7 +186,10 @@ function M.new(opts)
   for i, status in ipairs(opts.severity or {}) do
     rank[status] = i
   end
-  return setmetatable({ _badges = {}, _counts = {}, _rank = rank, _root = opts.root }, Store)
+  return setmetatable(
+    { _badges = {}, _counts = {}, _rank = rank, _root = opts.root, _version = 0 },
+    Store
+  )
 end
 
 return M

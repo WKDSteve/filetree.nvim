@@ -23,7 +23,8 @@ local M = {}
 
 ---@class Filetree.Files.Opts
 ---@field loader fun(node: Filetree.Node, cb: fun(list?: Filetree.Node[], err?: string))  The lazy `children` of every folder node.
----@field sort? { kind: "name"|"size"|"mtime", descending?: boolean }
+---@field sort? { kind: "name"|"size"|"mtime"|"git"|"diagnostics", descending?: boolean }  `git` and `diagnostics`: worst status first, entries without one last (`descending` flips it); they need `rank`.
+---@field rank? fun(entry: Filetree.Fs.Entry): number|nil  Where an entry stands for a status sort (smaller = worse); nil = no status.
 ---@field hide? fun(name: string, path: string): boolean  True for an entry that is not shown.
 ---@field group_empty? boolean  Merge chains of folders that hold exactly one folder (default true).
 ---@field group_limit? integer  Folders are only looked into for merging when the listing has at most this many (default 200).
@@ -42,14 +43,26 @@ local function stat_of(entry, field)
 end
 
 ---@param entries Filetree.Fs.Entry[]
----@param sort { kind: "name"|"size"|"mtime", descending?: boolean }
+---@param sort { kind: "name"|"size"|"mtime"|"git"|"diagnostics", descending?: boolean }
+---@param rank? fun(entry: Filetree.Fs.Entry): number|nil
 ---@return Filetree.Fs.Entry[]
-local function sorted(entries, sort)
+local function sorted(entries, sort, rank)
   local out = vim.list_slice(entries)
   -- folders first, then the name without regard to case: the one rule of lib.nvim, shared with the
   -- directory browser of pickers.nvim. A size or a time stands before the name, which breaks its ties.
   local first = nil
-  if sort.kind ~= "name" then
+  if sort.kind == "git" or sort.kind == "diagnostics" then
+    -- worst status first; what has none comes after every one that has
+    local keys = {}
+    for _, entry in ipairs(out) do
+      keys[entry] = rank and rank(entry) or math.huge
+    end
+    first = function(a, b)
+      if keys[a] == keys[b] then return nil end
+      if sort.descending then return keys[a] > keys[b] end
+      return keys[a] < keys[b]
+    end
+  elseif sort.kind ~= "name" then
     local keys = {}
     for _, entry in ipairs(out) do
       keys[entry] = stat_of(entry, sort.kind)
@@ -118,7 +131,7 @@ function M.nodes(entries, opts)
   end
   local group = opts.group_empty ~= false and dirs <= (opts.group_limit or 200)
 
-  local ordered = sorted(visible, opts.sort or { kind = "name" })
+  local ordered = sorted(visible, opts.sort or { kind = "name" }, opts.rank)
   local limit = opts.max_entries
   local cut = (limit and limit > 0 and #ordered > limit) and (#ordered - limit) or 0
   local keep = cut > 0 and opts.keep or nil

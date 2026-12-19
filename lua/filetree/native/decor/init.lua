@@ -236,6 +236,26 @@ function M.badges(node, is_dir)
   return out
 end
 
+---Where a path stands for the decorator `name` (1 = worst status, see `Store:rank`); nil when it
+---has none there or the decorator is not followed.
+---@param name string
+---@param path string  Normalized.
+---@param is_dir? boolean
+---@return number|nil
+function M.rank(name, path, is_dir)
+  local item = active[name]
+  if not item or item.broken then return nil end
+  return item.store:rank(path, is_dir)
+end
+
+---Changes whenever a status of the decorator `name` changed; nil when it is not followed.
+---@param name string
+---@return integer|nil
+function M.version(name)
+  local item = active[name]
+  return item and item.store:version() or nil
+end
+
 ---The names of the decorators being followed, in order. For health and specs.
 ---@return string[]
 function M.names()

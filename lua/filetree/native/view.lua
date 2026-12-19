@@ -310,6 +310,7 @@ function View:_nodes(dir, entries, loader)
     keep = self._kept,
     loader = loader,
     sort = self.sort,
+    rank = self:_sort_rank(),
     hide = self:_hide(),
     group_empty = self._opts.group_empty,
   })
@@ -1668,10 +1669,26 @@ function View:expand_all(id, max)
   return opened, #closed()
 end
 
----@param kind "name"|"size"|"mtime"
+--- The decorator a status sort follows.
+local SORT_DECORATOR = { git = "git", diagnostics = "diagnostics" }
+
+---Where an entry stands for the sort in force when it goes by a status (git, diagnostics); nil for
+---every other sort.
+---@return (fun(entry: Filetree.Fs.Entry): number|nil)|nil
+function View:_sort_rank()
+  local name = SORT_DECORATOR[self.sort.kind]
+  if not name then return nil end
+  return function(entry)
+    return decor.rank(name, list.norm(entry.path), entry.is_dir)
+  end
+end
+
+---@param kind "name"|"size"|"mtime"|"git"|"diagnostics"
 ---@param descending? boolean
 function View:set_sort(kind, descending)
   self.sort = { kind = kind, descending = descending == true }
+  local name = SORT_DECORATOR[kind]
+  self._sort_version = name and decor.version(name) or nil
   self:_relist()
 end
 
@@ -2062,6 +2079,13 @@ end
 redraw_views = function()
   for _, view in pairs(by_buf) do
     local win = view.win
+    -- sorted by a status: the order follows when a status changes (not on every redraw)
+    local name = SORT_DECORATOR[view.sort.kind]
+    local version = name and decor.version(name) or nil
+    if version and version ~= view._sort_version then
+      view._sort_version = version
+      view:_relist()
+    end
     if win and api.nvim_win_is_valid(win) and api.nvim_win_get_buf(win) == view.buf then
       -- `valid = false` re-runs the decoration provider for the window without touching the buffer
       if not pcall(api.nvim__redraw, { win = win, valid = false }) then vim.cmd("redraw") end

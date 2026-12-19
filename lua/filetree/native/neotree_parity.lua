@@ -263,8 +263,9 @@ M.rows = {
     neo = "og",
     cmd = "order_by_git_status",
     scope = "filesystem",
-    status = "missing",
-    task = "filetree.nvim/native-tree-keys-missing-from-the-neo-tree-audit-invert",
+    status = "moved",
+    native = "<leader>og",
+    note = "worst git status first; again: back to the name",
   },
   {
     neo = "om",

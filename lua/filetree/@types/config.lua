@@ -864,6 +864,7 @@
 ---@field enabled          boolean
 ---@field keymap_cycle     string?   Next sort criterion: name, size, modified (default "<leader>so").
 ---@field keymap_reverse   string?   Reverse the current criterion (default "<leader>sO").
+---@field keymap_git       string?   Order by git status, worst first; again: back to the name (default "<leader>og").
 
 -- ── spotlight_node ───────────────────────────────────────────────────────────
 

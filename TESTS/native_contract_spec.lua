@@ -362,6 +362,20 @@ eq("rollup: worst by the severity list", s:rollup("/p/lua/deep").status, "added"
 eq("rollup: nothing below", s:rollup("/p/empty"), nil)
 eq("counting stops at the root", s:rollup("/"), nil)
 
+-- rank: where a path stands in the severity list (what a sort by status asks)
+eq("rank: the worst status is 1", s:rank("/p/lua/a.lua"), 2)
+eq("rank: a lighter one is behind", s:rank("/p/lua/deep/b.lua"), 3)
+eq("rank: a folder stands where its worst entry below does", s:rank("/p/lua", true), 2)
+eq("rank: a path with nothing is nil", s:rank("/p/empty", true), nil)
+eq("rank: a folder is no file (no roll-up asked)", s:rank("/p/lua"), nil)
+local v0 = s:version()
+s:set("/p/lua/a.lua", { text = "m", status = "modified" })
+eq("version: the same status keeps it", s:version(), v0)
+s:set("/p/lua/a.lua", { text = "C", status = "conflict" })
+ok("version: a changed status bumps it", s:version() > v0)
+eq("rank: follows the new status", s:rank("/p/lua/a.lua"), 1)
+s:set("/p/lua/a.lua", { text = "M", status = "modified" })
+
 eq("the same badge again changes nothing", s:set("/p/docs/x.md", s:get("/p/docs/x.md")), {})
 eq(
   "a new text with the same status changes only the path",
