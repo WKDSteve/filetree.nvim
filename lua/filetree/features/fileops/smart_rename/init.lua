@@ -173,7 +173,10 @@ local function do_rename(old_path, new_path, scan_result)
     -- the post-rename work runs inline instead of hopping through vim.schedule.
     local ok, err = mutate.move(old_path, new_path)
     if not ok then
-      notify.error("Rename failed: " .. tostring(err))
+      -- EBUSY: name the holder (own cwd, or process name and PID) instead of a bare errno
+      require("filetree.util.lock_hint").explain(err, old_path, function(msg)
+        notify.error("Rename failed: " .. msg)
+      end)
       return
     end
 
