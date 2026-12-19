@@ -70,6 +70,7 @@ at runtime with `:lua vim.print(require("filetree.bindings").live())` —
 | `rq` | lua_require_copy | `keymap` | Copy file as `require("…")` string |
 | `<leader>so` | sort_cycle | `keymap_cycle` | Next sort criterion (name, size, modified) |
 | `<leader>sO` | sort_cycle | `keymap_reverse` | Reverse the current sort |
+| `<leader>od` | sort_cycle | `keymap_diagnostics` | Order by LSP diagnostics, worst first (errors, warnings, hints, info; clean last); again: back to the name. Needs the `lsp_diagnostics` feature |
 | `<leader>og` | sort_cycle | `keymap_git` | Order by git status, worst first (conflicts, deleted, modified, ... clean last); again: back to the name. Needs the `git_status` feature |
 | `<leader>sp` | spotlight_node | `keymap` | Spotlight the node's basename (spotlight.nvim) |
 | `[f` | copy_file_list | `keymap_files_abs` | Copy recursive file list, absolute (or all marked) |

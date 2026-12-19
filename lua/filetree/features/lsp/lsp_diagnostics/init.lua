@@ -252,6 +252,17 @@ local function sev_hl(counts)
   return "DiagnosticInfo"
 end
 
+---The worst severity among the counts, as the status of a badge (what a sort by diagnostics
+---ranks by); same order as `sev_hl`.
+---@param counts table<string, integer>
+---@return string
+local function worst(counts)
+  if counts.error > 0 then return "error" end
+  if counts.warning > 0 then return "warning" end
+  if counts.hint > 0 then return "hint" end
+  return "info"
+end
+
 ---`bufnr`, when given, is the tree buffer to redraw -- passed by the adapter's
 ---`on_render` bridge with the tree pass that just rendered, so a second tree on
 ---another tab is never decorated by mistake. Omitted, the ambient lookup applies.
@@ -280,7 +291,9 @@ local function badge_of(c)
   local format = type(_cfg.format) == "function" and _cfg.format or default_format
   _labels = format == default_format and resolve_labels(_cfg.icons) or nil
   local ok, text = pcall(format, filtered)
-  if ok and type(text) == "string" and text ~= "" then return text, sev_hl(filtered) end
+  if ok and type(text) == "string" and text ~= "" then
+    return text, sev_hl(filtered), worst(filtered)
+  end
   if not ok and not _format_warned then
     _format_warned = true
     notify.warn("`format` raised an error, badges are not drawn: " .. tostring(text))
@@ -295,8 +308,8 @@ local function rebuild_badges()
   local out = {}
   for _, counts in ipairs({ _dir_counts, _counts }) do
     for path, c in pairs(counts) do
-      local text, hl = badge_of(c)
-      if text then out[norm(path)] = { text = text, hl = hl } end
+      local text, hl, status = badge_of(c)
+      if text then out[norm(path)] = { text = text, hl = hl, status = status } end
     end
   end
   _badges = out
@@ -425,6 +438,7 @@ function M.setup(config, adapter)
       name = "diagnostics",
       slot = "badge",
       priority = 60,
+      severity = { "error", "warning", "hint", "info" },
       get = function(path)
         return _badges[path]
       end,

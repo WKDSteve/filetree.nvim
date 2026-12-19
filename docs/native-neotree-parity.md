@@ -63,7 +63,7 @@ tracked by the task named. `n/a`: no meaning on the own tree.
 | `b` | `rename_basename` | filesystem | moved | `r` | `r` renames; the stem is selected |
 | `o` | `show_help (order by)` | filesystem | moved | `<leader>so` |  |
 | `oc` | `order_by_created` | filesystem | moved | `<leader>so` | `<leader>so` steps through the criteria |
-| `od` | `order_by_diagnostics` | filesystem | missing | - | task `filetree.nvim/native-tree-keys-missing-from-the-neo-tree-audit-invert` |
+| `od` | `order_by_diagnostics` | filesystem | moved | `<leader>od` | worst LSP diagnostic first; again: back to the name |
 | `og` | `order_by_git_status` | filesystem | moved | `<leader>og` | worst git status first; again: back to the name |
 | `om` | `order_by_modified` | filesystem | moved | `<leader>so` |  |
 | `on` | `order_by_name` | filesystem | moved | `<leader>so` |  |

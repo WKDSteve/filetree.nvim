@@ -256,8 +256,9 @@ M.rows = {
     neo = "od",
     cmd = "order_by_diagnostics",
     scope = "filesystem",
-    status = "missing",
-    task = "filetree.nvim/native-tree-keys-missing-from-the-neo-tree-audit-invert",
+    status = "moved",
+    native = "<leader>od",
+    note = "worst LSP diagnostic first; again: back to the name",
   },
   {
     neo = "og",

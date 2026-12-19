@@ -47,6 +47,12 @@ return {
       scope = "tree",
     },
     {
+      lhs = "<leader>od",
+      desc = "Order by diagnostics, worst first (again: name)",
+      feature = "sort_cycle",
+      scope = "tree",
+    },
+    {
       lhs = "+",
       desc = "Set dir under cursor as root",
       feature = "tree_traverse",

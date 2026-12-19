@@ -415,6 +415,36 @@ if vim.fn.executable("git") == 1 then
   eq("<leader>og again puts the name order back", b_first(), false)
   vim.api.nvim_set_current_win(editor_win)
 
+  -- <leader>od: worst diagnostic first (an error before a warning), again: back to the name
+  local b_buf = vim.fn.bufadd(dir .. "/lua/mod/b.lua")
+  vim.fn.bufload(b_buf)
+  vim.diagnostic.set(diag_ns, a_buf, {
+    { lnum = 0, col = 0, message = "hm", severity = vim.diagnostic.severity.WARN },
+  })
+  vim.diagnostic.set(diag_ns, b_buf, {
+    { lnum = 0, col = 0, message = "boom", severity = vim.diagnostic.severity.ERROR },
+  })
+  vim.wait(1500, function()
+    return (right_of(dir .. "/lua/mod/b.lua") or "") ~= ""
+  end)
+  local function b_before_a()
+    return adapter.get_node_line(dir .. "/lua/mod/b.lua")
+      < adapter.get_node_line(dir .. "/lua/mod/a.lua")
+  end
+  eq("by name a.lua comes before b.lua", b_before_a(), false)
+  vim.api.nvim_set_current_win(adapter.get_winid())
+  feed("<leader>od")
+  vim.wait(3000, b_before_a)
+  eq("<leader>od puts the file with the error before the one with a warning", b_before_a(), true)
+  feed("<leader>od")
+  vim.wait(3000, function()
+    return not b_before_a()
+  end)
+  eq("<leader>od again puts the name order back", b_before_a(), false)
+  vim.api.nvim_set_current_win(editor_win)
+  vim.diagnostic.reset(diag_ns, b_buf)
+  vim.diagnostic.reset(diag_ns, a_buf)
+
   -- a file created outside the editor: the tree shows it by itself, and git_status hears of it
   local full_refreshes = 0
   local real_refresh = adapter.refresh

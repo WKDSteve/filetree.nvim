@@ -13,6 +13,7 @@
 ---   keymap_cycle    string?  Next criterion (default "<leader>so").
 ---   keymap_reverse  string?  Flip the direction of the current criterion (default "<leader>sO").
 ---   keymap_git      string?  Toggle the order by git status, worst first (default "<leader>og").
+---   keymap_diagnostics string? Toggle the order by LSP diagnostics, worst first (default "<leader>od").
 
 local notify = require("filetree.util.notify").create("[filetree.sort_cycle]")
 local bind = require("filetree.util.bind")
@@ -27,6 +28,7 @@ M.SCHEMA = {
   keymap_cycle = "keymap",
   keymap_reverse = "keymap",
   keymap_git = "keymap",
+  keymap_diagnostics = "keymap",
 }
 
 ---@type FiletreeSortCycleConfig
@@ -35,6 +37,7 @@ local DEFAULTS = {
   keymap_cycle = "<leader>so",
   keymap_reverse = "<leader>sO",
   keymap_git = "<leader>og",
+  keymap_diagnostics = "<leader>od",
 }
 
 ---@type FiletreeSortCycleConfig
@@ -44,9 +47,15 @@ local _cfg = vim.deepcopy(DEFAULTS)
 local _adapter = nil
 
 local ORDER = { "name", "size", "mtime" }
-local LABEL = { name = "name", size = "size", mtime = "modified", git = "git status" }
+local LABEL = {
+  name = "name",
+  size = "size",
+  mtime = "modified",
+  git = "git status",
+  diagnostics = "diagnostics",
+}
 --- Orders that go by a status of the entry: not a step of the cycle, a switch of their own.
-local BY_STATUS = { git = true }
+local BY_STATUS = { git = true, diagnostics = true }
 
 ---Newest and largest first reads naturally; names run A to Z.
 ---@param kind string
@@ -105,7 +114,7 @@ function M.reverse()
   return apply(current.kind, not current.descending)
 end
 
----Switch the order by a status (`kind`: "git") on, or off again (back to the name) when it is
+---Switch the order by a status (`kind`: "git" or "diagnostics") on, or off again (back to the name) when it is
 ---the one in force.
 ---@param kind string
 ---@return boolean ok
@@ -145,6 +154,14 @@ function M.setup(cfg, adapter)
       desc = "order by git status, worst first (again: back to the name)",
       rhs = function()
         M.order_by("git")
+      end,
+    },
+    {
+      name = "order_by_diagnostics",
+      field = "keymap_diagnostics",
+      desc = "order by diagnostics, worst first (again: back to the name)",
+      rhs = function()
+        M.order_by("diagnostics")
       end,
     },
   })

@@ -199,13 +199,14 @@ reverses it; `:Filetree sort` and `:Filetree sort reverse` do the same. The curs
 stays on its entry. neo-tree only (it needs the adapter methods `set_sort` and
 `get_sort`); the other adapters report that they cannot sort. Off by default.
 
-`<leader>og` orders by git status, worst first (conflict, deleted, modified, renamed, added,
+`<leader>od` does the same by the worst LSP diagnostic (error, warning, hint, info; needs
+the `lsp_diagnostics` feature). `<leader>og` orders by git status, worst first (conflict, deleted, modified, renamed, added,
 untracked; clean entries last, a folder as its worst entry below), and again puts the name
 order back. It follows the `git_status` feature: with it off nothing has a status. Folders
 stay first, as in every order.
 
 - **Module:** `lua/filetree/features/nav/sort_cycle/`
-- **Keymaps:** `<leader>so`, `<leader>sO`, `<leader>og`
+- **Keymaps:** `<leader>so`, `<leader>sO`, `<leader>og`, `<leader>od`
 
 ## Collapse All
 
