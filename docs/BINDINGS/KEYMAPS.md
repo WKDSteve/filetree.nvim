@@ -98,6 +98,7 @@ at runtime with `:lua vim.print(require("filetree.bindings").live())` —
 | `<leader>rb` | rename_batch | `keymap` | Open batch rename buffer |
 | `f` | find_files | `keymap_tree` | Find files (telescope/fzf-lua/builtin) |
 | `tf` | find_files | `keymap_pickers` | Find files, forcing pickers.nvim specifically |
+| `<leader>fd` | find_files | `keymap_dirs` | Pick a directory below the search root and reveal it in the tree (hidden ones with `hidden = true`) |
 | `gr` | grep_in_dir | `keymap` | Grep in node directory |
 | `tg` | grep_in_dir | `keymap_pickers` | Grep, forcing pickers.nvim specifically |
 | `c` | copy_move | `keymaps.copy` | Stage node for copy |

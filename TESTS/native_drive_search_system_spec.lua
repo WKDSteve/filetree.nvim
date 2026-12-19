@@ -126,6 +126,39 @@ T.on("docs/guide.md")
 feed("tf")
 eq("tf does the same through pickers.nvim", T.norm(called("files").dir), dir .. "/docs")
 
+-- ── find_files: <leader>fd (fuzzy_finder_directory) ────────────────────────────
+T.mkfile(".git/config", "x")
+T.mkfile("node_modules/x/index.js", "x")
+T.mkfile(".secret/c.txt", "x")
+T.on("README.md")
+local asked_before = #T.asked
+T.answer("select", T.item("lua/mod"))
+feed("<leader>fd")
+local asked = T.asked[asked_before + 1]
+eq(
+  "<leader>fd lists the directories below the root, ignored and dot ones left out",
+  asked and asked.items,
+  { "docs", "lua", "lua/mod" }
+)
+T.wait(function()
+  local node = T.adapter.get_current_node()
+  return node ~= nil and T.norm(node.path) == dir .. "/lua/mod"
+end, 3000)
+eq(
+  "the picked directory is revealed in the tree",
+  T.norm((T.adapter.get_current_node() or {}).path or ""),
+  dir .. "/lua/mod"
+)
+
+local found = T.filetree.feature("find_files")
+eq(
+  "hidden = true adds the dot directories, but never an ignored one",
+  (found.collect_dirs(dir, true, 100)),
+  { ".secret", "docs", "lua", "lua/mod" }
+)
+local _, cut = found.collect_dirs(dir, false, 1)
+eq("a limit cuts the list and says so", cut, true)
+
 -- ── grep_in_dir: gr, tg ────────────────────────────────────────────────────────
 T.on("lua/init.lua")
 feed("gr")

@@ -51,7 +51,7 @@ tracked by the task named. `n/a`: no meaning on the own tree.
 | `>` | `next_source` | window | moved | `"` |  |
 | `H` | `toggle_hidden` | filesystem | same | `H` |  |
 | `/` | `fuzzy_finder` | filesystem | same | `/` |  |
-| `D` | `fuzzy_finder_directory` | filesystem | missing | - | task `filetree.nvim/native-tree-keys-missing-from-the-neo-tree-audit-invert` |
+| `D` | `fuzzy_finder_directory` | filesystem | moved | `<leader>fd` | picks a directory below the root and reveals it; `D` is the diff |
 | `#` | `fuzzy_sorter` | filesystem | n/a | - | the filter ranks its matches itself |
 | `f` | `filter_on_submit` | filesystem | moved | `/` | `f` finds files from the node |
 | `<C-x>` | `clear_filter` | filesystem | moved | `<C-C>` |  |

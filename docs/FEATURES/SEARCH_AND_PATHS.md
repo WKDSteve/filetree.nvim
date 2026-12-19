@@ -65,7 +65,10 @@ the pick went through pickers.nvim (needs a pickers.nvim that ships the `on_sele
 hook; an older one just opens the file).
 
 - **Module:** `lua/filetree/features/search/find_files/`
-- **Keymaps:** `f` (auto), `tf` (force pickers.nvim)
+`<leader>fd` lists the directories below the same root (ignored folders and, unless
+`hidden`, dot folders left out) in the selection prompt and reveals the one you pick.
+
+- **Keymaps:** `f` (auto), `tf` (force pickers.nvim), `<leader>fd` (find a directory)
 
 ## Grep In Directory
 

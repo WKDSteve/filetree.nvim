@@ -272,6 +272,12 @@ return {
       feature = "find_files",
       scope = "tree",
     },
+    {
+      lhs = "<leader>fd",
+      desc = "Find a directory and reveal it",
+      feature = "find_files",
+      scope = "tree",
+    },
     { lhs = "gr", desc = "Grep in dir", feature = "grep_in_dir", scope = "tree" },
     {
       lhs = "tg",

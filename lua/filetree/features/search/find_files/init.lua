@@ -43,6 +43,7 @@ local DEFAULTS = {
   enabled = false,
   keymap_tree = "f",
   keymap_pickers = "tf",
+  keymap_dirs = "<leader>fd",
   keymap_telescope = nil,
   keymap_global = nil,
   prefer = "auto", -- "auto"|"pickers"|"telescope"|"fzf-lua"|"mini.pick"|"builtin"
@@ -60,6 +61,7 @@ local _cfg = vim.deepcopy(DEFAULTS)
 M.SCHEMA = {
   keymap_tree = "keymap",
   keymap_pickers = "keymap",
+  keymap_dirs = "keymap",
   keymap_telescope = "keymap",
   keymap_global = "keymap",
   prefer = {
@@ -325,6 +327,68 @@ function M.find_telescope(root)
   if not via_telescope(root) then notify.warn("telescope.nvim not available") end
 end
 
+-- ── Directories ───────────────────────────────────────────────────────────────
+
+---Every directory below `root` (root-relative, "/"-separated, sorted), without the
+---ignored subtrees (`.git`, `node_modules`, ...) and, unless `hidden`, without dot
+---directories. At most `limit` of them.
+---@param root string
+---@param hidden boolean
+---@param limit integer
+---@return string[] dirs
+---@return boolean truncated
+function M.collect_dirs(root, hidden, limit)
+  local ignored = ignore.predicate()
+  local dirs = {}
+  local truncated = false
+  local iter = vim.fs.dir(root, {
+    depth = 64,
+    -- `skip` answers "descend into it?": false prunes the walk
+    skip = function(rel)
+      local name = rel:match("([^/\\]+)$") or rel
+      return not (ignored(name) or (not hidden and name:sub(1, 1) == "."))
+    end,
+  })
+  for rel, kind in iter do
+    local name = rel:match("([^/\\]+)$") or rel
+    if kind == "directory" and not ignored(name) and (hidden or name:sub(1, 1) ~= ".") then
+      if #dirs >= limit then
+        truncated = true
+        break
+      end
+      dirs[#dirs + 1] = (rel:gsub("\\", "/"))
+    end
+  end
+  table.sort(dirs)
+  return dirs, truncated
+end
+
+---Pick a directory below the search root (neo-tree's `fuzzy_finder_directory`) and
+---reveal it in the tree. The list is shown through the selection prompt (`ui.kit`), the
+---same one every other prompt of the tree uses.
+---@param root? string
+function M.find_dirs(root)
+  local node = _adapter and _adapter.get_current_node()
+  root = root or get_root(node)
+  local dirs, truncated = M.collect_dirs(root, _cfg.hidden == true, 10000)
+  if #dirs == 0 then
+    notify.warn("No directories found in: " .. root)
+    return
+  end
+  if truncated then notify.warn("Only the first 10000 directories are listed") end
+  ui_select(dirs, { prompt = "Find directory: ", relative = "editor" }, function(choice)
+    if not choice then return end
+    local path = root:gsub("[/\\]+$", "") .. "/" .. choice
+    if vim.fn.isdirectory(path) == 0 then
+      notify.warn("directory is gone: " .. path)
+      return
+    end
+    if _adapter and type(_adapter.open_reveal) == "function" then
+      pcall(_adapter.open_reveal, path, 0)
+    end
+  end)
+end
+
 -- ── Setup ─────────────────────────────────────────────────────────────────────
 
 ---@param config FiletreeFindFilesConfig
@@ -342,6 +406,12 @@ function M.setup(config, adapter)
       field = "keymap_pickers",
       rhs = M.find_pickers,
       desc = "find files via pickers.nvim specifically",
+    },
+    {
+      name = "find_dirs",
+      field = "keymap_dirs",
+      rhs = M.find_dirs,
+      desc = "find a directory and reveal it",
     },
     {
       name = "find_telescope",

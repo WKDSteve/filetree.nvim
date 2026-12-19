@@ -176,8 +176,9 @@ M.rows = {
     neo = "D",
     cmd = "fuzzy_finder_directory",
     scope = "filesystem",
-    status = "missing",
-    task = "filetree.nvim/native-tree-keys-missing-from-the-neo-tree-audit-invert",
+    status = "moved",
+    native = "<leader>fd",
+    note = "picks a directory below the root and reveals it; `D` is the diff",
   },
   {
     neo = "#",

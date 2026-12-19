@@ -594,6 +594,7 @@
 ---@field enabled          boolean
 ---@field keymap_tree      string?  Key inside tree buffer (default "f").
 ---@field keymap_pickers   string?  Key to force pickers.nvim specifically (default "tf").
+---@field keymap_dirs      string?  Key to pick a directory and reveal it (default "<leader>fd").
 ---@field keymap_telescope string?  Key to force telescope specifically (default nil, off).
 ---@field keymap_global    string?  Global normal-mode key (default nil).
 ---@field prefer           "auto"|"pickers"|"telescope"|"fzf-lua"|"mini.pick"|"builtin"
