@@ -28,6 +28,8 @@ local au = require("filetree.util.autocmd")
 local tree_attach = require("filetree.util.tree_attach")
 local lib_debounce = require("lib.nvim.debounce")
 local shared = require("filetree.util.git_status")
+local bind = require("filetree.util.bind")
+local notify = require("filetree.util.notify").create("[filetree.git_status]")
 local M = {}
 
 ---@type FiletreeGitStatusConfig
@@ -35,6 +37,8 @@ local DEFAULTS = {
   enabled = false,
   debounce_ms = 300,
   show_ignored = false,
+  keymap_prev_modified = "[g",
+  keymap_next_modified = "]g",
   signs = {
     modified = { text = "●", hl = "DiagnosticWarn" },
     added = { text = "+", hl = "DiagnosticOk" },
@@ -56,6 +60,8 @@ local _cfg = vim.deepcopy(DEFAULTS)
 M.SCHEMA = {
   debounce_ms = { "number", min = 0 },
   show_ignored = "boolean",
+  keymap_prev_modified = "keymap",
+  keymap_next_modified = "keymap",
   signs = {
     "table",
     of = { "table", fields = { text = "string", hl = "string" } },
@@ -254,6 +260,67 @@ function M.clear()
   if _adapter.name == "native" then rebuild_badges() end
 end
 
+-- ── Jumping between changed entries ───────────────────────────────────────────
+
+---Lines of the visible nodes that have a git status of their own (a file, or an untracked
+---folder git lists itself), in buffer order. Ignored entries do not count: they are not
+---changes. A folder that only carries the worst status of what lies below it is not one.
+---@return integer[] lines  1-based
+function M.modified_lines()
+  if not _adapter then return {} end
+  local norm = require("filetree.native.fs.list").norm
+  local own = {}
+  for abs, code in pairs(_status_map) do
+    if code ~= "!" then own[norm(abs)] = true end
+  end
+  local out = {}
+  for _, node in ipairs(_adapter.get_visible_nodes()) do
+    if node.path and node.line_number and node.line_number > 0 and own[norm(node.path)] then
+      out[#out + 1] = node.line_number
+    end
+  end
+  table.sort(out)
+  return out
+end
+
+---Move the cursor to the `count`-th git-changed entry after (`step` = 1) or before (`step` =
+---`-1`) the cursor line, wrapping round the ends (like `]M`/`[M`).
+---@param step integer  1 forward, -1 backward
+---@param count? integer  default 1
+---@return boolean moved
+function M.goto_modified(step, count)
+  if not _adapter then return false end
+  local lines = M.modified_lines()
+  if #lines == 0 then
+    notify.info("No git-changed entries visible")
+    return false
+  end
+  local winid = _adapter.get_winid and _adapter.get_winid() or nil
+  if not (winid and vim.api.nvim_win_is_valid(winid)) then return false end
+  local at = vim.api.nvim_win_get_cursor(winid)[1]
+  -- the nearest change in the direction, then `count - 1` more; the list wraps
+  local idx
+  if step > 0 then
+    for i, line in ipairs(lines) do
+      if line > at then
+        idx = i
+        break
+      end
+    end
+    idx = idx or 1
+  else
+    for i = #lines, 1, -1 do
+      if lines[i] < at then
+        idx = i
+        break
+      end
+    end
+    idx = idx or #lines
+  end
+  idx = (idx - 1 + step * ((count or 1) - 1)) % #lines + 1
+  return _adapter.scroll_to_line(lines[idx]) == true
+end
+
 -- ── Setup ─────────────────────────────────────────────────────────────────────
 
 ---@type integer?
@@ -310,6 +377,25 @@ function M.setup(config, adapter)
 
   if _augroup then au.del_group(_augroup) end
   _augroup = au.group("filetree_git_status", true)
+
+  bind.bind("git_status", _cfg, {
+    {
+      name = "prev_modified",
+      field = "keymap_prev_modified",
+      desc = "previous git-changed entry (×count)",
+      rhs = function()
+        M.goto_modified(-1, vim.v.count1)
+      end,
+    },
+    {
+      name = "next_modified",
+      field = "keymap_next_modified",
+      desc = "next git-changed entry (×count)",
+      rhs = function()
+        M.goto_modified(1, vim.v.count1)
+      end,
+    },
+  })
 
   -- Re-render when entering the tree buffer, and bind a buffer-local
   -- CursorMoved so redraws-on-cursor-move only fire inside the tree buffer

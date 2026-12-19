@@ -344,6 +344,18 @@ return {
   },
   git = {},
   org = {
+    {
+      lhs = "[g",
+      desc = "Previous git-changed entry (×count)",
+      feature = "git_status",
+      scope = "tree",
+    },
+    {
+      lhs = "]g",
+      desc = "Next git-changed entry (×count)",
+      feature = "git_status",
+      scope = "tree",
+    },
     { lhs = "m", desc = "Toggle mark", feature = "marks", scope = "tree" },
     { lhs = "]m", desc = "Mark all visible", feature = "marks", scope = "tree" },
     { lhs = "[m", desc = "Unmark all visible", feature = "marks", scope = "tree" },

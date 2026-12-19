@@ -28,6 +28,8 @@ at runtime with `:lua vim.print(require("filetree.bindings").live())` —
 | `m` | marks | `keymap` | Toggle mark on current node |
 | `]m` | marks | `keymap_all` | Mark all nodes in current directory |
 | `[m` | marks | `keymap_unmark_all` | Unmark all nodes in current directory |
+| `[g` | git_status | `keymap_prev_modified` | Jump to the previous git-changed entry, wrapping (×count) |
+| `]g` | git_status | `keymap_next_modified` | Jump to the next git-changed entry, wrapping (×count) |
 | `<leader>mi` | marks | `keymap_invert` | Invert the marks of all visible nodes |
 | `<leader>mc` | marks | `keymap_clear` | Clear all marks |
 | `<leader>ms` | marks | `keymap_show` | Show floating list of marked nodes |

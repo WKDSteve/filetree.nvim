@@ -360,6 +360,28 @@ if vim.fn.executable("git") == 1 then
   adapter.collapse_node({ path = dir .. "/lua" })
   eq("... also when it is closed", right_of(dir .. "/lua"), "?")
   adapter.expand_node({ path = dir .. "/lua" })
+  -- ]g / [g: jump between the entries git reports as changed
+  local git = filetree.feature("git_status")
+  local changed = git.modified_lines()
+  ok("git_status lists the changed visible entries", #changed >= 2)
+  local tree_win = adapter.get_winid()
+  vim.api.nvim_set_current_win(tree_win)
+  local function cursor_line()
+    return vim.api.nvim_win_get_cursor(tree_win)[1]
+  end
+  vim.api.nvim_win_set_cursor(tree_win, { changed[1], 0 })
+  vim.api.nvim_feedkeys(vim.api.nvim_replace_termcodes("]g", true, false, true), "x", false)
+  eq("]g goes to the next changed entry", cursor_line(), changed[2])
+  vim.api.nvim_feedkeys(vim.api.nvim_replace_termcodes("[g", true, false, true), "x", false)
+  eq("[g goes back to the previous one", cursor_line(), changed[1])
+  vim.api.nvim_feedkeys(vim.api.nvim_replace_termcodes("[g", true, false, true), "x", false)
+  eq("[g on the first wraps to the last", cursor_line(), changed[#changed])
+  vim.api.nvim_feedkeys(vim.api.nvim_replace_termcodes("]g", true, false, true), "x", false)
+  eq("]g on the last wraps to the first", cursor_line(), changed[1])
+  vim.api.nvim_feedkeys(vim.api.nvim_replace_termcodes("2]g", true, false, true), "x", false)
+  eq("a count jumps that many", cursor_line(), changed[(2 % #changed) + 1])
+  vim.api.nvim_set_current_win(editor_win)
+
   -- a file created outside the editor: the tree shows it by itself, and git_status hears of it
   local full_refreshes = 0
   local real_refresh = adapter.refresh

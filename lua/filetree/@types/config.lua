@@ -640,6 +640,8 @@
 ---@field enabled?      boolean
 ---@field debounce_ms?  integer              Delay between write and re-query (default 300ms).
 ---@field show_ignored? boolean              Also show ignored files (default false).
+---@field keymap_prev_modified? string        Jump to the previous git-changed entry, wrapping (default "[g").
+---@field keymap_next_modified? string        Jump to the next git-changed entry, wrapping (default "]g").
 ---@field signs?        table<string, FiletreeGitStatusSign>?
 
 -- ── preview ───────────────────────────────────────────────────────────────────

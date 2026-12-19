@@ -57,8 +57,8 @@ tracked by the task named. `n/a`: no meaning on the own tree.
 | `<C-x>` | `clear_filter` | filesystem | moved | `<C-C>` |  |
 | `<bs>` | `navigate_up` | filesystem | moved | `-` | `<BS>` goes back in the root history |
 | `.` | `set_root` | filesystem | moved | `gp` | locks the cwd on the folder |
-| `[g` | `prev_git_modified` | filesystem | missing | - | task `filetree.nvim/native-tree-keys-missing-from-the-neo-tree-audit-invert` |
-| `]g` | `next_git_modified` | filesystem | missing | - | task `filetree.nvim/native-tree-keys-missing-from-the-neo-tree-audit-invert` |
+| `[g` | `prev_git_modified` | filesystem | moved | `[g` | jumps to the previous git-changed entry, wrapping |
+| `]g` | `next_git_modified` | filesystem | moved | `]g` | jumps to the next git-changed entry, wrapping |
 | `i` | `show_file_details` | filesystem | moved | `I` |  |
 | `b` | `rename_basename` | filesystem | moved | `r` | `r` renames; the stem is selected |
 | `o` | `show_help (order by)` | filesystem | moved | `<leader>so` |  |

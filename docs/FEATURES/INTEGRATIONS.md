@@ -23,7 +23,12 @@ switch or clearing the last conflict marker in a buffer updates the
 decorations immediately instead of waiting for the next write or focus
 change.
 
+`]g` / `[g` jump to the next / previous visible entry git reports as changed (ignored ones and
+folders that only carry what lies below them do not count), wrapping at the ends; a count
+jumps that many.
+
 - **Module:** `lua/filetree/features/git/git_status/`
+- **Keymaps:** `[g`, `]g`
 
 ## Marks
 
