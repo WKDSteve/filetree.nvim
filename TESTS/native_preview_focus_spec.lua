@@ -12,6 +12,7 @@ local T = dofile(here .. "/native_drive.lua")({
   setup = { native = { watch = false } },
   features = {
     file_watcher = { enabled = false },
+    opened_sync = { enabled = false }, -- needs BufModifiedSet, which the WSL neovim lacks; unrelated here
     preview = { enabled = true, mode = "float", cursor_debounce_ms = 10 },
   },
   files = { "README.md" },
