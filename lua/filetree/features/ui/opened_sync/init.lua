@@ -116,7 +116,13 @@ function M.setup(config, adapter)
   -- window (un)display of a buffer.
   local events = { "BufAdd", "BufDelete", "BufWipeout", "BufWinEnter", "BufWinLeave" }
   -- the unsaved mark is this feature's on the own tree, so it has to hear of it there
-  if _decor_modified then vim.list_extend(events, { "BufModifiedSet", "BufWritePost" }) end
+  if _decor_modified then
+    events[#events + 1] = "BufWritePost"
+    au.on_modified(debounced_redraw, {
+      group = _augroup,
+      desc = "[filetree] Re-draw the unsaved marks when a buffer's 'modified' changes",
+    })
+  end
   au.acmd(events, {
     group = _augroup,
     desc = "[filetree] Re-draw the tree's open-file markers when the buffer list changes",

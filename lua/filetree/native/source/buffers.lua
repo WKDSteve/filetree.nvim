@@ -11,6 +11,7 @@
 ---
 --- The tree's own buffers and other special buffers (help, quickfix, prompts) are left out.
 
+local au = require("filetree.util.autocmd")
 local list = require("filetree.native.fs.list")
 local notify = require("filetree.util.notify").create("[filetree.native]")
 
@@ -129,34 +130,33 @@ function M.source()
       subscriptions = subscriptions + 1
       local group = api.nvim_create_augroup("filetree_source_buffers_" .. subscriptions, {})
       local alive, pending = true, false
+      local function read_again(ev)
+        -- plugins create and wipe unlisted scratch buffers all the time (popups, completion): only
+        -- a buffer this view could show is a reason to read the list again
+        if ev.event == "BufWipeout" and api.nvim_buf_is_valid(ev.buf) then
+          local bo = vim.bo[ev.buf]
+          if not (bo.buflisted or bo.buftype == "terminal") then return end
+        end
+        -- once per tick, and after the event: a buffer being deleted is still listed while it fires
+        if pending then return end
+        pending = true
+        vim.schedule(function()
+          pending = false
+          if alive then emit.reset() end
+        end)
+      end
+      local desc = "[filetree] The buffers view reads the buffer list again"
       api.nvim_create_autocmd({
         "BufAdd",
         "BufDelete",
         "BufWipeout",
         "BufFilePost",
-        "BufModifiedSet",
         "BufWritePost",
         "TermOpen",
         "TermClose",
-      }, {
-        group = group,
-        desc = "[filetree] The buffers view reads the buffer list again",
-        callback = function(ev)
-          -- plugins create and wipe unlisted scratch buffers all the time (popups, completion): only
-          -- a buffer this view could show is a reason to read the list again
-          if ev.event == "BufWipeout" and api.nvim_buf_is_valid(ev.buf) then
-            local bo = vim.bo[ev.buf]
-            if not (bo.buflisted or bo.buftype == "terminal") then return end
-          end
-          -- once per tick, and after the event: a buffer being deleted is still listed while it fires
-          if pending then return end
-          pending = true
-          vim.schedule(function()
-            pending = false
-            if alive then emit.reset() end
-          end)
-        end,
-      })
+      }, { group = group, desc = desc, callback = read_again })
+      -- the group is new for every subscription, so no record: it would outlive the group
+      au.on_modified(read_again, { group = group, desc = desc, record = false })
       return function()
         alive = false
         pcall(api.nvim_del_augroup_by_id, group)

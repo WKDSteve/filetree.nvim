@@ -61,6 +61,15 @@ function M.acmd(event, opts)
   return vim.api.nvim_create_autocmd(event, opts)
 end
 
+---Call `callback` when a buffer's 'modified' flag may have changed (`args.buf`). Neovim 0.13
+---removed `BufModifiedSet`; lib.nvim picks the event the running Neovim knows.
+---@param callback fun(args: table)
+---@param opts table|nil  group/desc/record (no pattern, no buffer)
+---@return integer
+function M.on_modified(callback, opts)
+  return lib.on_modified(callback, opts)
+end
+
 ---Delete an augroup by id, ignoring errors.
 ---
 ---This drops the autocmds in the group, but NOT their records in lib.nvim's

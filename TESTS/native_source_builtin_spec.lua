@@ -321,8 +321,9 @@ eq(
   listing({ "lua/a.lua", "README.md", outside_label }, { "[No Name]" })
 )
 vim.api.nvim_buf_set_lines(unnamed, 0, -1, false, { "unsaved" })
--- the editor reports a change of 'modified' for the buffer one is in; this one was changed from outside
-vim.cmd("doautocmd BufModifiedSet")
+-- BufModifiedSet is reported for the buffer one is in only, and this one was changed from outside;
+-- Neovim 0.13 has no such event, its OptionSet reports this change by itself
+if vim.fn.exists("##BufModifiedSet") == 1 then vim.cmd("doautocmd BufModifiedSet") end
 settle()
 eq("a modified buffer has the status", view.tree:node("buffers:" .. unnamed).status, "modified")
 goto_id(view, "buffers:" .. unnamed)

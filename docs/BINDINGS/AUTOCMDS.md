@@ -30,7 +30,7 @@ filetree.nvim creates autocmds in two categories:
 | `lsp_diagnostics` | `DiagnosticChanged`, `BufEnter`, `BufWritePost` | Refresh diagnostic decorations | `enabled = false` |
 | `breadcrumbs` | `CursorMoved`, `BufEnter`, `WinClosed` (float mode only) | Update winbar/float/statusline breadcrumb | `enabled = false` |
 | `watcher_quarantine` | none — patches `vim.notify` and neo-tree's `fs_watch.watch_folder` callback directly, no autocmds registered | Suppresses EPERM watcher noise during operations | `enabled = false` |
-| `opened_sync` | `BufAdd`, `BufDelete`, `BufWipeout`, `BufWinEnter`, `BufWinLeave` | Debounced redraw to keep "opened files" decoration in sync (deliberately not `BufEnter` — too chatty) | `enabled = false` (adapter must expose `redraw`) |
+| `opened_sync` | `BufAdd`, `BufDelete`, `BufWipeout`, `BufWinEnter`, `BufWinLeave`; on the own tree also `BufWritePost` and a change of `modified` (`BufModifiedSet`, or `OptionSet modified` on Neovim 0.13+) | Debounced redraw to keep "opened files" decoration in sync (deliberately not `BufEnter` — too chatty) | `enabled = false` (adapter must expose `redraw`) |
 | `size_info` | `BufEnter`, `CursorHold` | Renders size column on tree entry; refreshes (incl. async `du`/PowerShell dir-size queries) while cursor rests | `enabled = false` |
 | `link_marker` | `BufEnter`, `CursorMoved` (debounced) | Draws the tree's symlink sign; redraws on enter and while navigating | `enabled = false` |
 | `no_name_guard` | `BufWinEnter` (single buf/win pair), `BufAdd`+`BufDelete`+`BufWipeout` (swept across all windows) | Redirects a stray `[No Name]` window/buffer to a real named buffer | `enabled = false` |
