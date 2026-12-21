@@ -103,16 +103,30 @@ end
 
 ---@alias Filetree.Fs.Helper.Run fun(argv: string[], done: fun(result: { code: integer, stderr?: string, stdout?: string }))
 ---@alias Filetree.Fs.Helper.Done fun(ok: boolean, message: string)
+---@alias Filetree.Fs.Helper.Download fun(url: string, dest: string, done: fun(ok: boolean, err?: string))
+
+--- Bounds of the release download: the program is a few MiB. `--fail` turns an HTTP error into a failed
+--- download (lib.nvim then removes the partial file), `--location` follows GitHub's redirect to the asset.
+---@return Lib.Net.Curl.FetchOpts
+local function download_opts()
+  return {
+    timeout_ms = 120000,
+    max_bytes = 64 * 1024 * 1024,
+    raw_args = { "--location", "--fail" },
+  }
+end
 
 ---The steps of a build, the same for both forms: `run` starts a program and calls back with its end
----(at once for `build()`, later for `build_async()`), `say` tells what is being done, `done` is called
+---(at once for `build()`, later for `build_async()`), `download` fetches a URL into a file the same way,
+---`say` tells what is being done, `done` is called
 ---exactly once. While it runs, the helper is off (the Lua tiers serve), so that no request starts the
 ---old program again: a running program cannot be replaced on Windows.
 ---@param opts { download?: boolean }
 ---@param run Filetree.Fs.Helper.Run
+---@param download Filetree.Fs.Helper.Download
 ---@param say fun(text: string)
 ---@param done Filetree.Fs.Helper.Done
-local function install(opts, run, say, done)
+local function install(opts, run, download, say, done)
   if M.workstation() then
     return done(
       false,
@@ -151,19 +165,10 @@ local function install(opts, run, say, done)
     if vim.fn.executable("curl") ~= 1 then return finish(false, "neither cargo nor curl found") end
     local part = target .. ".part"
     say("downloading " .. asset)
-    run({
-      "curl",
-      "--fail",
-      "--location",
-      "--silent",
-      "--show-error",
-      "--output",
-      part,
-      M.RELEASES .. asset,
-    }, function(result)
-      if result.code ~= 0 then
+    download(M.RELEASES .. asset, part, function(fetched, fetch_err)
+      if not fetched then
         os.remove(part)
-        return finish(false, "download failed: " .. vim.trim(result.stderr or ""))
+        return finish(false, "download failed: " .. vim.trim(fetch_err or ""))
       end
       -- Ask the download which protocol it speaks before it replaces anything: a release older
       -- than the client would ignore the walk options and answer into a fixed module, silently.
@@ -239,6 +244,11 @@ function M.build(opts)
     local job, err = start(argv)
     if not job then return done({ code = -1, stderr = err }) end
     done(job:wait())
+  end, function(url, dest, done)
+    local curl = require("lib.nvim.net.curl")
+    local called, fetched, result = pcall(curl.download_blocking, url, dest, download_opts())
+    if not called then return done(false, tostring(fetched)) end
+    done(fetched, not fetched and tostring(result) or nil)
   end, function() end, function(o, m)
     ok, message = o, m
   end)
@@ -312,6 +322,16 @@ function M.build_async(opts, on_done)
       end)
     end)
     if not job then done({ code = -1, stderr = err }) end
+  end, function(url, dest, done)
+    local curl = require("lib.nvim.net.curl")
+    local ok, proc = pcall(curl.download, url, dest, download_opts(), function(fetched, result)
+      job = nil
+      -- a download that ended just before the cancel did not install anything yet
+      if cancelled then return done(false, "cancelled") end
+      done(fetched, not fetched and tostring(result) or nil)
+    end)
+    if not ok then return done(false, tostring(proc)) end
+    job = proc
   end, function(text)
     if progress then progress:update({ text = text }) end
   end, function(ok, message)

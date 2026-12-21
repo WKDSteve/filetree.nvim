@@ -92,9 +92,9 @@ local real_system = vim.system
 ---@type { argv: string[], on_exit: fun(r: table), killed: string|nil, waited: boolean }[]
 local starts = {}
 local start_error = nil ---@type string|nil
-vim.system = function(argv, _, on_exit)
+vim.system = function(argv, sys_opts, on_exit)
   if start_error then error(start_error) end
-  local job = { argv = argv, on_exit = on_exit, waited = false }
+  local job = { argv = argv, on_exit = on_exit, waited = false, timeout = sys_opts.timeout }
   starts[#starts + 1] = job
   return {
     pid = 4242,
@@ -119,6 +119,9 @@ local function settle()
     return false
   end)
 end
+
+--- What curl dumps of a successful answer (`-D -`).
+local HEADERS = "HTTP/1.1 200 OK\r\n\r\n"
 
 local outcome ---@type { ok: boolean, message: string }|nil
 local function on_done(o, m)
@@ -243,11 +246,20 @@ do
   starts, outcome = {}, nil
   helper.build_async({ download = true }, on_done)
   eq("download = true: curl, not cargo", starts[1] and starts[1].argv[1], "curl")
-  local part = starts[1].argv[vim.fn.index(starts[1].argv, "--output") + 2]
+  local argv = starts[1].argv
+  local function flag(name)
+    local i = vim.fn.index(argv, name)
+    return i >= 0 and argv[i + 2] or nil
+  end
+  eq("... with a size limit", flag("--max-filesize"), tostring(64 * 1024 * 1024))
+  ok("... following redirects", vim.tbl_contains(argv, "--location"))
+  ok("... failing on an HTTP error", vim.tbl_contains(argv, "--fail"))
+  eq("... with a time limit", starts[1].timeout, 120000)
+  local part = flag("-o")
   eq("... into a .part file beside the target", part, target .. ".part")
   eq("... without waiting", starts[1].waited, false)
   write(part, "the downloaded program")
-  exit(starts[1], { code = 0 })
+  exit(starts[1], { code = 0, stdout = HEADERS })
   settle()
   eq("the download is asked for its protocol first", starts[2] and starts[2].argv[2], "--version")
   eq("... under a name beside the target, not the target", starts[2].argv[1] ~= target, true)
@@ -278,7 +290,7 @@ do
   starts, outcome = {}, nil
   helper.build_async({ download = true }, on_done)
   write(part, "an old release")
-  exit(starts[1], { code = 0 })
+  exit(starts[1], { code = 0, stdout = HEADERS })
   settle()
   local check = starts[2] and starts[2].argv[1]
   exit(starts[2], { code = 0, stdout = "filetree-helper 0.1.0 (protocol 2)\n" })
@@ -293,6 +305,18 @@ do
     "... and the download is gone",
     check ~= nil and not uv.fs_stat(check) and not uv.fs_stat(part)
   )
+
+  -- cancelled in the middle of the download
+  starts, outcome = {}, nil
+  helper.build_async({ download = true }, on_done)
+  write(part, "half of it")
+  helper.cancel_build()
+  eq("cancel kills the running download", starts[1].killed, "sigterm")
+  exit(starts[1], { code = 0, signal = 15 })
+  settle()
+  eq("... and ends as cancelled", outcome and outcome.message, "build cancelled")
+  ok("... leaving no .part", not uv.fs_stat(part))
+  eq("... and the program is untouched", read(target), "the downloaded program")
 end
 
 -- ── build() still blocks, for the plugin manager ─────────────────────────────
@@ -309,6 +333,29 @@ do
   eq("build() waits and installs", built_ok, true)
   ok("... saying where: " .. message, message:find(target, 1, true) ~= nil)
   eq("... the program is in place", read(target), "built while waiting")
+
+  -- the download of build(): a 404 is reported and leaves no .part behind
+  local part = target .. ".part"
+  vim.system = function()
+    return {
+      wait = function()
+        write(part, "error page")
+        return {
+          code = 22,
+          signal = 0,
+          stdout = "",
+          stderr = "curl: (22) The requested URL returned error: 404",
+        }
+      end,
+    }
+  end
+  local got_ok, got_message = helper.build({ download = true })
+  eq("build() with a 404: not ok", got_ok, false)
+  ok(
+    "... saying 'download failed': " .. got_message,
+    got_message:find("download failed", 1, true) ~= nil
+  )
+  ok("... and no .part is left", not uv.fs_stat(part))
 end
 
 vim.system = real_system
