@@ -8,7 +8,10 @@
 ---     list shows that, and no retry can outwait it, so the message says it outright;
 ---   * the processes holding the path, via the Windows Restart Manager
 ---     (`lib.nvim.cross.fs.lock.who`, name and PID). Without that API (not Windows) or
----     without an answer the message stays as it was.
+---     without an answer the message stays as it was;
+---   * a folder nobody could be named for: the Restart Manager knows files only, so a
+---     terminal that did `cd` into the folder never shows up there, and the message says
+---     that this is what to look for.
 ---
 --- `format` is pure (testable without Windows); `explain` does the lookup.
 
@@ -42,7 +45,7 @@ end
 ---Build the message for a failed move.
 ---@param err string  libuv error of the move
 ---@param src string  the path that could not be moved
----@param opts? { cwd?: string, holders?: { pid: integer, name: string }[] }
+---@param opts? { cwd?: string, holders?: { pid: integer, name: string }[], folder?: boolean }  folder: `src` is one, and its holders were looked up
 ---@return string
 function M.format(err, src, opts)
   opts = opts or {}
@@ -59,6 +62,10 @@ function M.format(err, src, opts)
       items[#items + 1] = ("%s (PID %s)"):format(h.name or "?", tostring(h.pid))
     end
     parts[#parts + 1] = "held by " .. table.concat(items, ", ")
+  end
+  if #parts == 0 and opts.folder then
+    parts[1] = "another program works in this folder or has a file in it open"
+      .. " (a terminal that did cd into it? Windows does not say which)"
   end
   if #parts == 0 then return msg end
   return msg .. " — " .. table.concat(parts, "; ")
@@ -79,7 +86,8 @@ function M.explain(err, src, cb, opts)
   local function finish(holders)
     if done then return end
     done = true
-    local okf, msg = pcall(M.format, err, src, { cwd = cwd, holders = holders })
+    local folder = vim.fn.isdirectory(src) == 1
+    local okf, msg = pcall(M.format, err, src, { cwd = cwd, holders = holders, folder = folder })
     cb(okf and msg or tostring(err))
   end
   local started = pcall(lock.who, src, function(holders)

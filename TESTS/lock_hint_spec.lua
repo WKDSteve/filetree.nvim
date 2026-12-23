@@ -97,6 +97,26 @@ hint.explain(BUSY, "C:/zzz", function(m)
 end)
 eq("lookup error: old message", got, BUSY)
 
+-- the Restart Manager knows files only: for a folder the lookup never names anyone
+local dir = vim.fn.tempname()
+vim.fn.mkdir(dir, "p")
+got = nil
+hint.explain(BUSY, dir, function(m)
+  got = m
+end)
+eq(
+  "a folder nobody is named for: what to look for",
+  got,
+  BUSY
+    .. " — another program works in this folder or has a file in it open"
+    .. " (a terminal that did cd into it? Windows does not say which)"
+)
+eq(
+  "a named holder needs no guess",
+  hint.format(BUSY, dir, { holders = { { pid = 1, name = "x" } }, folder = true }),
+  BUSY .. " — held by x (PID 1)"
+)
+
 fake({
   supported = function()
     return true
