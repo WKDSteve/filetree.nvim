@@ -13,6 +13,10 @@ return {
   requires = {
     { lua = [[vim.fn.has("win32") == 1]], reason = "the Recycle Bin is Windows'" },
     { lua = [[vim.fn.executable("powershell") == 1]], reason = "no PowerShell" },
+    {
+      lua = [[(vim.env.CI or "") == "" or vim.env.CI == "false"]],
+      reason = "a hosted runner has no Recycle Bin PowerShell can restore from (the first run there: step 8 timed out)",
+    },
   },
   steps = {
     {
