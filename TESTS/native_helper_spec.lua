@@ -197,6 +197,30 @@ else
   eq("... the same paths", by_helper, by_lua)
   eq("... and says it is done", done, true)
 
+  -- :checkhealth filetree, with the helper at work: the process, its program, and what it serves
+  do
+    local real, said = vim.health, {}
+    vim.health = setmetatable({}, {
+      __index = function(_, kind)
+        return function(msg)
+          said[#said + 1] = kind .. " " .. tostring(msg)
+        end
+      end,
+    })
+    local fine, err = pcall(require("filetree.health")._native_lines)
+    vim.health = real
+    local text = table.concat(said, "\n")
+    ok("checkhealth runs with the helper: " .. tostring(err), fine)
+    ok(
+      "... it names the running process",
+      text:find("ok native: running, pid " .. helper.state().pid, 1, true) ~= nil
+    )
+    ok(
+      "... and says that searches and folder sizes come from it",
+      text:find("adds up folder sizes with the helper process", 1, true) ~= nil
+    )
+  end
+
   -- protocol 3: the options of a walk reach the program, a wrong one is an error
   do
     local function walk(opts)

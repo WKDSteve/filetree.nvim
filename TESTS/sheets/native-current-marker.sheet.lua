@@ -8,7 +8,7 @@
 return {
   id = "filetree.native-current-marker",
   title = "filetree.nvim: the marker of the active buffer stands one level in, not under the parent's arrow",
-  task = "filetree.nvim/abnahme-native-current-marker",
+  task = "filetree.nvim/abnahme-runde-filetree-nvim-im-echten-editor",
   feature = "filetree.native-current-marker",
   engine = "rpc",
   sizes = { { rows = 12, cols = 80 } },

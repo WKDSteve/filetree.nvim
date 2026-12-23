@@ -7,7 +7,7 @@
 return {
   id = "filetree.open-with",
   title = "filetree.nvim: open the node under the cursor with a configured application",
-  task = "filetree.nvim/abnahme-von-hand-prozess-features-papierkorb-dateimanager-sy",
+  task = "filetree.nvim/abnahme-runde-filetree-nvim-im-echten-editor",
   feature = "filetree.open-with",
   engine = "rpc",
   sizes = { { rows = 16, cols = 80 } },

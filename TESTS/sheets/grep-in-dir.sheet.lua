@@ -9,7 +9,7 @@
 return {
   id = "filetree.grep-in-dir",
   title = "filetree.nvim: search the text of the files below the folder under the cursor",
-  task = "filetree.nvim/abnahme-von-hand-prozess-features-papierkorb-dateimanager-sy",
+  task = "filetree.nvim/abnahme-runde-filetree-nvim-im-echten-editor",
   feature = "filetree.grep-in-dir",
   engine = "rpc",
   sizes = { { rows = 20, cols = 80 } },

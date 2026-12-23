@@ -7,7 +7,7 @@
 return {
   id = "filetree.native-git-view",
   title = "filetree.nvim: the view git of the own tree, staging and unstaging a file from it",
-  task = "filetree.nvim/abnahme-von-hand-prozess-features-papierkorb-dateimanager-sy",
+  task = "filetree.nvim/abnahme-runde-filetree-nvim-im-echten-editor",
   feature = "filetree.native-git-view",
   engine = "rpc",
   sizes = { { rows = 20, cols = 80 } },
@@ -125,6 +125,5 @@ return {
   },
   manual = {
     "A real repository with a merge conflict: the file is under Conflicts",
-    "With gitsuite.nvim: gd shows the diff of the file, gB its blame",
   },
 }

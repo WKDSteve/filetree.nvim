@@ -12,7 +12,7 @@
 return {
   id = "filetree.trash",
   title = "filetree.nvim: move nodes to the system trash (one process for a marked batch) and undo",
-  task = "filetree.nvim/abnahme-von-hand-prozess-features-papierkorb-dateimanager-sy",
+  task = "filetree.nvim/abnahme-runde-filetree-nvim-im-echten-editor",
   feature = "filetree.trash",
   engine = "rpc",
   sizes = { { rows = 16, cols = 80 } },
@@ -136,7 +136,6 @@ return {
     { expect = "vim.v.errmsg == ''", note = "and nothing raised" },
   },
   manual = {
-    "On each system with its real trash: d moves the file there, U brings it back to where it was",
-    "A marked batch of many files on Windows is one PowerShell start, not one per file (the tree stays responsive)",
+    "On Linux and macOS with the real trash: d moves the file there, U brings it back to where it was (Windows: the sheet filetree.trash-real)",
   },
 }

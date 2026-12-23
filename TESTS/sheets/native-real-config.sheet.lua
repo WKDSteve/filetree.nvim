@@ -1,4 +1,4 @@
--- Live check on the installed config (task filetree.nvim/native-views-handprobe): the specs and the feature sheets
+-- Live check on the installed config (task filetree.nvim/abnahme-runde-filetree-nvim-im-echten-editor): the specs and the feature sheets
 -- of the own tree run with stand-ins for gitsuite.nvim and a language server; here they are the real ones of the
 -- config. A throwaway git repository with a Lua file that has a committed change:
 -- * `"` walks the views of the config, and the bar names each one
@@ -18,7 +18,7 @@ end)]]
 return {
   id = "filetree.native-real-config",
   title = "filetree.nvim on the installed config: the views, gd/gB with gitsuite, symbols with lua_ls",
-  task = "filetree.nvim/native-views-handprobe",
+  task = "filetree.nvim/abnahme-runde-filetree-nvim-im-echten-editor",
   config = "user",
   sizes = { { rows = 30, cols = 140 } },
   requires = {
