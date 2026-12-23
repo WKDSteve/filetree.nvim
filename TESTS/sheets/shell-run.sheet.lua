@@ -2,12 +2,12 @@
 -- Automated, in a child editor with a UI attached: the own tree on a project, the cursor on a file in
 -- a folder. `i` asks for a command, naming the folder; the command typed runs in a terminal split
 -- below with that folder as its working directory, and its output is there.
--- Left for a person: an interactive command (a password prompt) and the split closing by itself
--- after a command that exits 0 (`close_on_ok`, on by default).
+-- A script that asks for a name is answered in the split, which closes by itself after exit 0
+-- (`close_on_ok`, on by default) and stays after exit 3.
 return {
   id = "filetree.shell-run",
   title = "filetree.nvim: run a shell command in the folder of the node under the cursor",
-  task = "filetree.nvim/abnahme-von-hand-prozess-features-papierkorb-dateimanager-sy",
+  task = "filetree.nvim/abnahme-runde-filetree-nvim-im-echten-editor",
   feature = "filetree.shell-run",
   engine = "rpc",
   sizes = { { rows = 20, cols = 80 } },
@@ -94,9 +94,57 @@ return {
       end)()]],
       note = "the split is a terminal of its own",
     },
-  },
-  manual = {
-    "An interactive command (one that asks for input) can be answered in the split",
-    "With the default close_on_ok the split closes after a command that exits 0, and stays after one that fails",
+
+    -- an interactive command, and the split closing by itself
+    {
+      lua = [[for _, buf in ipairs(vim.api.nvim_list_bufs()) do
+        if vim.bo[buf].buftype == "terminal" then vim.api.nvim_buf_delete(buf, { force = true }) end
+      end
+      require("filetree.features.system.shell_run").setup({ enabled = true }, _G.adapter)
+      _G.wins = #vim.api.nvim_list_wins()
+      vim.fn.writefile(vim.fn.has("win32") == 1
+        and { "@echo off", "set /p ANSWER=who-asks:", "echo got-%ANSWER%>answer.txt", "exit /b %1" }
+        or { "printf who-asks:", "read ANSWER", 'echo "got-$ANSWER" > answer.txt', 'exit "$1"' },
+        _G.work .. "/tools/ask.cmd")
+      _G.ask = vim.fn.has("win32") == 1 and "ask.cmd " or "sh ask.cmd "
+      _G.answer = function()
+        local f = io.open(_G.work .. "/tools/answer.txt")
+        local t = f and f:read("a") or ""
+        if f then f:close() end
+        return t
+      end
+      vim.api.nvim_set_current_win(_G.win)]],
+      note = "the defaults of the feature (close_on_ok), and a script in tools/ that asks for a name and exits with its argument",
+    },
+    { input = "i" },
+    { wait = "vim.fn.mode() == 'i'" },
+    { lua = 'vim.api.nvim_input(_G.ask .. "0<CR>")' },
+    { wait = "_G.term_text():find('who%-asks') ~= nil", timeout = 10000, note = "the script asks" },
+    { input = "i", note = "into terminal mode, as in every terminal window" },
+    { wait = "vim.fn.mode() == 't'", note = "the split takes input" },
+    { input = "anna\r", note = "answer it" },
+    {
+      wait = "_G.answer():find('got%-anna') ~= nil",
+      timeout = 10000,
+      note = "the script got the answer",
+    },
+    {
+      wait = "#vim.api.nvim_list_wins() == _G.wins",
+      timeout = 10000,
+      note = "exit 0: the split closes by itself",
+    },
+    { lua = "vim.api.nvim_set_current_win(_G.win)" },
+    { input = "i" },
+    { wait = "vim.fn.mode() == 'i'" },
+    { lua = 'vim.api.nvim_input(_G.ask .. "3<CR>")' },
+    { wait = "_G.term_text():find('who%-asks') ~= nil", timeout = 10000 },
+    { input = "i" },
+    { input = "bert\r" },
+    { wait = "_G.answer():find('got%-bert') ~= nil", timeout = 10000 },
+    { steady = 1000, timeout = 8000 },
+    {
+      expect = "#vim.api.nvim_list_wins() == _G.wins + 1",
+      note = "exit 3: the split stays, with its output",
+    },
   },
 }

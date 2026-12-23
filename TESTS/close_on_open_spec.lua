@@ -201,6 +201,18 @@ end)
 eq("a preview float is not an open", tree_alive(), true)
 pcall(vim.api.nvim_win_close, float, true)
 
+-- ── a terminal split opened from the tree (shell_run) ─────────────────────────
+
+layout()
+vim.api.nvim_set_current_win(tree_win)
+vim.cmd("split | enew") -- an ordinary empty buffer for a moment ...
+vim.bo.buftype = "nofile" -- ... then what it was made for, before the editor is idle again
+vim.wait(100, function()
+  return false
+end)
+eq("a split made for something that is not a file is not an open", tree_alive(), true)
+vim.cmd("close")
+
 -- ── the tree coming back on its own ───────────────────────────────────────────
 
 layout()

@@ -166,6 +166,11 @@ local function on_buf_win_enter(ev)
   -- After the open has finished: closing inside the autocmd would run the
   -- backend's close while it is still rendering the window it just left.
   vim.schedule(function()
+    -- A split made with `:enew` for something else (the terminal of `shell_run`) is an ordinary
+    -- empty buffer for a moment; by now it says what it is, and no file was opened.
+    if vim.api.nvim_win_is_valid(win) and vim.bo[vim.api.nvim_win_get_buf(win)].buftype ~= "" then
+      return
+    end
     close_tree(win)
   end)
 end
