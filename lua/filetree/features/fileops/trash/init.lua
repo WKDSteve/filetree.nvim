@@ -283,6 +283,7 @@ local function do_trash_impl(path, cb, require_symlink)
   local released, resume = release.path(path)
 
   local function spawn()
+    local before = undo.before(path)
     trash_platform.send(path, function(result)
       resume() -- the own tree watches again whatever is still there
       if not result.ok then
@@ -291,7 +292,7 @@ local function do_trash_impl(path, cb, require_symlink)
         return
       end
 
-      undo.record(path)
+      undo.record(path, before)
       buffer.close_for_path(path) -- close any buffer(s) for the now-deleted file
       cb(true)
     end)
@@ -707,6 +708,7 @@ local function run_all_batched(paths, require_symlink)
     if prog then
       prog:update({ text = string.format("%d item(s)", #existing), current = 0, total = #existing })
     end
+    local before = vim.tbl_map(undo.before, existing)
     trash_platform.send_batch(existing, function(results)
       resume() -- the own tree watches again whatever is still there
       local ok_count = 0
@@ -716,7 +718,7 @@ local function run_all_batched(paths, require_symlink)
         hooks.emit("after_delete", { path = p, ok = deleted == true })
         if deleted then
           ok_count = ok_count + 1
-          undo.record(p)
+          undo.record(p, before[i])
           buffer.close_for_path(p)
         else
           notify.error(

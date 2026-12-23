@@ -275,6 +275,8 @@ blocked_batch(
 -- 6. Undo (`U`): the trash history's restore puts one item back from ~/.Trash.
 do
   local path = new_file("restore me.txt")
+  -- which file it is, noted before the delete as `d` does it: a name in the trash says nothing
+  local before = require("filetree.features.fileops.trash.undo").before(path)
   local results = batch({ path })
   if not (results and results[1].ok and not exists(path)) then
     fail("restore", "the trash itself failed")
@@ -283,6 +285,8 @@ do
       platform = "mac",
       name = vim.fn.fnamemodify(path, ":t"),
       original_path = path,
+      dev = before.dev,
+      ino = before.ino,
     })
     if ok and exists(path) then
       pass("restore: back at its old place")

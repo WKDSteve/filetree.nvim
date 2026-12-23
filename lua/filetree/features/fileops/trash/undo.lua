@@ -33,6 +33,10 @@ end
 ---@field name          string   Filename only.
 ---@field trashed_at    string   Timestamp string.
 ---@field platform      string   "windows"|"wsl"|"mac"|"linux"
+---@field since         integer? Epoch second the delete was started (`M.before`).
+---@field till          integer? Epoch second it was reported done.
+---@field dev           integer? Device of the item before the delete.
+---@field ino           integer? Its inode: a move within a file system keeps it.
 ---@field refs_undo_id  integer? Undo token of the `REF!` rewrite this delete triggered (see `M.attach_refs`).
 ---@field refs_count    integer? How many references that rewrite touched.
 
@@ -51,14 +55,33 @@ local _history = {}
 ---@type table<string, true>
 local _pending = {}
 
+---@class Filetree.TrashUndo.Before
+---@field since integer
+---@field dev integer?
+---@field ino integer?
+
+---What can only be known before an item goes to the trash, for `M.record`: when that began, and which file it is.
+---The restore needs it to tell the item from others of its name.
+---@param path string
+---@return Filetree.TrashUndo.Before
+function M.before(path)
+  local stat = (vim.uv or vim.loop).fs_lstat(path)
+  return { since = os.time(), dev = stat and stat.dev, ino = stat and stat.ino }
+end
+
 ---Record a successful trash operation.
 ---@param original_path string
-function M.record(original_path)
+---@param before Filetree.TrashUndo.Before?  `M.before(original_path)`, taken before the delete.
+function M.record(original_path, before)
   local entry = {
     original_path = original_path,
     name = vim.fn.fnamemodify(original_path, ":t"),
     trashed_at = os.date("%Y-%m-%d %H:%M:%S"),
     platform = platform.current(),
+    since = before and before.since,
+    till = os.time(),
+    dev = before and before.dev,
+    ino = before and before.ino,
   }
   table.insert(_history, 1, entry)
   local cap = max_history()
@@ -190,6 +213,32 @@ end
 
 -- ── Platform restore ──────────────────────────────────────────────────────────
 
+---How far (s) the time a trash noted may lie outside the delete's own start and end.
+local TIME_SLACK_S = 2
+
+---The time the entry's item was deleted in, as `since, till`; nil for what the entry does not know.
+---@param entry TrashEntry
+---@return integer? since
+---@return integer? till
+local function window(entry)
+  return entry.since and entry.since - TIME_SLACK_S, entry.till and entry.till + TIME_SLACK_S
+end
+
+---The spellings a trash may have noted for `path`: as it was given, and with its folder resolved (a link, a
+---junction, a short 8.3 name). Both name the same place.
+---@param path string
+---@return string[]
+local function spellings(path)
+  if #path > 1 then path = (path:gsub("[/\\]+$", "")) end
+  local out = { path }
+  local parent = (vim.uv or vim.loop).fs_realpath(vim.fn.fnamemodify(path, ":h"))
+  if parent then
+    local real = (parent:gsub("[/\\]+$", "")) .. "/" .. vim.fn.fnamemodify(path, ":t")
+    if real ~= path then out[#out + 1] = real end
+  end
+  return out
+end
+
 -- The Recycle Bin's "restore" context-menu verb is a *localized caption*, not
 -- a stable canonical name -- InvokeVerb('restore') silently matches nothing
 -- (and calls nothing) on any non-English Windows install (e.g. German
@@ -207,41 +256,73 @@ end
 -- folder, so FolderItem.Path is the real, physical "$R…" path inside
 -- `$Recycle.Bin\<SID>\`) back to its original location -- a plain
 -- Move-Item, which has no locale dependence at all since it never touches a
--- menu/verb of any kind. The bin item itself is still located via the
--- System.Recycle.DeletedFrom extended property (a stable internal property
--- key, not a caption) matching the original full path, rather than just the
--- bare filename, so a duplicate-named file trashed earlier can't get
--- restored by mistake; falling back to a name match only if that property
--- lookup is unavailable. The verb-caption approach is kept as a last-resort
+-- menu/verb of any kind. The verb-caption approach is kept as a last-resort
 -- fallback only if the direct move itself fails for some reason.
+--
+-- Which item it is comes from the record Windows keeps beside each one: "$I…"
+-- next to "$R…" holds the full original path and the time of the delete. Not
+-- from what the shell shows: System.Recycle.DeletedFrom is only the FOLDER an
+-- item came from, and its Name lacks the extension where Explorer hides those.
+-- (An earlier version compared DeletedFrom with the full path, which never
+-- matched, and then took the first item of that name: a file of another
+-- folder.) An item without such a match is not touched; of several from the
+-- same place the one deleted last wins, within the time of this delete.
+--
+-- The record: int64 version, int64 size, int64 FILETIME, then the path in
+-- UTF-16 -- version 1 (Vista to 8.1) as 260 fixed characters, version 2 as an
+-- int32 length and that many.
 -- Exit codes: 0 = restored, 1 = item not found in bin, 2 = found but neither
 -- the move nor the verb fallback worked, 3 = target path already exists
 -- (refused, to avoid silently overwriting something now there).
 local RESTORE_VERB_PATTERN =
   [[^(Restore|Wiederherstellen|Restaurer|Restaurar|Ripristina|Herstellen|Gjenopprett|Återställ|Palauta)$]]
 
-local function restore_windows(name, original_path, done)
+---An epoch second as a FILETIME literal (100 ns since 1601). As text: the number has more digits than a double.
+---@param epoch integer?
+---@param default string
+---@return string
+local function filetime(epoch, default)
+  return epoch and ("%d0000000"):format(epoch + 11644473600) or default
+end
+
+---@param original_path string
+---@param paths string[]  Its spellings (`spellings`).
+---@param since integer?
+---@param till integer?
+---@param done fun(ok: boolean, err: string?)
+local function restore_windows(original_path, paths, since, till, done)
   -- PowerShell single-quoted strings escape an embedded quote by doubling it
   -- ('' not \'), and so are U+2018..U+201B (see lib.nvim.cross.powershell).
   local ps_escape = require("lib.nvim.cross.powershell").escape_single
-  local win_path = ps_escape((original_path:gsub("/", "\\")))
-  local esc_name = ps_escape(name)
+  local function quoted(path)
+    return "'" .. ps_escape((path:gsub("/", "\\"))) .. "'"
+  end
 
   -- Passed as a single argv element (not a shell command line), so the
   -- outer OS shell never re-parses/re-quotes it.
   local script = string.format(
-    [[$sh = New-Object -ComObject Shell.Application; ]]
+    [[$want = @(%s); $since = [long]%s; $till = [long]%s; ]]
+      .. [[$sh = New-Object -ComObject Shell.Application; ]]
       .. [[$bin = $sh.Namespace(0xa); ]]
-      .. [[$target = $null; ]]
+      .. [[$target = $null; $targetAt = [long]-1; ]]
       .. [[foreach ($item in $bin.Items()) { ]]
-      .. [[  try { $df = $item.ExtendedProperty('System.Recycle.DeletedFrom') } catch { $df = $null }; ]]
-      .. [[  if ($df -and ($df -eq '%s')) { $target = $item; break } ]]
-      .. [[}; ]]
-      .. [[if (-not $target) { ]]
-      .. [[  foreach ($item in $bin.Items()) { if ($item.Name -eq '%s') { $target = $item; break } } ]]
+      .. [[  try { ]]
+      .. [[    $leaf = Split-Path -Leaf $item.Path; ]]
+      .. [[    if (-not $leaf.StartsWith('$R')) { continue }; ]]
+      .. [[    $b = [IO.File]::ReadAllBytes((Join-Path (Split-Path -Parent $item.Path) ('$I' + $leaf.Substring(2)))); ]]
+      .. [[    $ver = [BitConverter]::ToInt64($b, 0); $at = [BitConverter]::ToInt64($b, 16); ]]
+      .. [[    if ($ver -eq 2) { $from = [Text.Encoding]::Unicode.GetString($b, 28, 2 * [BitConverter]::ToInt32($b, 24)) } ]]
+      .. [[    elseif ($ver -eq 1) { $from = [Text.Encoding]::Unicode.GetString($b, 24, 520) } ]]
+      .. [[    else { continue } ]]
+      .. [[  } catch { continue }; ]]
+      .. [[  $end = $from.IndexOf([char]0); if ($end -ge 0) { $from = $from.Substring(0, $end) }; ]]
+      .. [[  if ($at -lt $since -or $at -gt $till -or $at -le $targetAt) { continue }; ]]
+      .. [[  foreach ($w in $want) { ]]
+      .. [[    if ([string]::Equals($from, $w, [StringComparison]::OrdinalIgnoreCase)) { $target = $item; $targetAt = $at; break } ]]
+      .. [[  } ]]
       .. [[}; ]]
       .. [[if (-not $target) { exit 1 }; ]]
-      .. [[$dst = '%s'; ]]
+      .. [[$dst = %s; ]]
       .. [[if (Test-Path -LiteralPath $dst) { exit 3 }; ]]
       .. [[$moved = $false; ]]
       .. [[try { ]]
@@ -256,9 +337,10 @@ local function restore_windows(name, original_path, done)
       .. [[  if ($verb) { $verb.DoIt(); $moved = (Test-Path -LiteralPath $dst) } ]]
       .. [[}; ]]
       .. [[if ($moved) { exit 0 } else { exit 2 }]],
-    win_path,
-    esc_name,
-    win_path,
+    table.concat(vim.tbl_map(quoted, paths), ","),
+    filetime(since, "0"),
+    filetime(till, "9223372036854775807"),
+    quoted(original_path),
     RESTORE_VERB_PATTERN
   )
   M._run({
@@ -274,7 +356,9 @@ local function restore_windows(name, original_path, done)
     if code == 1 then
       return done(
         false,
-        "Item not found in Recycle Bin (may already be restored, or bin was emptied)"
+        "Item not found in Recycle Bin: nothing there came from "
+          .. original_path
+          .. " with this delete (already restored, or the bin was emptied?). Nothing was moved"
       )
     end
     if code == 2 then
@@ -292,47 +376,79 @@ local function restore_windows(name, original_path, done)
   end)
 end
 
-local function restore_linux_mac(original_path, done)
+---The item of a delete in the macOS trash. Finder keeps where an item came from in a private format and renames an
+---item whose name is taken, so neither the name nor a record tells which one it is. The file itself does: a move
+---within a volume keeps its inode, noted before the delete (`M.before`).
+---@param entry TrashEntry
+---@return string? file
+local function find_mac(entry)
+  if not entry.ino or not entry.dev then return nil end
   local uv = vim.uv or vim.loop
-  local name = vim.fn.fnamemodify(original_path, ":t")
-  local trash = (vim.env.XDG_DATA_HOME or (vim.env.HOME .. "/.local/share")) .. "/Trash"
-  local info_file = trash .. "/info/" .. name .. ".trashinfo"
+  local dir = vim.env.HOME .. "/.Trash"
+  local function is_it(file)
+    local stat = uv.fs_lstat(file)
+    return stat ~= nil and stat.ino == entry.ino and stat.dev == entry.dev
+  end
+  -- by its own name first: that needs no listing, which macOS may refuse for this folder
+  local same = dir .. "/" .. vim.fn.fnamemodify(entry.original_path, ":t")
+  if is_it(same) then return same end
+  local ok, iter, state, first = pcall(vim.fs.dir, dir)
+  if not ok then return nil end
+  for name in iter, state, first do
+    if is_it(dir .. "/" .. name) then return dir .. "/" .. name end
+  end
+  return nil
+end
+
+---@param entry TrashEntry
+---@param done fun(ok: boolean, err: string?)
+local function restore_linux_mac(entry, done)
+  local uv = vim.uv or vim.loop
+  local original_path = entry.original_path
   -- Never move a trashed item over something that now stands at its old place.
   if uv.fs_lstat(original_path) then
     return done(false, "Could not restore — something already exists at " .. original_path)
   end
 
-  -- Direct restore from the trash folder. Not tied to gio: trash-put and the XDG `mv` fallback put
-  -- the item in the same folder, and the macOS Finder trash is ~/.Trash.
-  local candidates = { trash .. "/files/" .. name }
-  if vim.fn.has("mac") == 1 then
-    candidates[#candidates + 1] = vim.env.HOME .. "/.Trash/" .. name
+  -- The home trash by its records: gio, trash-put and the XDG `mv` fallback all write them.
+  local since, till = window(entry)
+  local item =
+    require("filetree.features.fileops.trash.xdg").find(spellings(original_path), since, till)
+  local trashed = item and item.file
+  if not trashed and vim.fn.has("mac") == 1 then trashed = find_mac(entry) end
+  if not trashed then
+    return done(
+      false,
+      "Could not restore — nothing in the trash is known to be "
+        .. original_path
+        .. " from this delete. Nothing was moved; use your file manager's trash to restore manually"
+    )
   end
-  local function by_mv(i)
-    local trashed = candidates[i]
-    if not trashed then
-      return done(false, "Could not restore — use your file manager's trash to restore manually")
-    end
-    if not uv.fs_lstat(trashed) then return by_mv(i + 1) end
-    M._run({ "mv", trashed, original_path }, function(ok)
-      if not ok then return by_mv(i + 1) end
-      pcall(vim.fn.delete, info_file) -- the entry is gone from the trash, so is its record
+
+  -- Not tied to gio: the item is moved back and its record goes with it.
+  local function by_mv()
+    M._run({ "mv", trashed, original_path }, function(ok, out)
+      if not ok then
+        local why = vim.trim(out or "")
+        return done(false, "Could not restore — " .. (why ~= "" and why or "mv failed"))
+      end
+      if item then pcall(vim.fn.delete, item.info) end
       done(true, nil)
     end)
   end
 
-  -- gio restore by the trash:// URI (Linux only; gio wrote the .trashinfo with the original path)
-  if vim.fn.executable("gio") == 1 and vim.fn.filereadable(info_file) == 1 then
-    local encoded = name:gsub("[^%w%-%._~]", function(c)
+  -- gio restore by the trash:// URI (Linux only), which names the item as it is called in the trash
+  if item and vim.fn.executable("gio") == 1 then
+    local encoded = item.stem:gsub("[^%w%-%._~]", function(c)
       return string.format("%%%02X", c:byte())
     end)
     M._run({ "gio", "trash", "--restore", "trash:///" .. encoded }, function(ok)
       if ok then return done(true, nil) end
-      by_mv(1)
+      by_mv()
     end)
     return
   end
-  by_mv(1)
+  by_mv()
 end
 
 ---@alias Filetree.TrashUndo.Done fun(ok: boolean, err: string?, entry: TrashEntry?)
@@ -538,16 +654,23 @@ function M.restore(entry, cb)
       entry.original_path
     )
   if plat == "windows" then
-    restore_windows(entry.name, entry.original_path, done)
+    local since, till = window(entry)
+    restore_windows(entry.original_path, spellings(entry.original_path), since, till, done)
   elseif plat == "wsl" and not wsl_linux_side then
     -- The recycle bin records the Windows path: /mnt/c/x -> C:/x (no wslpath: the file is gone, and
     -- `wslpath -w` wants it to exist).
-    local win = entry.original_path:gsub("^/mnt/(%a)", function(d)
-      return d:upper() .. ":"
-    end)
-    restore_windows(entry.name, win, done)
+    local paths = {}
+    for _, path in ipairs(spellings(entry.original_path)) do
+      local win, n = path:gsub("^/mnt/(%a)", function(d)
+        return d:upper() .. ":"
+      end)
+      if n == 1 then paths[#paths + 1] = win end
+    end
+    -- No window of time: the clock of WSL can lag behind Windows' after a sleep. The last one deleted from
+    -- that very place it is then.
+    restore_windows(paths[1], paths, nil, nil, done)
   else
-    restore_linux_mac(entry.original_path, done)
+    restore_linux_mac(entry, done)
   end
 end
 

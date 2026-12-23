@@ -23,14 +23,24 @@ return {
       lua = [[vim.opt.shortmess:append("IAF"); vim.o.laststatus = 0; vim.o.swapfile = false; vim.g.have_nerd_font = false; vim.o.cmdheight = 3
       local work = vim.fs.normalize(vim.uv.fs_realpath(vim.fs.dirname(vim.fn.tempname()))) .. "/trash_" .. vim.uv.hrtime() .. "/proj"
       vim.fn.mkdir(work, "p")
-      for _, n in ipairs({ "one", "two", "three" }) do vim.fn.writefile({ n }, work .. "/" .. n .. ".log") end
-      for i = 0, 9 do vim.fn.writefile({ "m" .. i }, work .. "/many" .. i .. ".txt") end
+      -- names nobody else has in the bin, and a text per file that only this run writes
+      _G.tag = "ftsheet" .. vim.uv.hrtime()
+      _G.name = function(n) return _G.tag .. "-" .. n end
+      _G.text = function(rel) return _G.tag .. " text of " .. rel end
+      local files = { _G.name("one.log"), _G.name("two.log"), _G.name("three.log") }
+      for i = 0, 9 do files[#files + 1] = _G.name("many" .. i .. ".txt") end
+      for _, n in ipairs(files) do vim.fn.writefile({ _G.text(n) }, work .. "/" .. n) end
+      -- the same name as one of them, from another folder
+      vim.fn.mkdir(work .. "/sub", "p")
+      vim.fn.writefile({ _G.text("sub/" .. _G.name("two.log")) }, work .. "/sub/" .. _G.name("two.log"))
       vim.cmd.cd(vim.fn.fnameescape(work))
       _G.work = work
       _G.notes = {}
       vim.notify = function(msg) _G.notes[#_G.notes + 1] = tostring(msg) end
       _G.said = function(text) return table.concat(_G.notes, "\n"):find(text, 1, true) ~= nil end
       _G.there = function(rel) return vim.uv.fs_stat(work .. "/" .. rel) ~= nil end
+      -- back with its own text: a file of that name with another text is somebody else's
+      _G.back = function(rel) return _G.there(rel) and vim.fn.readfile(work .. "/" .. rel)[1] == _G.text(rel) end
       -- the starts of PowerShell
       _G.starts = 0
       local system = vim.system
@@ -60,26 +70,29 @@ return {
         vim.uv.update_time()
         _G.gap, _G.last = math.max(_G.gap, vim.uv.now() - _G.last), vim.uv.now()
       end))]],
-      note = "a folder of 13 files in the own tree; the starts of PowerShell are counted",
+      note = "a folder of files with names of their own in the own tree; the starts of PowerShell are counted",
     },
-    { wait = [[_G.row("one.log") ~= nil and _G.row("many9.txt") ~= nil]], timeout = 5000 },
+    {
+      wait = [[_G.row(_G.name("one.log")) ~= nil and _G.row(_G.name("many9.txt")) ~= nil]],
+      timeout = 5000,
+    },
 
-    { lua = [[_G.on("one.log")]] },
+    { lua = [[_G.on(_G.name("one.log"))]] },
     { keys = "d", note = "d on a file" },
     {
-      wait = [[not _G.there("one.log") and _G.said("1/1 to trash")]],
+      wait = [[not _G.there(_G.name("one.log")) and _G.said("1/1 to trash")]],
       timeout = 20000,
       note = "it is gone from the folder",
     },
     { lua = "_G.watch()" },
     { keys = "U", note = "U" },
     {
-      wait = [[_G.there("one.log") and vim.fn.readfile(_G.work .. "/one.log")[1] == "one" and _G.said("Restored: ")]],
+      wait = [[_G.back(_G.name("one.log")) and _G.said("Restored: ")]],
       timeout = 20000,
       note = "it is back at its place, with its text: it was in the Recycle Bin",
     },
     {
-      wait = [[_G.row("one.log") ~= nil]],
+      wait = [[_G.row(_G.name("one.log")) ~= nil]],
       timeout = 5000,
       note = "and its row is back without a refresh",
     },
@@ -88,18 +101,33 @@ return {
       note = "the editor went on while PowerShell worked",
     },
 
-    { lua = [[_G.notes = {}; _G.on("two.log")]] },
+    {
+      lua = [[local rel = "sub/" .. _G.name("two.log")
+      local path = _G.work .. "/" .. rel
+      local undo = require("filetree.features.fileops.trash.undo")
+      local before = undo.before(path)
+      _G.other = rel
+      require("filetree.features.fileops.trash.platform").send(path, function(r)
+        _G.other_entry = r.ok and {
+          platform = "windows", name = vim.fs.basename(path), original_path = path,
+          since = before.since, till = os.time(),
+        } or nil
+      end)]],
+      note = "a file of another folder with the name of the next one goes to the bin first",
+    },
+    { wait = [[_G.other_entry ~= nil and not _G.there(_G.other)]], timeout = 20000 },
+    { lua = [[_G.notes = {}; _G.on(_G.name("two.log"))]] },
     { keys = "d", note = "two files, one after the other" },
-    { wait = [[not _G.there("two.log") and _G.said("1/1 to trash")]], timeout = 20000 },
-    { lua = [[_G.notes = {}; _G.on("three.log")]] },
+    { wait = [[not _G.there(_G.name("two.log")) and _G.said("1/1 to trash")]], timeout = 20000 },
+    { lua = [[_G.notes = {}; _G.on(_G.name("three.log"))]] },
     { keys = "d" },
-    { wait = [[not _G.there("three.log") and _G.said("1/1 to trash")]], timeout = 20000 },
+    { wait = [[not _G.there(_G.name("three.log")) and _G.said("1/1 to trash")]], timeout = 20000 },
     { lua = "_G.notes = {}" },
     { keys = "UU", note = "U U, quickly" },
     {
-      wait = [[_G.there("two.log") and _G.there("three.log")]],
+      wait = [[_G.back(_G.name("two.log")) and _G.back(_G.name("three.log"))]],
       timeout = 30000,
-      note = "both are back",
+      note = "both are back, each with its own text",
     },
     {
       wait = [[(function()
@@ -110,10 +138,23 @@ return {
       timeout = 5000,
       note = "the one deleted last came first",
     },
+    {
+      expect = [[not _G.there(_G.other)]],
+      note = "the file of the same name from the other folder was not taken for it",
+    },
+    {
+      lua = [[require("filetree.features.fileops.trash.undo").restore(_G.other_entry, function() end)]],
+      note = "that one comes back as well",
+    },
+    {
+      wait = [[_G.back(_G.other)]],
+      timeout = 20000,
+      note = "to its own folder, with its own text",
+    },
 
     {
       lua = [[_G.notes = {}
-      for i = 0, 9 do _G.on("many" .. i .. ".txt"); vim.api.nvim_feedkeys("m", "xm", false) end]],
+      for i = 0, 9 do _G.on(_G.name("many" .. i .. ".txt")); vim.api.nvim_feedkeys("m", "xm", false) end]],
       note = "mark ten files",
     },
     { expect = [[require("filetree.features.org.marks").count() == 10]] },
@@ -130,9 +171,9 @@ return {
     },
     { keys = "UUUUUUUUUU", note = "put them back" },
     {
-      wait = [[(function() for i = 0, 9 do if not _G.there("many" .. i .. ".txt") then return false end end return true end)()]],
+      wait = [[(function() for i = 0, 9 do if not _G.back(_G.name("many" .. i .. ".txt")) then return false end end return true end)()]],
       timeout = 60000,
-      note = "all ten are back, nothing of the sheet stays in the bin",
+      note = "all ten are back with their own text, nothing of the sheet stays in the bin",
     },
   },
 }

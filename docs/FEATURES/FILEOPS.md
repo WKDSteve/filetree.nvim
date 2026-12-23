@@ -213,7 +213,16 @@ answer), macOS Finder/Trash, or `gio trash`/`trash-put` on Linux (XDG-trash
 fallback when neither is installed). In WSL a file below `/mnt/<drive>` goes
 to the Windows Recycle Bin, a file of the Linux file system to the Linux trash
 (Windows sees it as a `wsl.localhost` network path, which has no Recycle Bin and
-would be deleted for good); `U` restores from the same place. Set it to `"permanent"` to skip the OS
+would be deleted for good); `U` restores from the same place.
+
+`U` only brings back the item of that very delete. The trash holds files of
+every folder, so a name alone never decides: Windows and Linux are asked for
+the recorded original path and the time of the delete, macOS for the file
+itself (its inode, noted before the delete). When nothing in the trash is
+certain to be it, nothing is moved and the message says so; restore it by hand
+from the system's trash then.
+
+Set `features.trash.mode` to `"permanent"` to skip the OS
 trash and delete for good instead — no shell, same libuv/Vim-builtin
 primitive the "Overwrite" paste resolution uses. Opt-in on purpose: a
 permanent delete has no `U`/history entry to fall back on, so the confirm

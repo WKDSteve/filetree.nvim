@@ -231,6 +231,43 @@ local function check_restore(where, dir)
   end
 end
 
+---Two files of one name from two folders: each comes back to its own place, with its own text.
+---@param where string
+---@param dir string
+local function check_same_name(where, dir)
+  local name = "same name " .. where
+  local undo = require("filetree.features.fileops.trash.undo")
+  local paths = {}
+  for _, sub in ipairs({ "one", "two" }) do
+    local folder = ("%s/%s-%s"):format(dir, stamp, sub)
+    vim.fn.mkdir(folder, "p")
+    local path = ("%s/%s-same.txt"):format(folder, stamp)
+    vim.fn.writefile({ sub }, path)
+    local before, sent = undo.before(path), nil
+    platform.send(path, function(r)
+      sent = r
+    end)
+    vim.wait(TIMEOUT_MS, function()
+      return sent ~= nil
+    end, 50)
+    if not (sent and sent.ok) then
+      return fail(name, "the trash itself failed: " .. vim.inspect(sent))
+    end
+    undo.record(path, before)
+    paths[#paths + 1] = { path = path, text = sub, entry = undo.last() }
+  end
+  -- the first one first: by its name alone it would be the wrong one of the two in one of the cases
+  for _, p in ipairs(paths) do
+    p.entry.platform = where
+    local ok, err = undo.restore_blocking(p.entry)
+    if ok and exists(p.path) and vim.fn.readfile(p.path)[1] == p.text then
+      pass(name .. ": its own text is back: " .. p.path)
+    else
+      fail(name .. ": " .. p.path, ("ok=%s err=%s"):format(tostring(ok), tostring(err)))
+    end
+  end
+end
+
 if mode == "wsl" then
   -- Sequential, path by path: the items must be gone and reported ok. The Linux-side ones must be
   -- in the Linux trash; the recycle bin, where the /mnt/c one lands, this side cannot list.
@@ -276,7 +313,9 @@ if mode == "wsl" then
     end
   end
   check_restore("wsl", work)
+  check_same_name("wsl", work)
   if mnt_dir then check_restore("wsl", mnt_dir) end
+  if mnt_dir then check_same_name("wsl", mnt_dir) end
   check_in_trash("wsl delete, linux side", { items[1], items[2], items[3] })
   if mnt_dir then vim.fn.delete(mnt_dir, "rf") end
   vim.fn.delete(work, "rf")
@@ -341,6 +380,7 @@ end
 vim.fn.system({ "chmod", "755", closed_dir })
 
 check_restore("linux", work)
+check_same_name("linux", work)
 
 vim.fn.delete(work, "rf")
 print(

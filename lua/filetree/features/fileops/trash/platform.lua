@@ -346,11 +346,62 @@ local function trash_linux(path, cb)
     return
   end
   -- Manual: move to XDG Trash
-  local trash_dir = (vim.env.XDG_DATA_HOME or (vim.env.HOME .. "/.local/share")) .. "/Trash/files"
-  if vim.fn.isdirectory(trash_dir) == 0 then vim.fn.mkdir(trash_dir, "p") end
-  local base = vim.fn.fnamemodify(path, ":t")
-  local dst = trash_dir .. "/" .. base
-  run({ "mv", path, dst }, "mv to XDG Trash failed", cb)
+  M._xdg_batch({ path }, function(results)
+    cb(results[1])
+  end)
+end
+
+---@internal
+---The XDG trash without a tool: each item gets its record first (`xdg.reserve`), as the specification asks for. The
+---record is what `U` and every file manager find the item's old place by; without one, only its name was left, and an
+---item of the same name from another folder was overwritten in the trash.
+---
+---One `mv` for all items that keep their name there; an item whose name is taken gets a new one and its own `mv`.
+---@param paths string[]
+---@param cb fun(results: TrashResult[])
+function M._xdg_batch(paths, cb)
+  local xdg = require("filetree.features.fileops.trash.xdg")
+  local results, items = {}, {}
+  local jobs = {} ---@type string[][]
+  local together = { "mv" }
+  for i, p in ipairs(paths) do
+    local source = #p > 1 and (p:gsub("/+$", "")) or p
+    local item, err = xdg.reserve(source)
+    if not item then
+      results[i] = { ok = false, err = "no trash record: " .. tostring(err) }
+    else
+      items[i] = item
+      if item.stem == vim.fn.fnamemodify(source, ":t") then
+        together[#together + 1] = source
+      else
+        jobs[#jobs + 1] = { "mv", source, item.file }
+      end
+    end
+  end
+  if #together > 1 then
+    together[#together + 1] = xdg.dir() .. "/files"
+    table.insert(jobs, 1, together)
+  end
+
+  local n, failed = 0, nil
+  local function step()
+    n = n + 1
+    if jobs[n] then
+      return run(jobs[n], "mv to XDG Trash failed", function(result)
+        failed = failed or result.err
+        step()
+      end)
+    end
+    for i, p in ipairs(paths) do
+      if items[i] then
+        local gone = not path_exists(p)
+        results[i] = { ok = gone, err = not gone and (failed or "still there after mv") or nil }
+        if not gone then pcall(vim.fn.delete, items[i].info) end
+      end
+    end
+    cb(results)
+  end
+  step()
 end
 
 ---@internal
@@ -388,21 +439,8 @@ local function run_linux_batch(paths, cb)
     return
   end
 
-  -- Manual XDG fallback: `mv src1 src2 ... trash_dir` (a directory
-  -- destination), same primitive as the single-path trash_linux above --
-  -- including the same same-basename-from-different-dirs collision that
-  -- already existed there (the second `mv` silently overwrites the first's
-  -- trashed copy), unrelated to batching it.
-  local trash_dir = (vim.env.XDG_DATA_HOME or (vim.env.HOME .. "/.local/share")) .. "/Trash/files"
-  if vim.fn.isdirectory(trash_dir) == 0 then vim.fn.mkdir(trash_dir, "p") end
-  local mv_argv = { "mv" }
-  for _, p in ipairs(paths) do
-    mv_argv[#mv_argv + 1] = p
-  end
-  mv_argv[#mv_argv + 1] = trash_dir
-  run(mv_argv, "mv to XDG Trash failed", function(result)
-    finish(result.err)
-  end)
+  -- Manual XDG fallback
+  M._xdg_batch(paths, cb)
 end
 
 -- ── WSL ───────────────────────────────────────────────────────────────────────

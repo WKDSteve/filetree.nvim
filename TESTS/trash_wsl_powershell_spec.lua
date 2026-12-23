@@ -110,7 +110,12 @@ vim.fn.executable = function(name)
   if name == "gio" or name == "trash-put" then return 0 end
   return real_exec2(name)
 end
+-- the record of the item goes to a trash of the test, not to the user's
+local real_data = vim.env.XDG_DATA_HOME
+vim.env.XDG_DATA_HOME = vim.fn.tempname()
 res = send("/home/x/note.txt")
+vim.fn.delete(vim.env.XDG_DATA_HOME, "rf")
+vim.env.XDG_DATA_HOME = real_data
 vim.fn.executable = real_exec2
 eq("linux side: the delete answers", res ~= nil, true)
 eq("linux side: no wslpath, no PowerShell", started[1], "mv")

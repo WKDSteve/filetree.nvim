@@ -1634,8 +1634,10 @@ do
   check("trash.undo: exit 0 is reported as success", ok4 == true)
 
   check(
-    "trash.undo: generated PowerShell command matches by DeletedFrom, not just Name",
-    captured_cmd ~= nil and captured_cmd:find("DeletedFrom", 1, true) ~= nil
+    "trash.undo: generated PowerShell command matches by the bin's record of the path, never by Name",
+    captured_cmd ~= nil
+      and captured_cmd:find("'$I'", 1, true) ~= nil
+      and captured_cmd:find("$item.Name", 1, true) == nil
   )
   check(
     "trash.undo: generated PowerShell command restores via a locale-free Move-Item first",

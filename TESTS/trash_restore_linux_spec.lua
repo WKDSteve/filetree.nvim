@@ -86,10 +86,19 @@ local function restore(entry)
   return got_ok, got_err
 end
 
+---The record of an item, as every tool of the XDG trash writes it.
+local function record(name, path)
+  vim.fn.writefile({
+    "[Trash Info]",
+    "Path=" .. require("filetree.features.fileops.trash.xdg").encode(path),
+    "DeletionDate=" .. os.date("%Y-%m-%dT%H:%M:%S"),
+  }, info .. "/" .. name .. ".trashinfo")
+end
+
 -- trash-put left the item and its record in the trash.
 local original = work .. "/project/note with space.txt"
 vim.fn.writefile({ "x" }, files .. "/note with space.txt")
-vim.fn.writefile({ "[Trash Info]" }, info .. "/note with space.txt.trashinfo")
+record("note with space.txt", original)
 local ok, err = restore({
   platform = "linux",
   name = "note with space.txt",
@@ -109,6 +118,7 @@ eq(
 vim.fn.writefile({ "old" }, files .. "/taken.txt")
 local taken = work .. "/project/taken.txt"
 vim.fn.writefile({ "new" }, taken)
+record("taken.txt", taken)
 argvs = {}
 ok = restore({ platform = "linux", name = "taken.txt", original_path = taken })
 eq("occupied: restore refuses", ok, false)
@@ -118,6 +128,7 @@ eq("occupied: nothing was moved", #argvs, 0)
 -- WSL: a Linux-side file comes back from the Linux trash, not from the Windows recycle bin.
 local wsl_file = work .. "/project/wsl.txt"
 vim.fn.writefile({ "w" }, files .. "/wsl.txt")
+record("wsl.txt", wsl_file)
 argvs = {}
 ok = restore({ platform = "wsl", name = "wsl.txt", original_path = wsl_file })
 eq("wsl, linux side: restored from the Linux trash", ok, true)

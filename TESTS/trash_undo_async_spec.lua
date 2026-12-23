@@ -314,8 +314,12 @@ do
   gio_present = true
   local name = "note.txt"
   vim.fn.writefile({ "x" }, work .. "/data/Trash/files/" .. name)
-  vim.fn.writefile({ "[Trash Info]" }, work .. "/data/Trash/info/" .. name .. ".trashinfo")
   local original = work .. "/project/" .. name
+  vim.fn.writefile({
+    "[Trash Info]",
+    "Path=" .. require("filetree.features.fileops.trash.xdg").encode(original),
+    "DeletionDate=" .. os.date("%Y-%m-%dT%H:%M:%S"),
+  }, work .. "/data/Trash/info/" .. name .. ".trashinfo")
   undo.restore({ platform = "linux", name = name, original_path = original }, on_done)
   eq("linux: gio is started", starts[1] and starts[1].argv[1], "gio")
   eq("... and not waited for", starts[1].waited, false)
