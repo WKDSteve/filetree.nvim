@@ -63,13 +63,15 @@ for fn, f in pairs(orig) do
 end
 
 check("health.check() runs", ok_call, tostring(err))
-local saw_optional, saw_markdown = false, false
+local saw_optional, saw_markdown, saw_gitsuite = false, false, false
 for _, l in ipairs(lines) do
   if l:find("optional dependencies", 1, true) then saw_optional = true end
   if l:lower():find("markdown.nvim", 1, true) then saw_markdown = true end
+  if l:find("gitsuite.nvim (diff and blame", 1, true) then saw_gitsuite = true end
 end
 check("the optional-dependencies section is reported", saw_optional)
 check("markdown.nvim is not listed as an optional dependency", not saw_markdown)
+check("gitsuite.nvim, which the git view loads, has its line", saw_gitsuite)
 
 print(("\nfiletree.nvim health_optional: %d passed, %d failed"):format(passed, failed))
 if failed > 0 then

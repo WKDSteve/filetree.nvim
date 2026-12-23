@@ -451,6 +451,7 @@ function M.check()
     { mod = "image", label = "image.nvim (preview image backend, Kitty protocol terminals)" },
     { mod = "gopath", label = "gopath.nvim (link_create repair: broken-link target search)" },
     { mod = "netman", label = "netman.nvim (remote sources in the source switcher)" },
+    { mod = "gitsuite", label = "gitsuite.nvim (diff and blame in the git view, `gd` / `gB`)" },
   }
   for _, o in ipairs(optionals) do
     if pcall(require, o.mod) then
