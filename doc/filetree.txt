@@ -1590,6 +1590,12 @@ events, so a branch switch or clearing the last conflict marker in a buffer
 updates the decorations immediately instead of waiting for the next write or
 focus change.
 
+Also, optionally and with no dependency either way, replacer.nvim's `User
+ReplacerDone`: a `:Replace` run that wrote files (`applied`) rewrites them
+without writing a buffer, so the marks are read again after it. The same event
+makes every open tree read itself again (`lib.nvim.explorer.reload_all()`),
+once for a burst of runs, at the end of the tick.
+
 `]g` / `[g` jump to the next / previous visible entry git reports as changed
 (ignored ones and folders that only carry what lies below them do not count),
 wrapping at the ends; a count jumps that many.
