@@ -436,6 +436,17 @@ function M.setup(config, adapter)
     end,
   })
 
+  -- replacer.nvim rewrites files without writing a buffer: a run that applied something changed what
+  -- `git status` reports. Only a name (no replacer.nvim, no event); debounced like every other cause.
+  au.acmd("User", {
+    group = _augroup,
+    pattern = "ReplacerDone",
+    desc = "[filetree] Re-query git status after a replacer.nvim run wrote files",
+    callback = function(ev)
+      if type(ev.data) == "table" and ev.data.applied then changed() end
+    end,
+  })
+
   -- The own tree reports folders whose listing changed on disk (a file created, deleted or renamed
   -- outside the editor). Changes inside `.git` are left out: `git status` itself may write the index,
   -- and answering that with another `git status` would never end.

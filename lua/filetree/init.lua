@@ -121,6 +121,8 @@ function M.setup(user_config)
   -- "show this path in the tree" of lib.nvim.explorer, whatever the backend (the own tree signs in
   -- by itself, with the buffer it owns)
   require("filetree.integrations.explorer").register(adapter)
+  -- a replacer.nvim run writes files behind the tree's back: read the trees again when it says it is over
+  require("filetree.integrations.replacer").register()
 
   -- Apply the global debug switch so notifier.debug(...) becomes visible.
   require("filetree.util.notify").set_debug(cfg.debug == true)
