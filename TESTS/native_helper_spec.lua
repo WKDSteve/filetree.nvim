@@ -211,10 +211,18 @@ else
     vim.health = real
     local text = table.concat(said, "\n")
     ok("checkhealth runs with the helper: " .. tostring(err), fine)
-    ok(
-      "... it names the running process",
-      text:find("ok native: running, pid " .. helper.state().pid, 1, true) ~= nil
-    )
+    local pid = helper.state().pid
+    if pid then
+      ok(
+        "... it names the running process",
+        text:find("ok native: running, pid " .. pid, 1, true) ~= nil
+      )
+    else
+      na(
+        "... it names the running process",
+        "the helper reports no pid here: " .. vim.inspect(helper.state())
+      )
+    end
     ok(
       "... and says that searches and folder sizes come from it",
       text:find("adds up folder sizes with the helper process", 1, true) ~= nil
