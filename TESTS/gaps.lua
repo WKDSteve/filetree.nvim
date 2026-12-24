@@ -556,13 +556,15 @@ do
     )
   end
 
-  -- prune(): more than max_backups collapses back down to max_backups.
-  for i = 2, 6 do
-    local s = tmp .. "/f" .. i .. ".txt"
-    vim.fn.writefile({ "x" }, s)
+  -- prune(): more than max_backups of one file collapses back down to max_backups. The other files
+  -- (f1.txt and the folder) keep their backups: TESTS/safety_backup_spec.lua.
+  local others = #backup.list()
+  local s = tmp .. "/f2.txt"
+  vim.fn.writefile({ "x" }, s)
+  for _ = 2, 6 do
     backup.create(s)
   end
-  eq("backup.list(): never exceeds max_backups after prune()", #backup.list(), 3)
+  eq("backup.list(): one file never exceeds max_backups after prune()", #backup.list() - others, 3)
 
   package.loaded["lib.nvim.cross.run_argv"] = nil
   package.loaded["filetree.features.infra.safety.backup"] = nil
