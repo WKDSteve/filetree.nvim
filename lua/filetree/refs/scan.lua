@@ -82,13 +82,18 @@ function M.lines_of(file)
   return lines
 end
 
+-- What `fs_stat` answers when there is nothing at a path. Any other error (no permission, a share
+-- that does not answer) leaves open what is there.
+local NOTHING_THERE = { ENOENT = true, ENOTDIR = true, ELOOP = true }
+
 ---@internal
 ---Whether `file` is gone: nothing at that path, or a symlink whose target is missing. Such a
 ---file holds no references, so failing to read it says nothing about missing ones.
 ---@param file string
 ---@return boolean
 function M.is_gone(file)
-  return vim.uv.fs_stat(file) == nil
+  local stat, _, code = vim.uv.fs_stat(file)
+  return stat == nil and NOTHING_THERE[code] == true
 end
 
 -- ── Candidate discovery ───────────────────────────────────────────────────────
@@ -109,8 +114,9 @@ function M.rg_open_errors(stderr)
     local path = line:match("^rg: (.-): .*%(os error %d+%)%s*$")
     if not path then return nil end
     local abs = ftpath.literal(path)
-    local stat = vim.uv.fs_stat(abs)
+    local stat, _, code = vim.uv.fs_stat(abs)
     if stat and stat.type ~= "file" then return nil end
+    if not stat and not NOTHING_THERE[code] then return nil end
     if stat then files[#files + 1] = abs end
   end
   return files
@@ -196,7 +202,8 @@ end
 ---@param needles string[]
 ---@param exts string[]
 ---@param cfg FiletreeRefsConfig
----@param cb fun(files: string[]|nil)  nil signals "ripgrep unusable, fall back"
+---@param cb fun(files: string[]|nil, blind?: boolean)  nil signals "ripgrep unusable, fall back";
+---  `blind`: something could not be searched (an unreadable folder), so `files` may not be all
 local function candidates_rg(root, needles, exts, cfg, cb)
   if vim.fn.executable("rg") == 0 then return cb(nil) end
 
@@ -277,11 +284,17 @@ local function candidates_rg(root, needles, exts, cfg, cb)
         -- about the link as an unreadable file.
         local stdout = result.stdout or ""
         local extra = {}
+        local blind = false
         -- a run a signal ended has `code` 0
         local killed = result.code == 124 or (result.signal ~= nil and result.signal ~= 0)
         if result.code > 1 or killed then
           local open_errors = not killed and M.rg_open_errors(result.stderr or "") or nil
           extra = open_errors or {}
+          -- an I/O error that is not about one file, such as a folder that cannot be listed:
+          -- what lies below was not searched, whoever searches next
+          blind = not killed
+            and not open_errors
+            and (result.stderr or ""):find("%(os error %d+%)") ~= nil
           if killed or (not stdout:find("%S") and not open_errors) then
             notify.debug(
               "ripgrep scan failed (code "
@@ -289,7 +302,7 @@ local function candidates_rg(root, needles, exts, cfg, cb)
                 .. "), falling back to the walk: "
                 .. vim.trim(result.stderr or "")
             )
-            return cb(nil)
+            return cb(nil, blind)
           end
           notify.debug(
             "ripgrep reported errors (code "
@@ -305,7 +318,7 @@ local function candidates_rg(root, needles, exts, cfg, cb)
         for _, file in ipairs(extra) do
           files[#files + 1] = file
         end
-        cb(files)
+        cb(files, blind)
       end)
     end
   )
@@ -347,12 +360,13 @@ end
 ---this, each one would list the whole tree again and warn again.
 ---@class FiletreeRefScanSession
 ---@field listings table<string, string[]>  listing key → every file under the root
+---@field blind    table<string, boolean>   listing key → a folder under the root could not be listed
 ---@field warned   boolean                   the walk cap warning was shown already
 
 ---A fresh scan session, to hand to every `candidates` / `run_plan` call of one scan.
 ---@return FiletreeRefScanSession
 function M.new_session()
-  return { listings = {}, warned = false }
+  return { listings = {}, blind = {}, warned = false }
 end
 
 ---@internal
@@ -374,11 +388,13 @@ local MAX_SUBMODULE_DEPTH = 8
 ---Every file under `dir` minus the pruned build and dependency folders: what
 ---the walk looks at when git cannot list `dir`.
 ---@param dir string
----@return string[]
+---@return string[] files
+---@return boolean blind  a folder could not be listed
 local function plain_listing(dir)
-  return ftfs.collect_recursive(dir, "files", function(name)
+  local files, errors = ftfs.collect_recursive(dir, "files", function(name)
     return PRUNE_DIRS[name] == true
   end)
+  return files, errors ~= nil
 end
 
 local git_listing
@@ -391,10 +407,15 @@ local git_listing
 ---@param abs string
 ---@param deadline integer  `vim.uv.hrtime()` deadline in nanoseconds
 ---@param depth integer  nesting level of the nested repository
----@return string[]
+---@return string[] files
+---@return boolean blind
 local function nested_listing(abs, deadline, depth)
   local remaining = math.floor((deadline - M.clock()) / 1e6)
-  return (remaining > 0 and git_listing(abs, remaining, depth, deadline)) or plain_listing(abs)
+  if remaining > 0 then
+    local files, blind = git_listing(abs, remaining, depth, deadline)
+    if files then return files, blind == true end
+  end
+  return plain_listing(abs)
 end
 
 ---@internal
@@ -412,7 +433,8 @@ end
 ---@param timeout integer  milliseconds
 ---@param depth? integer  nesting level, 0 for the root
 ---@param deadline? integer  shared `vim.uv.hrtime()` deadline (nanoseconds)
----@return string[]|nil
+---@return string[]|nil files
+---@return boolean? blind  git or the plain walk of a nested repository could not open a folder
 function git_listing(root, timeout, depth, deadline)
   depth = depth or 0
   deadline = deadline or (M.clock() + timeout * 1e6)
@@ -432,6 +454,8 @@ function git_listing(root, timeout, depth, deadline)
   if not ok or not res.ok then return nil end
   local base = ftpath.slashify(root):gsub("/+$", "")
   local out, seen = {}, {}
+  -- git names a folder it may not list and goes on, with exit code 0
+  local blind = (res.stderr or ""):find("could not open directory", 1, true) ~= nil
   for entry in (res.stdout or ""):gmatch("[^%z]+") do
     -- `--stage` prefixes tracked entries with "<mode> <object> <stage><TAB>";
     -- untracked ones (`--others`) come bare.
@@ -447,7 +471,9 @@ function git_listing(root, timeout, depth, deadline)
       local nested = mode == "160000" or (mode == nil and rel:sub(-1) == "/")
       if nested then
         if depth < MAX_SUBMODULE_DEPTH and vim.uv.fs_stat(abs .. "/.git") then
-          for _, file in ipairs(nested_listing(abs, deadline, depth + 1)) do
+          local files, nested_blind = nested_listing(abs, deadline, depth + 1)
+          blind = blind or nested_blind
+          for _, file in ipairs(files) do
             out[#out + 1] = file
           end
         end
@@ -456,7 +482,7 @@ function git_listing(root, timeout, depth, deadline)
       end
     end
   end
-  return out
+  return out, blind
 end
 
 ---@internal
@@ -468,16 +494,22 @@ M.git_listing = git_listing
 ---@param root string
 ---@param cfg FiletreeRefsConfig
 ---@param session FiletreeRefScanSession
----@return string[]
+---@return string[] files
+---@return boolean blind  a folder could not be listed
 local function list_files(root, cfg, session)
   local respect = not (cfg.scan and cfg.scan.respect_gitignore == false)
   local key = (respect and "git:" or "all:") .. root
   local cached = session.listings[key]
-  if cached then return cached end
-  local all = respect and git_listing(root, (cfg.scan and cfg.scan.timeout_ms) or 3000) or nil
-  if not all then all = plain_listing(root) end
-  session.listings[key] = all
-  return all
+  if cached then return cached, session.blind[key] == true end
+  local all, blind
+  if respect then
+    all, blind = git_listing(root, (cfg.scan and cfg.scan.timeout_ms) or 3000)
+  end
+  if not all then
+    all, blind = plain_listing(root)
+  end
+  session.listings[key], session.blind[key] = all, blind == true
+  return all, blind == true
 end
 
 ---@internal
@@ -494,14 +526,14 @@ end
 ---@param needles string[]
 ---@param exts string[]
 ---@param cfg FiletreeRefsConfig
----@param cb fun(files: string[], incomplete?: boolean)  `incomplete`: the cap cut the walk short or it was cancelled
+---@param cb fun(files: string[], incomplete?: boolean)  `incomplete`: the cap cut the walk short, it was cancelled, or a folder could not be listed
 ---@param rg_failed boolean  ripgrep exists but its run died (timeout, crash); only changes the cap warning
 ---@param session FiletreeRefScanSession
 local function candidates_walk(root, needles, exts, cfg, cb, rg_failed, session)
   local max_files = (cfg.scan and cfg.scan.max_files) or 5000
   local wanted = ext_set(exts)
 
-  local all = list_files(root, cfg, session)
+  local all, blind = list_files(root, cfg, session)
 
   ---@type string[]
   local candidates = {}
@@ -535,7 +567,7 @@ local function candidates_walk(root, needles, exts, cfg, cb, rg_failed, session)
       if file_hits(candidates[i], needles) then out[#out + 1] = candidates[i] end
     end
     return vim.schedule(function()
-      cb(out, capped)
+      cb(out, capped or blind)
     end)
   end
 
@@ -564,7 +596,7 @@ local function candidates_walk(root, needles, exts, cfg, cb, rg_failed, session)
     end
 
     if h then h:finish(string.format("%d candidate(s) found", #out)) end
-    cb(out, capped)
+    cb(out, capped or blind)
   end
 
   step()
@@ -575,7 +607,7 @@ end
 ---@param needles string[]
 ---@param exts string[]
 ---@param cfg FiletreeRefsConfig
----@param cb fun(files: string[], incomplete?: boolean)  `incomplete` only ever comes from the walk fallback (capped or cancelled), which also takes over when ripgrep is missing or its run died
+---@param cb fun(files: string[], incomplete?: boolean)  `incomplete`: files may be missing: the walk fallback (which takes over when ripgrep is missing or its run died) was capped or cancelled, or either search met a folder it could not list
 ---@param session? FiletreeRefScanSession  shared by the calls of one scan (see `new_session`); a fresh one when omitted
 function M.candidates(root, needles, exts, cfg, cb, session)
   if #needles == 0 or #exts == 0 then return cb({}) end
@@ -602,10 +634,10 @@ function M.candidates(root, needles, exts, cfg, cb, session)
     return next_cb(files, incomplete)
   end
 
-  candidates_rg(root, needles, exts, cfg, function(files)
-    if files then return normalized(files, cb) end
+  candidates_rg(root, needles, exts, cfg, function(files, blind)
+    if files then return normalized(files, cb, blind or nil) end
     candidates_walk(root, needles, exts, cfg, function(walked, incomplete)
-      return normalized(walked, cb, incomplete)
+      return normalized(walked, cb, incomplete or blind or nil)
     end, vim.fn.executable("rg") == 1, session)
   end)
 end

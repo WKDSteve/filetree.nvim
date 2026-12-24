@@ -418,7 +418,7 @@ function M.unused(arg, opts)
     if meta.cancelled or meta.incomplete then
       notify.warn(
         meta.cancelled and "Cancelled -- no result, nothing is offered for deletion"
-          or "The search was cut short (too many files or cancelled) -- nothing is offered for deletion"
+          or "The search was cut short (too many files, cancelled, or an unreadable folder) -- nothing is offered for deletion"
       )
       return
     end

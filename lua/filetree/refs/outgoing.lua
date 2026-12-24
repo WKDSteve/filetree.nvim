@@ -115,7 +115,8 @@ end
 ---  instead of `path` — needed by `filetree.refs.own_links`, which scans a
 ---  file at its NEW location but whose relative link text was written when
 ---  it still lived at its OLD one.
----@param cb fun(links: FiletreeOutgoingLink[])
+---@param cb fun(links: FiletreeOutgoingLink[], unreadable?: boolean)  `unreadable`: the file is there
+---  but could not be read, so `links` is empty for want of an answer.
 function M.scan(path, opts, cb)
   opts = opts or {}
   local cfg = require("filetree.refs").config()
@@ -128,7 +129,8 @@ function M.scan(path, opts, cb)
   if #providers == 0 then return cb({}) end
 
   local lines = scan.lines_of(path)
-  if not lines then return cb({}) end
+  -- A file that is there but cannot be read links to we-do-not-know-what, which is not "nothing".
+  if not lines then return cb({}, not scan.is_gone(path) and vim.fn.isdirectory(path) == 0) end
 
   local base = opts.base or path
   local root = opts.root or M.resolve_root(path)

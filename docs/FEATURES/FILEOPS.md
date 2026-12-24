@@ -468,9 +468,10 @@ never a bare unlink.
   blind spot is visible. Review the list before trashing.
 - `refs.report.max_files` (default 5000) caps one sweep; past it the list is
   cut and a warning says so.
-- A cancelled sweep, or a setup with every provider turned off, never offers
-  anything — a partial result would call referenced files unused. A ripgrep
-  run that dies falls back to the walk for the same reason.
+- A cancelled sweep, a folder the search cannot list, or a setup with every
+  provider turned off, never offers anything — a partial result would call
+  referenced files unused. A ripgrep run that dies falls back to the walk for
+  the same reason.
 - The selection is checked once more before it goes to the trash, also with
   `trash.confirm = false`: a file that is not in the list, was changed,
   replaced or renamed since, or is referenced by now stays, and a message
@@ -490,6 +491,28 @@ relative to the linking file's own directory first, then the project root),
 its extension must be on an allowlist (image/video shapes; never a
 denylist — an unrecognized extension is never offered by accident), and no
 OTHER surviving file may still reference it.
+
+**An asset is only offered when it is a proven orphan.** Anything less keeps
+it, names it with the reason, and never deletes it, in `on_delete = "auto"`
+too:
+
+- the reference search was cut short (the walk without ripgrep reached
+  `refs.scan.max_files` or was cancelled), met a file or a folder it could not
+  read, or a reference provider failed;
+- the asset lies outside the folder that is searched (for example with
+  `refs.scan.root = "cwd"` and a document from elsewhere);
+- a symlink or junction on the way leads out of the assets folder (an assets
+  folder that is itself a link counts as the folder it points at).
+
+Right before each asset goes it is compared with what was checked (`lstat`:
+type, file identity, size, times; and where the path leads). One that was
+rewritten or swapped while the question was open is left in place and named.
+A document that cannot be read offers no asset and says so.
+
+What the search does not look at cannot keep an asset: files ripgrep skips as
+hidden or ignored, links from file types no provider reads, and unsaved
+changes in other buffers. Check the list in the dialog; an asset sent to the
+trash comes back with `U`.
 
 **Off by default** (`refs.outgoing_assets.enabled = false`), independently
 of the main `on_delete` switch above — a user may want incoming REF!
