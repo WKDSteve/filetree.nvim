@@ -625,6 +625,19 @@ do
 
   eq("component() still returns text only", cwd_mode.component(), "LOCK")
 
+  -- a "%" in the name of the folder is shown, not read as an item
+  local percent = base .. "/a%fb%%c"
+  vim.fn.mkdir(percent, "p")
+  cwd_mode.setup({ enabled = true, indicator = { enabled = false, show_path = "lock" } }, adapter)
+  cwd_mode.lock(percent)
+  local plain = cwd_mode.badge().text
+  check("badge(): text stays plain", plain:find("a%fb%%c", 1, true) ~= nil, plain)
+  eq(
+    "component() is shown as the plain text in a statusline",
+    vim.api.nvim_eval_statusline(cwd_mode.component(), { maxwidth = 200 }).str,
+    plain
+  )
+
   -- No internal badge was ever attached with indicator.enabled = false.
   local has_float = false
   for _, w in ipairs(vim.api.nvim_list_wins()) do
