@@ -23,6 +23,7 @@ local notify = require("filetree.util.notify").create("[filetree.find_files]")
 
 local ui_select = require("filetree.util.select")
 local buffer = require("filetree.util.buffer")
+local path_util = require("filetree.util.path")
 local window = require("filetree.util.window")
 local collect = require("lib.nvim.fs.collect_recursive")
 local ignore = require("filetree.util.ignore")
@@ -330,22 +331,20 @@ function M.collect_dirs(root, hidden, limit)
   local ignored = ignore.predicate()
   local dirs = {}
   local truncated = false
-  local iter = vim.fs.dir(root, {
-    depth = 64,
-    -- `skip` answers "descend into it?": false prunes the walk
-    skip = function(rel)
-      local name = rel:match("([^/\\]+)$") or rel
-      return not (ignored(name) or (not hidden and name:sub(1, 1) == "."))
-    end,
-  })
-  for rel, kind in iter do
-    local name = rel:match("([^/\\]+)$") or rel
-    if kind == "directory" and not ignored(name) and (hidden or name:sub(1, 1) ~= ".") then
-      if #dirs >= limit then
-        truncated = true
-        break
+  local open = { "" } -- folders still to read, root-relative with a trailing slash; nearest first
+  local at = 1
+  while open[at] and not truncated do
+    local above = open[at]
+    at = at + 1
+    for name, kind in path_util.entries(root .. "/" .. above) do
+      if kind == "directory" and not ignored(name) and (hidden or name:sub(1, 1) ~= ".") then
+        if #dirs >= limit then
+          truncated = true
+          break
+        end
+        dirs[#dirs + 1] = above .. name
+        open[#open + 1] = above .. name .. "/"
       end
-      dirs[#dirs + 1] = (rel:gsub("\\", "/"))
     end
   end
   table.sort(dirs)
