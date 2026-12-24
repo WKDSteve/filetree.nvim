@@ -656,7 +656,11 @@ local function pick_template_reorderable(templates, on_select)
     on_submit = function(idx)
       local row = rows[idx]
       if row and row.tmpl then
-        on_select(row.tmpl)
+        -- Deferred like the re-open below: the closing picker has asked for `:stopinsert`, which would
+        -- take effect in the name prompt opened here, and the name could not be typed.
+        vim.schedule(function()
+          on_select(row.tmpl)
+        end)
       elseif row then
         -- Defense in depth alongside the cursor nudge in render() and the
         -- header-skipping handle.move below: kit.picker's submit closes the
