@@ -27,4 +27,26 @@ vim.api.nvim_win_set_cursor(win, { view:line_of(root .. "/b.txt"), 0 })
 t.eq("the tree beside it is still open", view:is_open(), true)
 t.eq("... and answers with the row under its cursor", view:current().id, root .. "/b.txt")
 
+-- ── a folder without permission ───────────────────────────────────────────────
+
+if vim.fn.has("win32") == 0 and vim.uv.getuid() ~= 0 then
+  view:expand(root .. "/dir")
+  t.eq("the folder shows its file", view:line_of(root .. "/dir/x") ~= nil, true)
+  assert(vim.uv.fs_chmod(t.path("n/dir"), 0))
+  view:refresh()
+  t.eq("without permission it stays in the tree", view:line_of(root .. "/dir") ~= nil, true)
+  t.eq("... as an empty folder", view:line_of(root .. "/dir/x"), nil)
+  view:refresh_dir(root .. "/dir")
+  vim.wait(1000, function()
+    return #list.reading() == 0
+  end, 5)
+  t.eq("... also when it is read in the background", view:line_of(root .. "/dir") ~= nil, true)
+  assert(vim.uv.fs_chmod(t.path("n/dir"), 448))
+  view:refresh()
+  t.eq("with it again its file is back", view:line_of(root .. "/dir/x") ~= nil, true)
+end
+vim.fn.delete(t.path("n/dir"), "rf")
+view:refresh()
+t.eq("a folder that was deleted goes", view:line_of(root .. "/dir"), nil)
+
 t.finish("native_unread_spec")
