@@ -502,7 +502,10 @@ in `on_delete = "auto"` too:
   sheets, source code, front matter, wiki embeds, hidden files, ignored
   Markdown files and buffers with unsaved changes. A name is harmless only
   where it is part of a Markdown or HTML link that leads to another file (a
-  second `shot.png` in another note's `assets/`);
+  second `shot.png` in another note's `assets/`). A name counts in its other
+  spellings too: percent-encoded in part, with Markdown backslashes (`a\(1\).png`),
+  as HTML entities (`a&amp;b.png`), with the accents composed or decomposed, and
+  in LaTeX sources without its extension (`\includegraphics{shot}`);
 - a search was cut short (timeout, `refs.scan.max_files` without ripgrep,
   cancelled), met a file or a folder it could not read, or a reference provider
   failed;
@@ -524,9 +527,12 @@ What nobody looks at cannot keep an asset: files outside the repository,
 linked folders and files ripgrep does not follow, installed packages and caches
 (`node_modules`, `.venv`, `__pycache__`, `.cache`, `.next`), coding agents'
 checkouts under `.claude/worktrees`, ignored files that are no Markdown,
-binary documents (`.docx`, `.pdf`) and names written without their extension
-or put together by code. Check the list in the dialog; an asset sent to the
-trash comes back with `U`.
+binary documents (`.docx`, `.pdf`), names written without their extension
+outside LaTeX or put together by code, entities that are neither numbers nor
+`&amp;` `&quot;` `&apos;` `&lt;` `&gt;` (`&uuml;`), a name with letters or digits
+of it percent-encoded, and in LaTeX a stem with no ASCII letter or digit used by
+anything but `\includegraphics`. Check the list in the dialog; an asset sent to
+the trash comes back with `U`.
 
 **Off by default** (`refs.outgoing_assets.enabled = false`), independently
 of the main `on_delete` switch above — a user may want incoming REF!
