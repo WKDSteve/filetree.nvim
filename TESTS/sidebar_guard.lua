@@ -277,6 +277,10 @@ do
   vim.api.nvim_win_set_buf(lone_tree, lone_buf)
   vim.cmd("only")
 
+  -- the tree stands on the left: the window made for the file belongs on its right
+  adapter.get_position = function()
+    return "left"
+  end
   guard.setup({ enabled = true }, adapter)
   vim.wait(50, function()
     return false
@@ -310,6 +314,16 @@ do
   for _, w in ipairs(vim.api.nvim_tabpage_list_wins(0)) do
     if vim.api.nvim_win_get_buf(w) == file_buf then shown = true end
   end
+  local columns = {}
+  for _, w in ipairs(vim.api.nvim_tabpage_list_wins(0)) do
+    columns[w == lone_tree and "tree" or "file"] = vim.api.nvim_win_get_position(w)[2]
+  end
+  check(
+    "alone: the file is on the side the tree is not on",
+    (columns.file or 0) > columns.tree,
+    vim.inspect(columns)
+  )
+  adapter.get_position = nil
   check("alone: the file is visible somewhere — not loaded into nowhere", shown)
   -- Editor windows exist in OTHER tabs here. Picking one of those would open
   -- the file out of sight and drag the cursor into another tab; a sidebar is a
