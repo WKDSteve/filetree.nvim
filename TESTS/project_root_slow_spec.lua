@@ -55,11 +55,13 @@ local SLOW_MS = 1500
 local delays = { [slow] = SLOW_MS } -- folder -> how long its listing takes
 local asked = {} -- folder -> listings asked of it
 local pending = 0 -- slow listings that have not been answered yet
+local refused = {} -- folder -> libuv does not take the request, and never calls back
 
 local real_scandir = uv.fs_scandir
 ---@diagnostic disable-next-line: duplicate-set-field
 uv.fs_scandir = function(dir, callback)
   asked[dir] = (asked[dir] or 0) + 1
+  if refused[dir] then return nil, "ENOENT: refused" end
   -- Folders above the test's own are left unlisted, so their size does not matter here.
   local ours = dir:sub(1, #work) == work
   local delay = delays[dir]
@@ -162,6 +164,18 @@ eq("an interrupted wait ends the waiting", { asked[inner], asked[held] }, { 1 })
 vim.wait(5000, function()
   return pending == 0
 end)
+
+-- ── a listing libuv refuses is an answer, not one to wait for ──
+
+local parent = work .. "/refusing"
+local bad = parent .. "/bad"
+vim.fn.mkdir(bad, "p")
+touch(parent .. "/R-1.0-1.rockspec")
+refused[bad] = true
+
+found, ms = timed_find(bad)
+eq("a refused listing: the root above is found", found, parent)
+eq("... without waiting for it", ms < 150, true)
 
 uv.fs_scandir = real_scandir
 print(("%d passed, %d failed"):format(passed, failed))

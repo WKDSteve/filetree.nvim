@@ -130,10 +130,12 @@ local function list(dir, walk)
     end
     request = {}
     _listings[dir] = request
-    uv.fs_scandir(dir, function(_, handle)
+    local taken = uv.fs_scandir(dir, function(_, handle)
       request.handle = handle
       request.done = true
     end)
+    -- A request libuv refuses never calls back (on Windows: a name that is not valid UTF-8).
+    if not taken then request.done = true end
     local started = uv.hrtime()
     -- `fast_only`: nothing that was scheduled runs in the middle of the caller.
     vim.wait(math.ceil(walk.left / 1e6), function()
