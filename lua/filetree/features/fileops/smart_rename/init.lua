@@ -34,6 +34,7 @@ local confirm_choice = require("filetree.util.confirm_choice")
 -- collision, because the OS folds the new spelling onto the existing entry.
 local case_clash = require("filetree.util.case_clash")
 local conflict = require("filetree.util.conflict")
+local hooks = require("filetree.util.hooks")
 local path = require("filetree.util.path")
 local buffer = require("filetree.util.buffer")
 -- Cross-file references (markdown links, require()/import statements) are the
@@ -212,7 +213,9 @@ local function do_rename(old_path, new_path, scan_result, overwrite)
     -- the main loop here (the un-scheduled apply_workspace_edit above depends
     -- on that), which is exactly what the retry backoff's vim.wait needs — so
     -- the post-rename work runs inline instead of hopping through vim.schedule.
+    hooks.emit("before_move", { src = old_path, dst = new_path })
     local ok, err = mutate.move(old_path, new_path)
+    hooks.emit("after_move", { src = old_path, dst = new_path, ok = ok == true })
     if not ok then
       -- EBUSY: name the holder (own cwd, or process name and PID) instead of a bare errno
       require("filetree.util.lock_hint").explain(err, old_path, function(msg)

@@ -1669,6 +1669,20 @@ HOOKS API                                                 *filetree-hooks-api*
 Programmatic hook registration so other code (or a user's own config) can
 react to tree events without patching filetree itself.
 
+`before_delete`/`after_delete` come from the trash, `before_copy`/`after_copy`
+from a paste, `before_move`/`after_move` from every action that moves an item:
+move, a cut and paste, a rename and a batch rename. They fire once per item,
+right around the operation, with `{ src, dst }` (`{ path }` for a delete) and
+in the `after_` event `ok`, which is `false` when it failed. An item that is
+not touched, because it was declined or its target is taken, fires neither. A
+handler cannot stop the operation.
+
+>lua
+require("filetree").feature("hooks_api").on("after_move", function(e)
+  if e.ok then print(e.src .. " -> " .. e.dst) end
+end)
+<
+
 Usercmds: `:Filetree hooks events`, `:Filetree hooks clear [event]`
 
 Module: lua/filetree/features/infra/hooks_api/

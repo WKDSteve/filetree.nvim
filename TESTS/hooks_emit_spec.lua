@@ -1,7 +1,7 @@
 -- Test code: when something here comes back nil this file must crash and name it.
 ---@diagnostic disable: need-check-nil, missing-fields
 -- TESTS/hooks_emit_spec.lua -- the hooks_api bus is actually fed: trash,
--- move and copy_move emit before_/after_ events through util.hooks.
+-- move, copy_move, smart_rename and rename_batch emit before_/after_ events through util.hooks.
 --
 --   nvim --clean --headless -u NONE -l TESTS/hooks_emit_spec.lua
 
@@ -111,6 +111,125 @@ eq(
     and cm:find('hooks.emit("after_move"', 1, true) ~= nil,
   true
 )
+
+-- ── smart_rename and rename_batch: once per item, around the move ─────────────
+require("filetree.refs").setup({ enabled = false })
+local mutate = require("filetree.util.mutate")
+local real_move = mutate.move
+dir = vim.fs.normalize(dir)
+local function put(name)
+  vim.fn.writefile({ name }, dir .. "/" .. name)
+  return dir .. "/" .. name
+end
+---The events so far as "event src>dst ok", with the names only and whether `src` was there at that moment.
+local function events()
+  return vim.tbl_map(function(e)
+    local d = e[2]
+    local text = ("%s %s>%s"):format(e[1], vim.fs.basename(d.src), vim.fs.basename(d.dst))
+    return d.ok == nil and text or (text .. " " .. tostring(d.ok))
+  end, seen)
+end
+local there = {}
+bus.on("before_move", function(d)
+  there[#there + 1] = vim.uv.fs_stat(d.src) ~= nil and vim.uv.fs_stat(d.dst) == nil
+end)
+bus.on("after_move", function(d)
+  if d.ok then there[#there + 1] = vim.uv.fs_stat(d.dst) ~= nil end
+end)
+
+local node, nodes, typed, answer
+local adapter = {
+  get_current_node = function()
+    return node
+  end,
+  get_visible_nodes = function()
+    return nodes
+  end,
+  refresh = function() end,
+}
+require("ui.kit").input = function(o)
+  o.on_submit(typed)
+end
+package.loaded["filetree.util.confirm_choice"] = function(_, _, cb)
+  cb(answer)
+end
+-- the name of who holds a locked file is not what is asked here
+package.loaded["filetree.util.lock_hint"] = {
+  explain = function(err, _, cb)
+    cb(tostring(err))
+  end,
+}
+vim.notify = function() end
+
+local smart_rename = require("filetree.features.fileops.smart_rename")
+smart_rename.setup({ enabled = true, use_safety = false, keymap = false }, adapter)
+local function rename(from, to)
+  seen, there = {}, {}
+  node, typed = { path = put(from), type = "file" }, to
+  smart_rename.rename_current()
+  return events()
+end
+eq(
+  "smart_rename emits before and after",
+  rename("one", "uno"),
+  { "before_move one>uno", "after_move one>uno true" }
+)
+eq("... before the move and after it", there, { true, true })
+eq("... with full paths", seen[1] and seen[1][2], { src = dir .. "/one", dst = dir .. "/uno" })
+put("taken")
+answer = "Cancel"
+eq("smart_rename declined: no event", rename("two", "taken"), {})
+mutate.move = function()
+  return false, "EACCES"
+end
+eq(
+  "smart_rename failed: ok = false",
+  rename("three", "drei"),
+  { "before_move three>drei", "after_move three>drei false" }
+)
+mutate.move = real_move
+
+local rename_batch = require("filetree.features.fileops.rename_batch")
+rename_batch.setup({ enabled = true, use_safety = false, keymap = false }, adapter)
+local function rename_all(from, to)
+  seen, there = {}, {}
+  nodes = vim.tbl_map(function(name)
+    return { path = put(name), type = "file" }
+  end, from)
+  rename_batch.open()
+  local buf = vim.api.nvim_get_current_buf()
+  vim.api.nvim_buf_set_lines(buf, 2, -1, false, to)
+  vim.cmd("silent write")
+  if vim.api.nvim_buf_is_valid(buf) then vim.api.nvim_buf_delete(buf, { force = true }) end
+  return events()
+end
+eq(
+  "rename_batch emits before and after for each renamed item",
+  rename_all({ "a", "b", "c" }, { "a1", "b", "c1" }),
+  {
+    "before_move a>a1",
+    "after_move a>a1 true",
+    "before_move c>c1",
+    "after_move c>c1 true",
+  }
+)
+eq("... before the move and after it", there, { true, true, true, true })
+eq("rename_batch refused (a name is taken): no event", rename_all({ "d" }, { "taken" }), {})
+mutate.move = function(src, dst)
+  if vim.fs.basename(src) == "e" then return false, "EACCES" end
+  return real_move(src, dst)
+end
+eq(
+  "rename_batch, one of two fails: each says how it went",
+  rename_all({ "e", "f" }, { "e1", "f1" }),
+  {
+    "before_move e>e1",
+    "after_move e>e1 false",
+    "before_move f>f1",
+    "after_move f>f1 true",
+  }
+)
+mutate.move = real_move
 
 ft.feature = real_feature
 bus.clear()
