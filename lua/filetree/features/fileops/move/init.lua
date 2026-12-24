@@ -307,7 +307,7 @@ function M.move(destination)
 
   -- Start the reference scan NOW, while every source is still at its old path:
   -- the move only happens inside `await`, strictly after this finished.
-  local refs_handle = refs.prefetch(targets, { op = "move" })
+  local refs_handle = require("filetree.refs.settled").prefetch(targets, { op = "move" })
 
   ---@param input string
   local function proceed(input)

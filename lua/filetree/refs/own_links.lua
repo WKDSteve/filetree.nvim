@@ -20,6 +20,7 @@ local outgoing = require("filetree.refs.outgoing")
 local pathutil = require("filetree.refs.pathutil")
 local registry = require("filetree.refs.registry")
 local scan = require("filetree.refs.scan")
+local settled = require("filetree.refs.settled")
 local ftfs = require("filetree.util.fs")
 local symlink = require("filetree.util.symlink")
 local progress = require("filetree.util.progress")
@@ -246,12 +247,30 @@ function M.collect(moves, opts, cb)
   local out = {}
   local file_opts = { root = opts.root, env = env }
 
-  if total <= CHUNK_SIZE then
-    for i = 1, total do
-      process_one(files[i], file_opts, flat, dirs, retargetable, out)
+  -- The files whose project root has to be known: none when the caller names one for all.
+  local function new_paths(from, to)
+    local paths = {}
+    for i = from, opts.root and 0 or to do
+      paths[#paths + 1] = files[i].new
     end
-    return vim.schedule(function()
-      cb(out)
+    return paths
+  end
+
+  -- The files are moved by now, so there is nothing to call off: their links stay as they are.
+  local function not_known()
+    notify.warn("A folder does not answer: the links in the moved file(s) were not checked")
+    cb(out)
+  end
+
+  if total <= CHUNK_SIZE then
+    return settled.run(new_paths(1, total), function(known)
+      if not known then return vim.schedule(not_known) end
+      for i = 1, total do
+        process_one(files[i], file_opts, flat, dirs, retargetable, out)
+      end
+      vim.schedule(function()
+        cb(out)
+      end)
     end)
   end
 
@@ -266,20 +285,26 @@ function M.collect(moves, opts, cb)
     end
 
     local last = math.min(i + CHUNK_SIZE, total)
-    for j = i + 1, last do
-      process_one(files[j], file_opts, flat, dirs, retargetable, out)
-    end
-    i = last
+    settled.run(new_paths(i + 1, last), function(known)
+      if not known then
+        if h then h:finish("stopped") end
+        return not_known()
+      end
+      for j = i + 1, last do
+        process_one(files[j], file_opts, flat, dirs, retargetable, out)
+      end
+      i = last
 
-    if h then h:update({ text = "scanning own links…", current = i, total = total }) end
+      if h then h:update({ text = "scanning own links…", current = i, total = total }) end
 
-    if i < total then
-      vim.schedule(step)
-      return
-    end
+      if i < total then
+        vim.schedule(step)
+        return
+      end
 
-    if h then h:finish(string.format("%d own-link edit(s) found", #out)) end
-    cb(out)
+      if h then h:finish(string.format("%d own-link edit(s) found", #out)) end
+      cb(out)
+    end)
   end
 
   step()

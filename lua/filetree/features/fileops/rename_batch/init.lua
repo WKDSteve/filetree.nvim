@@ -131,7 +131,7 @@ local function run_plan(plan, on_done)
     sources[#sources + 1] = op.src
   end
 
-  refs.prefetch(sources, { op = "rename" }).await(function(scan_result)
+  require("filetree.refs.settled").prefetch(sources, { op = "rename" }).await(function(scan_result)
     local errors = 0
     local relocated = 0
     -- Only sources whose rename actually landed contribute references; a
@@ -194,6 +194,8 @@ local function run_plan(plan, on_done)
       require("filetree.util.changed").refresh(_adapter)
       on_done(errors == 0)
     end)
+  end, function()
+    on_done(false)
   end)
 end
 

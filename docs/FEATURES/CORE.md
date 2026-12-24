@@ -137,6 +137,13 @@ folder on a network path does not freeze the editor: a folder that has not
 answered counts as "no match", that result is not cached, and a later lookup
 uses the listing once it has arrived.
 
+Until then the folder of the file stands in for the project root. That is fine for
+what is only shown; what changes something waits for the real one: a rename, a move
+or a cut that updates references, a template with `${module}`, and saving, restoring
+or clearing a session. The editor stays usable meanwhile. A folder that has not
+answered after 30 seconds calls the action off with a message, nothing is changed,
+and it can simply be tried again.
+
 `cwd_mode.resolve()` is the plugin's one canonical marker-based walk when
 `cwd_mode` is enabled; `project_root` (and `cwd_sync.root_markers`) is the
 fallback path for a `cwd_mode`-less setup, so a repo running both doesn't

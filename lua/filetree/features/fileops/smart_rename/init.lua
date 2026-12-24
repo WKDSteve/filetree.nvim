@@ -384,7 +384,7 @@ function M.rename_current(on_done)
   -- scan finished, so old_path is always still present while it runs — see
   -- refs.prefetch. (Returns an immediately-resolving handle when references
   -- are switched off, so the flow below stays the same either way.)
-  local refs_handle = refs.prefetch({ old_path }, { op = "rename" })
+  local refs_handle = require("filetree.refs.settled").prefetch({ old_path }, { op = "rename" })
 
   local surf = require("ui.kit").input({
     title = "Rename to: ",
@@ -398,7 +398,7 @@ function M.rename_current(on_done)
       local function proceed(overwrite)
         refs_handle.await(function(result)
           do_rename(old_path, new_path, result, overwrite, done)
-        end)
+        end, done)
       end
 
       -- a dangling link holds its name as well

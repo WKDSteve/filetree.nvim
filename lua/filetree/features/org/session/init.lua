@@ -164,13 +164,33 @@ end
 
 -- ── Project key ───────────────────────────────────────────────────────────────
 
-local function project_key()
+---The key of the project last known for certain.
+---@type string?
+local _known_key = nil
+
+---The path a restore was asked for that has not taken place, because the project was not known. What
+---is stored for that project is not in the tree, so a save must not take the tree for it.
+---@type string?
+local _unrestored = nil
+
+---@return string
+local function current_path()
+  local name = vim.api.nvim_buf_get_name(0)
+  return name ~= "" and name or vim.fn.getcwd()
+end
+
+---@param path string
+---@return string key
+---@return boolean complete  False when a slow folder has not answered yet: another project's state
+---                          may lie under this key.
+local function project_key(path)
   local ok_pr, pr = require("filetree.features").load("project_root")
   local raw
+  local complete = true
   if ok_pr and pr and type(pr.find) == "function" then
-    local buf = vim.api.nvim_get_current_buf()
-    local name = vim.api.nvim_buf_get_name(buf)
-    raw = pr.find(name ~= "" and name or vim.fn.getcwd())
+    local sure
+    raw, sure = pr.find(path)
+    complete = sure ~= false
   else
     raw = vim.fn.getcwd()
   end
@@ -181,40 +201,54 @@ local function project_key()
   -- "E:/repos/lib.nvim" and "E:\repos\lib.nvim" sitting side by side in
   -- sessions.json for the one directory.
   local canon = normkey(raw)
-  return canon ~= "" and canon or raw
+  local key = canon ~= "" and canon or raw
+  if complete then _known_key = key end
+  return key, complete
+end
+
+---Run `cb` with the key of the project `path` lies in, once it is certain; with nil when the folder
+---does not answer.
+---@param path string
+---@param cb fun(key: string?)
+local function with_key(path, cb)
+  local function run(known)
+    if known == false then return cb(nil) end
+    cb((project_key(path)))
+  end
+  local ok_pr, pr = require("filetree.features").load("project_root")
+  if ok_pr and pr and type(pr.settle) == "function" then return pr.settle({ path }, run) end
+  run()
 end
 
 -- ── Save / Restore ────────────────────────────────────────────────────────────
 
----Save the tree of the current project. Without a tree window only what is known is written: an
----editor that is opened for one file and closed again must not replace the saved state of the tree it
----never showed.
-function M.save()
-  if not _adapter then return end
+---What a save writes, taken from the tree at the moment it is asked for.
+---@class FiletreeSessionSnapshot
+---@field unrestored? string    `_unrestored` at that moment.
+---@field view? { topline: integer, cursor: integer }  nil: there is no tree window.
+---@field expanded? string[]    nil: nothing is known of the open folders.
+---@field root? string
 
-  local key = project_key()
+---@param key string
+---@param snap FiletreeSessionSnapshot
+local function store(key, snap)
   -- The tree shows a part of what is being restored: the store has all of it.
   if _restoring and _restoring.key == key and vim.uv.hrtime() < _restoring.till then return end
   local before = _sessions[key]
   if type(before) ~= "table" or before.adapter ~= _adapter.name then before = nil end
-
-  local winid = _adapter.get_winid and _adapter.get_winid() or -1
-  local shown = winid > 0 and vim.api.nvim_win_is_valid(winid)
-  -- Optional API: a list, also an empty one, says what is open; nil says that nothing is known.
-  local expanded = _adapter.get_expanded_paths and _adapter.get_expanded_paths() or nil
-  if before and not shown and not expanded then return end
-
-  local topline = before and before.topline or 1
-  local cursor = before and before.cursor or 1
-  if shown then
-    topline = vim.fn.line("w0", winid)
-    cursor = vim.api.nvim_win_get_cursor(winid)[1]
+  if
+    before
+    and snap.unrestored
+    and is_subpath(normkey(snap.unrestored), key, { realpath = false })
+  then
+    return
   end
-  expanded = expanded or (before and before.expanded) or {}
+  if before and not snap.view and not snap.expanded then return end
 
-  -- `get_root_path`, not `get_root`: no adapter has ever had the shorter
-  -- name, so this recorded `root = nil` for every session it saved.
-  local root = _adapter.get_root_path and _adapter.get_root_path() or nil
+  local topline = snap.view and snap.view.topline or before and before.topline or 1
+  local cursor = snap.view and snap.view.cursor or before and before.cursor or 1
+  local expanded = snap.expanded or (before and before.expanded) or {}
+  local root = snap.root
 
   -- The adapter's visual root can be caught mid-flight: cwd_sync's chdir
   -- fires DirChanged, and neo-tree's own bind_to_cwd re-roots the tree in
@@ -242,6 +276,42 @@ function M.save()
   save_store(key)
 end
 
+---Save the tree of the current project. Without a tree window only what is known is written: an
+---editor that is opened for one file and closed again must not replace the saved state of the tree it
+---never showed. In a slow folder the project may not be known yet: the state is written once it is.
+function M.save()
+  if not _adapter then return end
+
+  local winid = _adapter.get_winid and _adapter.get_winid() or -1
+  local shown = winid > 0 and vim.api.nvim_win_is_valid(winid)
+  ---@type FiletreeSessionSnapshot
+  local snap = {
+    unrestored = _unrestored,
+    view = shown
+        and { topline = vim.fn.line("w0", winid), cursor = vim.api.nvim_win_get_cursor(winid)[1] }
+      or nil,
+    -- Optional API: a list, also an empty one, says what is open; nil says that nothing is known.
+    expanded = _adapter.get_expanded_paths and _adapter.get_expanded_paths() or nil,
+    -- `get_root_path`, not `get_root`: no adapter has ever had the shorter
+    -- name, so this recorded `root = nil` for every session it saved.
+    root = _adapter.get_root_path and _adapter.get_root_path() or nil,
+  }
+
+  local path = current_path()
+  local key, complete = project_key(path)
+  if complete then return store(key, snap) end
+  -- Never under a guess. The project known before may hold the file as well; Neovim may be about to
+  -- end, so that one is taken at once.
+  if _known_key and is_subpath(normkey(path), _known_key, { realpath = false }) then
+    return store(_known_key, snap)
+  end
+  with_key(path, function(late)
+    if not _adapter then return end
+    if not late then return notify.warn("Session not saved: the folder does not answer") end
+    store(late, snap)
+  end)
+end
+
 ---Put the cursor and the view of the tree window back where `entry` has them.
 ---@internal
 ---@param entry table  One project of the store.
@@ -267,18 +337,15 @@ local function restore_view(entry)
   end)
 end
 
-function M.restore()
-  if not _adapter then return end
-
-  local key = project_key()
+---@param key string
+---@param gen integer  The restore this belongs to, see `_restore_gen`.
+local function restore_key(key, gen)
   local entry = _sessions[key]
   if not entry then return end
 
   -- Only restore if adapter matches
   if entry.adapter and entry.adapter ~= _adapter.name then return end
 
-  _restore_gen = _restore_gen + 1
-  local gen = _restore_gen
   _restoring = { key = key, till = vim.uv.hrtime() + RESTORE_LIMIT_NS }
   vim.defer_fn(function()
     -- called off (`skip_restore`) or overtaken by a later restore while it waited
@@ -319,6 +386,36 @@ function M.restore()
   end, 100)
 end
 
+---Restore the tree of the current project. Which project that is may take a while to find out in a
+---slow folder: the restore then follows once it is known.
+function M.restore()
+  if not _adapter then return end
+  _restore_gen = _restore_gen + 1
+  local gen = _restore_gen
+  local path = current_path()
+  _unrestored = path
+  with_key(path, function(key)
+    if gen ~= _restore_gen or not _adapter then return end
+    if not key then
+      notify.warn(
+        "The tree was not restored: the folder does not answer. :Filetree session restore tries again"
+      )
+      return
+    end
+    -- The answer may be late: somebody who works on another project by now keeps the tree as it is.
+    local now = current_path()
+    if
+      now ~= path
+      and vim.bo.buftype == ""
+      and not is_subpath(normkey(now), key, { realpath = false })
+    then
+      return
+    end
+    _unrestored = nil
+    restore_key(key, gen)
+  end)
+end
+
 ---Somebody else restores the tree (a named session of sessions.nvim): call off a restore of this
 ---feature that is still waiting, and do not run the one on the first attach of the tree. Root and open
 ---folders from the per-project store would otherwise land on top of what the other side just set.
@@ -326,14 +423,17 @@ end
 function M.skip_restore()
   _restore_gen = _restore_gen + 1
   _restoring = nil
+  _unrestored = nil
   _auto_restored = true
 end
 
 function M.clear()
-  local key = project_key()
-  _sessions[key] = nil
-  save_store(key)
-  notify.info("Session cleared for: " .. key)
+  with_key(current_path(), function(key)
+    if not key then return notify.warn("Session not cleared: the folder does not answer") end
+    _sessions[key] = nil
+    save_store(key)
+    notify.info("Session cleared for: " .. key)
+  end)
 end
 
 function M.clear_all()
@@ -375,6 +475,13 @@ function M.setup(config, adapter)
         if bufutil.is_tree_buffer(ev.buf) then M.save() end
       end,
     })
+  end
+
+  if _cfg.auto_save and not _cfg.auto_restore then
+    -- Leaving Neovim cannot wait for a slow folder: find out early which project this is.
+    tree_attach.on_attach(function()
+      with_key(current_path(), function() end)
+    end)
   end
 
   if _cfg.auto_restore then

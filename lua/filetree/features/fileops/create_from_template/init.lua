@@ -467,6 +467,14 @@ function M.move(name, delta)
   return save_order(full)
 end
 
+---@internal
+---@param tmpl_path string
+---@return boolean
+local function uses_module(tmpl_path)
+  local ok, lines = pcall(vim.fn.readfile, tmpl_path)
+  return ok and table.concat(lines, "\n"):find("${module}", 1, true) ~= nil
+end
+
 -- ── Creation ──────────────────────────────────────────────────────────────────
 
 ---@internal
@@ -866,7 +874,7 @@ function M.open(dest_dir)
         end
         local dest = dest_dir .. "/" .. name
 
-        local function proceed()
+        local function write()
           if create_from(tmpl.path, dest) then
             notify.info("Created: " .. name .. " (from " .. tmpl.name .. ")")
             local changed = require("filetree.util.changed")
@@ -887,6 +895,22 @@ function M.open(dest_dir)
               require("filetree.util.open_literal").open(dest)
             end
           end
+        end
+
+        -- `${module}` is written into the file: it needs the project root, not a stand-in for it.
+        local function proceed()
+          local ok_pr, pr = require("filetree.features").load("project_root")
+          local settle = ok_pr and pr and pr.settle
+          if not settle or not uses_module(tmpl.path) then return write() end
+          local before, late = vim.uv.fs_lstat(dest) ~= nil, false
+          settle({ dest }, function(known)
+            local why = not known and "the folder does not answer. Try again later"
+              or late and vim.fn.isdirectory(dest_dir) == 0 and "the folder is gone"
+              or late and not before and vim.uv.fs_lstat(dest) and "the file exists by now"
+            if why then return notify.warn("Not created: " .. name .. ": " .. why) end
+            write()
+          end)
+          late = true
         end
 
         if vim.fn.filereadable(dest) == 1 then

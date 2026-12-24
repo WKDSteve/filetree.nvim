@@ -207,7 +207,8 @@ function M.stage(op)
   -- exist, so it overlaps with the time the user spends navigating to the
   -- paste target. Copies never break a reference (the original stays put), so
   -- only cuts prefetch. See refs.prefetch.
-  _cut_prefetch = op == "cut" and refs.prefetch(paths, { op = "move" }) or nil
+  _cut_prefetch = op == "cut" and require("filetree.refs.settled").prefetch(paths, { op = "move" })
+    or nil
 
   clear_marks()
   render_clipboard()
@@ -381,7 +382,8 @@ local function do_paste_impl(dst_dir, conflict_mode, overrides)
   for _, e in ipairs(items) do
     if e.op ~= "copy" then cut_paths[#cut_paths + 1] = e.path end
   end
-  local refs_handle = _cut_prefetch or refs.prefetch(cut_paths, { op = "move" })
+  local refs_handle = _cut_prefetch
+    or require("filetree.refs.settled").prefetch(cut_paths, { op = "move" })
 
   refs_handle.await(function(scan_result)
     local prog = progress.create({ title = "[filetree.copy_move]" })

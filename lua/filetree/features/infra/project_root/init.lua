@@ -103,15 +103,21 @@ end
 ---How long one walk waits for folder listings, all of them together.
 M.LISTING_BUDGET_MS = 200
 
+---How long `M.settle` waits for slow folders before it gives up (a network drive that is gone).
+M.SETTLE_LIMIT_MS = 30000
+
 ---@class FiletreeProjectRootListing
 ---@field done? boolean
 ---@field handle? uv.uv_fs_t  Set until the entries are read; nil when the folder could not be read.
 ---@field names? string[]     The entries, kept until a walk has seen every folder it asked about.
+---@field waiters? fun()[]    Called on the main loop once the folder has answered (`M.settle`).
 
 ---@class FiletreeProjectRootWalk
 ---@field left integer                   Nanoseconds this walk may still wait.
 ---@field listed table<string, string[]> Listings this walk has read.
 ---@field incomplete? boolean            A folder did not answer in time.
+---@field no_wait? boolean               Ask, but never hold up the editor for the answer.
+---@field pending? FiletreeProjectRootListing  One of the listings that have not answered.
 
 ---@internal
 ---The entries of `dir`, or nil when it has not answered within the walk's budget.
@@ -133,14 +139,20 @@ local function list(dir, walk)
     local taken = uv.fs_scandir(dir, function(_, handle)
       request.handle = handle
       request.done = true
+      for _, waiter in ipairs(request.waiters or {}) do
+        vim.schedule(waiter)
+      end
+      request.waiters = nil
     end)
     -- A request libuv refuses never calls back (on Windows: a name that is not valid UTF-8).
     if not taken then request.done = true end
     local started = uv.hrtime()
     -- `fast_only`: nothing that was scheduled runs in the middle of the caller.
-    vim.wait(math.ceil(walk.left / 1e6), function()
-      return request.done == true
-    end, 1, true)
+    if not walk.no_wait then
+      vim.wait(math.ceil(walk.left / 1e6), function()
+        return request.done == true
+      end, 1, true)
+    end
     -- Unanswered, the walk stops waiting: the budget is spent, or Ctrl-C ended the wait, which
     -- vim.wait() swallows.
     walk.left = request.done and walk.left - (uv.hrtime() - started) or 0
@@ -148,6 +160,7 @@ local function list(dir, walk)
 
   if not request.done then
     walk.incomplete = true
+    walk.pending = walk.pending or request
     return nil
   end
   if not request.names then
@@ -228,12 +241,22 @@ local function has_match(dir, parts, walk, i)
   return false
 end
 
+---Answers of the `M.settle` whose callback is running, folder -> root (false: none). With them the
+---callback finds what it waited for even when `cache` is off.
+---@type table<string, string|false>?
+local _settled = nil
+
 ---@param dir string   Absolute directory path to search from.
----@return string?     Found root, or nil.
-local function find_from(dir)
+---@param no_wait? boolean  Ask for the listings, but do not wait for them.
+---@return string?  root      Found root, or nil.
+---@return boolean  complete  False when a folder on the way has not answered: the root is a guess.
+---@return FiletreeProjectRootListing? pending  A listing the complete answer waits for.
+local function find_from(dir, no_wait)
+  local settled = _settled and _settled[dir]
+  if settled ~= nil then return settled or nil, true end
   if _cfg.cache ~= false then
     local cached = _cache[dir]
-    if cached ~= nil then return cached or nil end
+    if cached ~= nil then return cached or nil, true end
   end
 
   local visited = { dir }
@@ -241,7 +264,7 @@ local function find_from(dir)
   local prev = nil
   local found = nil
   ---@type FiletreeProjectRootWalk
-  local walk = { left = M.LISTING_BUDGET_MS * 1e6, listed = {} }
+  local walk = { left = M.LISTING_BUDGET_MS * 1e6, listed = {}, no_wait = no_wait }
 
   while current ~= prev do
     -- A directory on this walk may already be cached by an earlier walk (a
@@ -295,30 +318,94 @@ local function find_from(dir)
     end
   end
 
-  return found
+  return found, not walk.incomplete, walk.pending
+end
+
+---@param path string
+---@return string
+local function dir_of(path)
+  return vim.fn.isdirectory(path) == 1 and path or vim.fn.fnamemodify(path, ":h")
 end
 
 -- ── Public API ────────────────────────────────────────────────────────────────
 
 ---Find the project root for a given file path.
 ---@param path string  Absolute file or directory path.
----@return string      Project root, or fallback (cwd/parent directory).
+---@return string root       Project root, or fallback (cwd/parent directory).
+---@return boolean complete  False when a slow folder has not been listed yet, so that `root` is only
+---                          a stand-in. Good enough to show; what writes or files something under the
+---                          root waits for the answer with `M.settle`.
 function M.find(path)
-  local dir = vim.fn.isdirectory(path) == 1 and path or vim.fn.fnamemodify(path, ":h")
+  local dir = dir_of(path)
 
-  local root = find_from(dir)
-  if root then return root end
+  local root, complete = find_from(dir)
+  if root then return root, complete end
 
-  if _cfg.fallback == "cwd" then return vim.fn.getcwd() end
-  return dir
+  if _cfg.fallback == "cwd" then return vim.fn.getcwd(), complete end
+  return dir, complete
+end
+
+---Run `cb(true)` once the root of every one of `paths` is known: `M.find` answers completely for them
+---while `cb` runs. At once when no folder is slow, else later, without holding up the editor. After
+---`M.SETTLE_LIMIT_MS` it is `cb(false)`: the root stays unknown, and nothing may be done that needs it.
+---Asking again later is fine, the folder may have answered by then.
+---@param paths string[]  Absolute file or directory paths.
+---@param cb fun(known: boolean)
+function M.settle(paths, cb)
+  ---@type string[], table<string, string|false>
+  local dirs, answers = {}, {}
+  for _, path in ipairs(paths) do
+    dirs[#dirs + 1] = dir_of(path)
+  end
+
+  local over = false
+  local limit ---@type uv.uv_timer_t?
+  ---@param known boolean
+  local function finish(known)
+    if over then return end
+    over = true
+    if limit and not limit:is_closing() then limit:close() end
+    local outer = _settled
+    _settled = known and answers or outer
+    local ok, err = xpcall(cb, debug.traceback, known)
+    _settled = outer
+    if not ok then error(err, 0) end
+  end
+
+  local function step(no_wait)
+    if over then return end
+    for _, dir in ipairs(dirs) do
+      if answers[dir] == nil then
+        local root, complete, pending = find_from(dir, no_wait)
+        if not complete then
+          limit = limit
+            or vim.defer_fn(function()
+              finish(false)
+            end, M.SETTLE_LIMIT_MS)
+          local again = function()
+            step(true)
+          end
+          if pending and not pending.done then
+            pending.waiters = pending.waiters or {}
+            table.insert(pending.waiters, again)
+          else
+            vim.schedule(again) -- the budget went to folders that have answered
+          end
+          return
+        end
+        answers[dir] = root or false
+      end
+    end
+    finish(true)
+  end
+  step(false)
 end
 
 ---Return true when `path` is inside a detectable project root.
 ---@param path string
 ---@return boolean
 function M.has_root(path)
-  local dir = vim.fn.isdirectory(path) == 1 and path or vim.fn.fnamemodify(path, ":h")
-  return find_from(dir) ~= nil
+  return (find_from(dir_of(path))) ~= nil
 end
 
 ---Add custom root markers at runtime.
