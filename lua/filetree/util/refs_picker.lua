@@ -19,11 +19,11 @@
 ---
 --- Quickfix fallback: populates the quickfix list and opens it; the user
 --- prunes unwanted entries themselves (normal buffer editing, e.g. `dd`) and
---- confirms via `M.qf_confirm()` / backs out via `M.qf_cancel()` — there is
---- no blocking "picker closed" event for a plain quickfix list, so those are
---- exposed as commands (wired to `:Filetree mdrefs confirm|cancel` by the
---- caller) instead of being interactive here.
+--- confirms via `M.qf_confirm()` / backs out via `M.qf_cancel()`, exposed as
+--- commands (wired to `:Filetree mdrefs confirm|cancel` by the caller).
+--- Closing the quickfix window backs out as well. Both call `on_cancel`.
 
+local au = require("filetree.util.autocmd")
 local path = require("filetree.util.path")
 local notify = require("filetree.util.notify").create("[filetree]")
 local list = require("lib.nvim.ui.list")
@@ -155,37 +155,67 @@ end
 
 -- ── Quickfix fallback ─────────────────────────────────────────────────────────
 
----@type { refs: table[], on_confirm: fun(selected: table[]) }|nil
+---@type { refs: table[], on_confirm: fun(selected: table[]), on_cancel: fun() }|nil
 local _qf_pending = nil
+
+local QF_GROUP = "filetree_refs_picker_qf"
+
+---@internal
+---Take the pending pick, so that it is answered once and its window may close.
+---@return { refs: table[], on_confirm: fun(selected: table[]), on_cancel: fun() }|nil
+local function qf_take()
+  local pending = _qf_pending
+  _qf_pending = nil
+  au.group(QF_GROUP, true)
+  return pending
+end
 
 ---@internal
 ---Populate and open the quickfix list as the always-available picker fallback.
 ---@param refs table[]
 ---@param title string
 ---@param on_confirm fun(selected: table[])
+---@param on_cancel fun()
 ---@param hint? string  Explanation of the confirm step; default talks about reference cleanup.
-local function via_quickfix(refs, title, on_confirm, hint)
+local function via_quickfix(refs, title, on_confirm, on_cancel, hint)
   local items = {}
   for _, r in ipairs(refs) do
     items[#items + 1] = { filename = r.file, lnum = r.line, text = r.label or r.display }
   end
   list.qf(items, title, { action = "r" })
-  _qf_pending = { refs = refs, on_confirm = on_confirm }
+  local pending = { refs = refs, on_confirm = on_confirm, on_cancel = on_cancel }
+  _qf_pending = pending
+  local group = au.group(QF_GROUP, true)
+  local win = vim.fn.getqflist({ winid = 0 }).winid
+  if win ~= 0 then
+    au.acmd("WinClosed", {
+      group = group,
+      pattern = tostring(win),
+      desc = "[filetree] Closing the list of references backs out of the pick",
+      callback = function()
+        -- later: what comes next opens a window, and this one is still closing
+        vim.schedule(function()
+          if _qf_pending ~= pending then return end
+          qf_take()
+          on_cancel()
+        end)
+      end,
+    })
+  end
   local explanation = hint
     or (
       "References in the quickfix list. Delete lines (e.g. `dd`) for "
       .. "references you do NOT want cleaned up, then run `:Filetree mdrefs confirm`."
     )
-  notify.info(explanation .. "\nTo back out instead: `:Filetree mdrefs cancel`.")
+  notify.info(explanation .. "\nTo back out instead: close the list or `:Filetree mdrefs cancel`.")
 end
 
 ---Confirm the quickfix-fallback flow: whatever remains in the quickfix list
 ---(after the user pruned unwanted lines) is treated as the selection.
 ---No-op when there's no pending quickfix picker.
 function M.qf_confirm()
-  if not _qf_pending then return end
-  local pending = _qf_pending
-  _qf_pending = nil
+  local pending = qf_take()
+  if not pending then return end
 
   local remaining, kept = vim.fn.getqflist(), {}
   for _, item in ipairs(remaining) do
@@ -209,11 +239,12 @@ end
 
 ---Back out of the quickfix-fallback flow without confirming anything.
 function M.qf_cancel()
-  if not _qf_pending then return end
-  _qf_pending = nil
+  local pending = qf_take()
+  if not pending then return end
   pcall(function()
     vim.cmd("cclose")
   end)
+  pending.on_cancel()
 end
 
 -- ── Public API ────────────────────────────────────────────────────────────────
@@ -249,14 +280,14 @@ function M.pick(refs, opts, on_confirm, on_cancel)
     return
   end
   if prefer == "quickfix" then
-    via_quickfix(refs, title, on_confirm, opts.qf_hint)
+    via_quickfix(refs, title, on_confirm, on_cancel, opts.qf_hint)
     return
   end
 
   -- auto: telescope -> fzf-lua -> quickfix (always available, no plugin needed)
   if via_telescope(refs, title, on_confirm, on_cancel) then return end
   if via_fzflua(refs, title, on_confirm, on_cancel) then return end
-  via_quickfix(refs, title, on_confirm, opts.qf_hint)
+  via_quickfix(refs, title, on_confirm, on_cancel, opts.qf_hint)
 end
 
 -- ── Browse (jump, no selection) ───────────────────────────────────────────────

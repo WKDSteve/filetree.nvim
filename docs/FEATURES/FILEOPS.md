@@ -262,6 +262,8 @@ times over when the backend already accepts a list of paths in one call.
 When something links to the file being deleted, the plain yes/no becomes a
 chooser — **Delete + remove refs** (blanks the dangling links to `REF!`),
 **Inspect first** (pick which ones), **Delete, keep refs**, **Cancel**.
+Backing out of the pick (`<Esc>`; in the quickfix fallback close the list or
+`:Filetree mdrefs cancel`) deletes nothing and brings the chooser back.
 Undoing such a delete with `U` restores the `REF!` markers along with the
 file. See [References](#references). For a large batch, the reference
 rewrite can still be in flight when `U` fires — undo does not wait for it.
