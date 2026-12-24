@@ -326,6 +326,8 @@ function M.items()
   PATH_GROUPS.paths, PATH_GROUPS.info = true, true
   local on = function(group)
     if pathless and PATH_GROUPS[group] then return false end
+    -- nothing to search in or for either on an entry a sparse checkout leaves out
+    if group == "search" and row and row.node.kind == "hidden" then return false end
     return mcfg[group] ~= false
   end
 

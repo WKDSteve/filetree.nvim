@@ -324,6 +324,9 @@ end
 ---@param dir?     string
 ---@param pattern? string  If nil, a prompt is shown (telescope/fzf do their own input).
 function M.grep(dir, pattern)
+  if not dir and require("filetree.util.hidden_entry").refuse(_adapter, { in_tree = true }) then
+    return
+  end
   dir = dir or get_dir()
   local prefer = _cfg.prefer or "auto"
 
@@ -355,6 +358,7 @@ end
 
 ---Grep the word under the cursor in the current node's directory.
 function M.grep_cword()
+  if require("filetree.util.hidden_entry").refuse(_adapter, { in_tree = true }) then return end
   M.grep(get_dir(), vim.fn.expand("<cword>"))
 end
 
@@ -362,6 +366,9 @@ end
 ---@param dir?     string
 ---@param pattern? string
 function M.grep_pickers(dir, pattern)
+  if not dir and require("filetree.util.hidden_entry").refuse(_adapter, { in_tree = true }) then
+    return
+  end
   dir = dir or get_dir()
   if not via_pickers(dir, pattern) then notify.warn("pickers.nvim not available") end
 end
@@ -370,6 +377,9 @@ end
 ---@param dir?     string
 ---@param pattern? string
 function M.grep_telescope(dir, pattern)
+  if not dir and require("filetree.util.hidden_entry").refuse(_adapter, { in_tree = true }) then
+    return
+  end
   dir = dir or get_dir()
   if not via_telescope(dir, pattern) then notify.warn("telescope.nvim not available") end
 end

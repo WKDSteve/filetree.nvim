@@ -265,6 +265,9 @@ end
 ---Open the fuzzy finder rooted at `root` (or auto-detected if nil).
 ---@param root? string
 function M.find(root)
+  if not root and require("filetree.util.hidden_entry").refuse(_adapter, { in_tree = true }) then
+    return
+  end
   local node = _adapter and _adapter.get_current_node()
   root = root or get_root(node)
 
@@ -304,6 +307,9 @@ end
 ---Force pickers.nvim specifically, regardless of the configured `prefer` backend.
 ---@param root? string
 function M.find_pickers(root)
+  if not root and require("filetree.util.hidden_entry").refuse(_adapter, { in_tree = true }) then
+    return
+  end
   local node = _adapter and _adapter.get_current_node()
   root = root or get_root(node)
   if not via_pickers(root) then notify.warn("pickers.nvim not available") end
@@ -312,6 +318,9 @@ end
 ---Force telescope specifically, regardless of the configured `prefer` backend.
 ---@param root? string
 function M.find_telescope(root)
+  if not root and require("filetree.util.hidden_entry").refuse(_adapter, { in_tree = true }) then
+    return
+  end
   local node = _adapter and _adapter.get_current_node()
   root = root or get_root(node)
   if not via_telescope(root) then notify.warn("telescope.nvim not available") end
@@ -356,6 +365,9 @@ end
 ---same one every other prompt of the tree uses.
 ---@param root? string
 function M.find_dirs(root)
+  if not root and require("filetree.util.hidden_entry").refuse(_adapter, { in_tree = true }) then
+    return
+  end
   local node = _adapter and _adapter.get_current_node()
   root = root or get_root(node)
   local dirs, truncated = M.collect_dirs(root, _cfg.hidden == true, 10000)

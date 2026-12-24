@@ -487,6 +487,7 @@ function M.lock_here()
     notify.warn("no adapter available")
     return false
   end
+  if require("filetree.util.hidden_entry").refuse(_adapter) then return false end
   local node = _adapter.get_current_node()
   local target = node and node.path or (_adapter.get_root_path and _adapter.get_root_path())
   if not target then

@@ -903,6 +903,7 @@ end
 ---Open picker at the current tree node's directory.
 function M.open_current()
   if not _adapter then return end
+  if require("filetree.util.hidden_entry").refuse(_adapter) then return end
   local node = _adapter.get_current_node()
   local dir = node
       and (node.type == "directory" and node.path or vim.fn.fnamemodify(node.path, ":h"))

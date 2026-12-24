@@ -298,6 +298,7 @@ end
 ---Prompt for a target path and create a link to it inside the current tree
 ---directory (the node under the cursor, or its parent if it's a file).
 function M.create()
+  if require("filetree.util.hidden_entry").refuse(_adapter) then return end
   local parent = resolve_parent_dir()
 
   local shown = path.relative(parent)
@@ -352,6 +353,7 @@ end
 ---@return string?
 local function resolve_implicit_source()
   if buffer.is_tree_buffer() and _adapter then
+    if _adapter.hidden_at_cursor and _adapter.hidden_at_cursor() then return nil end
     local node = _adapter.get_current_node()
     if node then return path.slashify(node.path) end
   end
@@ -405,6 +407,7 @@ function M.paste()
     return
   end
 
+  if require("filetree.util.hidden_entry").refuse(_adapter) then return end
   local parent = resolve_parent_dir()
   local link_path = parent .. "/" .. _marked.name
 

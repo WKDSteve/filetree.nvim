@@ -953,6 +953,76 @@ local TREE = {
 ---@type table<string, string>
 local descs = require("filetree.command_descs")
 
+--- The commands that act on the node under the tree cursor. On an entry a sparse checkout leaves out
+--- they are refused in one place, with one sentence: there is no file. `true`: always; "tree": only
+--- while the tree has the focus, else they go by the editor buffer; "arg": only without an argument
+--- that names a path. A first word stands for everything below it.
+--- `TESTS/native_sparse_actions_spec.lua` fails for a command that is neither here nor in its list of
+--- the ones without a node.
+---@type table<string, true|"tree"|"arg">
+local ON_NODE = {
+  find = "arg",
+  grep = "tree",
+  template = true,
+  ["symlink"] = true,
+  ["symlink mark"] = "arg",
+  ["symlink check"] = "arg",
+  ["symlink repair"] = "arg",
+  ["cwd here"] = true,
+  ["clipboard copy"] = true,
+  ["clipboard cut"] = true,
+  ["clipboard paste"] = true,
+  ["open system"] = true,
+  ["open pick"] = true,
+  ["open app"] = true,
+  exec = true,
+  clipfiles = true,
+  compress = true,
+  openas = true,
+  references = "arg",
+  ["refs list"] = "arg",
+  ["refs unused"] = "arg",
+  mdlink = true,
+  smartrename = true,
+  move = true,
+  copy = true,
+  create = true,
+  filelist = true,
+  require = true,
+  ["traverse down"] = true,
+  info = true,
+}
+--- Below a first word that acts on the node, and without one themselves.
+local NOT_ON_NODE = {
+  ["symlink checkall"] = true,
+  ["symlink repairall"] = true,
+  ["mdlink marked"] = true,
+  ["info close"] = true,
+}
+
+---@param command string  "clipboard paste"
+---@return true|"tree"|"arg"|nil
+function M.on_node(command)
+  if NOT_ON_NODE[command] then return nil end
+  return ON_NODE[command] or ON_NODE[command:match("^%S+")]
+end
+
+---@internal
+---Refuse a command whose node is an entry without a file.
+---@param command string
+---@param args string[]
+---@return boolean refused
+local function refused(command, args)
+  local how = M.on_node(command)
+  if not how then return false end
+  if how == "arg" then
+    for _, arg in ipairs(args) do
+      if arg:sub(1, 2) ~= "--" then return false end
+    end
+  end
+  return require("filetree.util.hidden_entry").refuse(get_adapter(), { in_tree = how ~= true })
+end
+
 ---@internal
 ---Recursively walk a TREE-shaped table, appending a composer route per leaf function.
 ---@param node table
@@ -970,6 +1040,7 @@ local function walk_tree(node, path, routes)
         path = child_path,
         desc = descs[table.concat(child_path, " ")],
         run = function(ctx)
+          if refused(table.concat(child_path, " "), ctx.rest) then return end
           val(ctx.rest)
         end,
       }
@@ -1045,6 +1116,7 @@ local function build_routes()
       for _, t in ipairs(ctx.rest) do
         args[#args + 1] = t
       end
+      if refused("find", args) then return end
       TREE.find(args)
     end,
   }

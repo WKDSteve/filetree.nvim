@@ -100,6 +100,7 @@ local _opts = {}
 function M.run()
   local adapter = _adapter
   if not adapter then return end
+  if require("filetree.util.hidden_entry").refuse(adapter) then return end
   local dir = resolve_dir(adapter)
   local prompt = "$ (" .. vim.fn.fnamemodify(dir, ":~") .. ") "
   require("ui.kit").input({
