@@ -135,8 +135,13 @@ eq("the walk finds every file and stays out of .git", by_walk, {
 eq("the walk reports success", walk_ok, true)
 local tier = deep.tier()
 say("  info this machine lists files with: " .. tier)
+-- Debian and Ubuntu call the program fdfind; the listing takes either name.
+local has_tool = {
+  fd = vim.fn.executable("fd") == 1 or vim.fn.executable("fdfind") == 1,
+  rg = vim.fn.executable("rg") == 1,
+}
 for _, tool in ipairs({ "fd", "rg" }) do
-  if vim.fn.executable(tool) == 1 then
+  if has_tool[tool] then
     eq(tool .. " lists the same files as the walk", (listing(tool)), by_walk)
   else
     say("  n/a  " .. tool .. " is not installed here")
@@ -157,7 +162,7 @@ do
       (listing("lua")),
       with_links
     )
-    if vim.fn.executable("fd") == 1 then
+    if has_tool.fd then
       local by_fd, fd_ok = listing("fd")
       eq("fd lists the same links as the walk", by_fd, with_links)
       eq("... and reports success", fd_ok, true)
@@ -190,7 +195,7 @@ do
     else
       say("  n/a  fd is not installed here")
     end
-    if vim.fn.executable("rg") == 1 then
+    if has_tool.rg then
       eq("rg cannot list a link without following it: none of them", (listing("rg")), by_walk)
     end
   else
