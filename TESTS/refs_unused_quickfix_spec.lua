@@ -23,12 +23,12 @@ local function confirmed(dir, keep)
   trashed = nil
   vim.fn.setqflist({}, "f")
   report.unused(dir)
-  vim.wait(5000, function()
+  vim.wait(20000, function()
     return #vim.fn.getqflist() > 0
   end, 5)
   vim.fn.setqflist(vim.tbl_filter(keep, vim.fn.getqflist()), "r")
   refs_picker.qf_confirm()
-  vim.wait(2000, function()
+  vim.wait(20000, function()
     return trashed ~= nil
   end, 5)
   return trashed

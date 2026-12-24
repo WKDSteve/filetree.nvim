@@ -3,6 +3,8 @@
 -- program is a stand-in.
 --
 --   nvim --clean --headless -u NONE -l TESTS/refs_unused_guard_spec.lua
+-- Two searches for each of 26 lists, every one a program: 64 s on a Windows machine without an idle core.
+-- @timeout case=240000 file=240000
 
 local t =
   dofile(vim.fn.fnamemodify(debug.getinfo(1, "S").source:sub(2), ":p:h") .. "/fake_tree.lua")
@@ -12,6 +14,22 @@ local trash = require("filetree.features.fileops.trash")
 local refs = require("filetree.refs")
 local refs_picker = require("filetree.util.refs_picker")
 local report = require("filetree.refs.report")
+
+-- the check before the trash is a search of its own: a program, slow on a busy machine
+local checks, handed = 0, 0
+local usage = require("filetree.refs.usage")
+local count = usage.count
+usage.count = function(files, opts, cb)
+  return count(files, opts, function(...)
+    cb(...)
+    checks = checks + 1
+  end)
+end
+local delete_paths = report.delete_paths
+report.delete_paths = function(paths)
+  handed = #paths
+  delete_paths(paths)
+end
 
 local sent = {}
 platform.available = function()
@@ -110,10 +128,11 @@ local function trashed(prefer, choose, meanwhile)
   refs.setup({ providers = { markdown = true }, picker = prefer })
   sent, rows, confirm, chosen, t.said = {}, nil, nil, choose, {}
   report.unused(t.path("p/assets"))
-  vim.wait(5000, function()
+  vim.wait(20000, function()
     return prefer == "quickfix" and #vim.fn.getqflist() > 0 or confirm ~= nil
   end, 5)
   if meanwhile then meanwhile() end
+  checks, handed = 0, 0
   if prefer == "quickfix" then
     rows = vim.tbl_map(function(item)
       return { file = vim.api.nvim_buf_get_name(item.bufnr) }
@@ -129,8 +148,8 @@ local function trashed(prefer, choose, meanwhile)
   else
     confirm()
   end
-  vim.wait(300, function()
-    return #t.said > 1 and #sent > 0
+  vim.wait(20000, function()
+    return checks > 0 and #sent >= handed
   end, 5)
   table.sort(sent)
   return sent
