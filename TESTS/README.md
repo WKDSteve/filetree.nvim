@@ -71,6 +71,7 @@ Everything CI runs, plus the manual pass it cannot.
 | [`watchers_feature_spec.lua`](watchers_feature_spec.lua) | unit: `file_watcher` and `watcher_quarantine`: what they leave behind in `vim.notify`, a refused watch |
 | [`native_unread_spec.lua`](native_unread_spec.lua) | integration, own tree: a folder that cannot be read any more, a tree in an editor window that stays on screen, one reader of several that raises |
 | [`native_preview_bytes_spec.lua`](native_preview_bytes_spec.lua) | integration, own tree: the preview of a text file with a NUL byte in it |
+| [`literal_cwd_spec.lua`](literal_cwd_spec.lua) | unit: a folder named `$NAME` while that variable is set is handed to `fs.chdir` as it is |
 | [`cwd_sync_tabs_spec.lua`](cwd_sync_tabs_spec.lua) | integration, own tree: the cwd follows the file of the tab one is in, not one just left |
 | [`native_project_scope_spec.lua`](native_project_scope_spec.lua) | integration, own tree: a file of another project leaves the tree alone (`auto_reveal`) and is not put into an empty window next to it (`no_name_guard`) |
 | [`cwd_sync_project_spec.lua`](cwd_sync_project_spec.lua) | integration, own tree: a file of another project moves the cwd, and the tree only with `follow_root` set |
