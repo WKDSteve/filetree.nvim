@@ -519,7 +519,9 @@ feature and cwd_sync's own reveal race each other on every buffer switch:
 
 For `netrw`/`oil`/`mini_files` cwd_sync's own reveal is the only thing that
 does this job — leaving `reveal = false` there means switching to a file in a
-different project never gets revealed at all.
+different project never gets revealed at all. For a file of another project,
+`features.auto_reveal.follow_root = true` is needed as well: while it is unset,
+the tree keeps its root and only the cwd moves.
 
 > **Caveat (tested):** nvim-tree's `update_focused_file.update_root.enable` is
 > *not* a drop-in equivalent of neo-tree's `bind_to_cwd`. neo-tree's

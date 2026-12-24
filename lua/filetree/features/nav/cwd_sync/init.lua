@@ -20,6 +20,10 @@
 ---      oil, mini_files) need `reveal = true` (the default) — cwd_sync's own
 ---      reveal is the only thing that does this job for them. See
 ---      doc/filetree.txt §5.3 for the full per-adapter table.
+---      A file of another project than the one the open tree shows moves the
+---      cwd only: the tree keeps its root while `features.auto_reveal.
+---      follow_root` is unset (see `keeps_tree`). With `follow_root` set, to
+---      true or false, the tree is re-rooted as described here.
 ---
 ---      This feature (cwd_sync) is itself opt-in (disabled by default). Only
 ---      while it is OFF (or paused) does auto_reveal's `follow_root` (when
@@ -164,6 +168,30 @@ local function chdir_scope()
   return "global"
 end
 
+---Whether the tree keeps its root for `file`, although the cwd goes to `root`: it is open in this tab, the
+---file is of another project than the one it shows, and `features.auto_reveal.follow_root` says nothing
+---(read from the config: the option counts for both features, whether auto_reveal is enabled or not).
+---
+---Not another project: a file below the tree's root (its own narrower root inside is followed), and one
+---beside it that belongs to the same root (the person went into a sub folder of the project).
+---@internal
+---@param file string
+---@param root string  the root resolved for `file`
+---@return boolean
+local function keeps_tree(file, root)
+  local reveal_cfg = require("filetree.config").get().features.auto_reveal or {}
+  if reveal_cfg.follow_root ~= nil or root == "" then return false end
+  local win = _adapter.get_winid and _adapter.get_winid() or nil
+  if type(win) ~= "number" or win <= 0 or not vim.api.nvim_win_is_valid(win) then return false end
+  if vim.api.nvim_win_get_tabpage(win) ~= vim.api.nvim_get_current_tabpage() then return false end
+  local shown = _adapter.get_root_path and _adapter.get_root_path() or nil
+  if type(shown) ~= "string" or shown == "" then return false end
+  if path.is_under(file, shown) then return false end
+  -- the resolver takes a file: any name inside the folder asks for the folder's own project
+  local project = _resolve_target_dir((shown:gsub("[/\\]+$", "")) .. "/.filetree")
+  return not (path.is_under(project, root) and path.is_under(root, project))
+end
+
 ---@internal
 ---@param path_ string
 ---@param tab integer?  the tab the file was entered in: neither the tree nor the cwd of another one is its
@@ -209,7 +237,10 @@ local function do_reveal(path_, tab)
   end
 
   root = root or _resolve_target_dir(path_)
+  local keep_tree = _cfg.reveal ~= false and keeps_tree(path_, root)
+  -- what the tree is rooted at afterwards, for the check above
   S.last_root = root ~= "" and root or nil
+  if keep_tree then S.last_root = _adapter.get_root_path() end
 
   -- Silently chdir to the root when it differs. Never prompts. Deliberately no
   -- _adapter.refresh() here: the reveal below re-roots/re-renders the tree, so a
@@ -244,6 +275,8 @@ local function do_reveal(path_, tab)
   -- revealing it would drag the tree out of the directory the mode exists to
   -- hold. The cwd part above has already run (or been vetoed on its own).
   if not allow_reveal then return end
+  -- another project: the cwd went there, the tree stays
+  if keep_tree then return end
 
   -- Fast path: the file is already rendered in the current tree and the root did
   -- not change. Just move the tree cursor to its line instead of neo-tree's heavy

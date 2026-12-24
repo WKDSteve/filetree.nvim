@@ -326,6 +326,12 @@ true: then it re-roots the tree itself (not the cwd). cwd_sync (opt-in) is what
 also moves Neovim's own cwd there; enable it when you want the cwd itself to
 follow, not just the tree's display.
 
+A file of another project than the one the open tree shows moves the cwd only:
+the tree keeps its root as long as `features.auto_reveal.follow_root` is unset
+(that option counts here also with auto_reveal disabled). Set to true or false,
+the tree is re-rooted along with the cwd. A file below the tree's root, or one
+beside it in the same project, is revealed as described here in any case.
+
 The project root is resolved in this order:
   1. `root_markers` (default { ".git" }) — nearest ancestor directory holding
      one of these markers, found via lib.nvim's cached `find_root` (results are
@@ -336,8 +342,8 @@ The project root is resolved in this order:
   2. `use_project_root` — the project_root feature's broader marker set.
   3. The file's own parent directory.
 
-Both the cwd and the tree root use the same resolved directory, so the tree
-always shows the project root rather than the file's parent. No full tree
+Where both move, the cwd and the tree root use the same resolved directory, so
+the tree always shows the project root rather than the file's parent. No full tree
 refresh/rescan is issued (the reveal re-renders anyway) — a deliberate change
 to keep opening files fast.
 
