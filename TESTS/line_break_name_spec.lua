@@ -5,7 +5,8 @@
 local t =
   dofile(vim.fn.fnamemodify(debug.getinfo(1, "S").source:sub(2), ":p:h") .. "/fake_tree.lua")
 if vim.fn.has("win32") == 1 then
-  t.finish("line_break_name_spec (no such names on Windows)")
+  print("n/a  no such names on Windows")
+  t.finish("line_break_name_spec")
   return
 end
 
