@@ -877,6 +877,9 @@ local function offer_repair(link_path, candidates, on_done)
     -- kit.select defaults to cursor-anchored placement, which reads poorly
     -- for a list of full paths; centered like kit.confirm's own default.
     relative = "editor",
+    -- it comes when the search is done: a key meant for the tree must neither relink nor delete
+    unprompted = true,
+    initial_index = #items, -- "Keep broken"
     format_item = function(item)
       local label = (item == DELETE_CHOICE or item == KEEP_CHOICE) and item or path.relative(item)
       return string.format("[%02d] %s", row_of[item], label)

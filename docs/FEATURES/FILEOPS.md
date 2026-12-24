@@ -822,7 +822,8 @@ link's own recorded target and searches the filesystem for a file with a
 matching name via [gopath.nvim](https://github.com/WKDSteve/gopath.nvim)
 — an **optional** soft dependency, same style as PDF Open's pdfport.nvim
 bridge. Found candidates are offered in a picker (plus "delete instead" /
-"keep broken"); with gopath.nvim not installed, or nothing found, it falls
+"keep broken", which is focused; right after it opens it ignores the keys that
+move and pick, they were meant for the tree); with gopath.nvim not installed, or nothing found, it falls
 back to the delete-or-keep choice directly. `:Filetree symlink repairall`
 runs this over every broken symlink among the marked nodes (else the node
 under the cursor), one at a time.
