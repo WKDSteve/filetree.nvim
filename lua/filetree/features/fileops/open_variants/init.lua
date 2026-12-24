@@ -66,7 +66,7 @@ end
 ---`cmd` there. Splitting/tabbing from the tree window itself would split the
 ---tree, not the editor.
 ---@internal
----@param cmd string
+---@param cmd "split"|"vsplit"
 local function open_in_editor(cmd)
   local path = current_file_path()
   if not path then return end
@@ -81,7 +81,7 @@ local function open_in_editor(cmd)
     -- other side of the screen.
     window.open_editor_window(_adapter)
   end
-  vim.cmd(cmd .. " " .. vim.fn.fnameescape(path))
+  require("filetree.util.open_literal").open(path, { cmd = cmd })
 end
 
 function M.open_vsplit()
@@ -94,7 +94,7 @@ end
 function M.open_tabnew()
   local path = current_file_path()
   if not path then return end
-  vim.cmd("tabnew " .. vim.fn.fnameescape(path))
+  require("filetree.util.open_literal").open(path, { cmd = "tabedit" })
 end
 
 ---Add the current node to the buffer list without switching focus away from

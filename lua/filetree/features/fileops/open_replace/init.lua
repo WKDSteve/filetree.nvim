@@ -189,9 +189,7 @@ end
 ---@return integer? bufnr
 local function edit_in(win, path)
   vim.api.nvim_set_current_win(win)
-  local ok = pcall(function()
-    vim.cmd("edit " .. vim.fn.fnameescape(path))
-  end)
+  local ok = pcall(require("filetree.util.open_literal").open, path)
   if not ok then
     notify.warn("Could not open: " .. path)
     return nil
@@ -230,9 +228,7 @@ function M.open_replace()
   local win = editor_target()
   if win then vim.api.nvim_set_current_win(win) end
 
-  local ok = pcall(function()
-    vim.cmd("edit " .. vim.fn.fnameescape(path))
-  end)
+  local ok = pcall(require("filetree.util.open_literal").open, path)
   if not ok then
     notify.warn("Could not open: " .. path)
     return
