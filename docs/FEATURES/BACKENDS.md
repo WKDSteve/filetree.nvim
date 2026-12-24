@@ -855,7 +855,7 @@ without a buffer; an open buffer is never the cause. `--json` carries them as
 
 - **Module:** [`features/infra/who_locks/init.lua`](../../lua/filetree/features/infra/who_locks/init.lua) (`M.run`)
 - **Config:** none — a plain command, loaded on demand
-- **Usercmds:** `:Filetree wholocks [path] [--json]` (default path: the current buffer's file; `--json` prints one structured object)
+- **Usercmds:** `:Filetree wholocks [path] [--json]` (default path: in the tree the node under the cursor, else the current buffer's file; `--json` prints one structured object)
 
 ## Handle Guard
 

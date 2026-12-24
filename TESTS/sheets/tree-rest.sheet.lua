@@ -117,6 +117,10 @@ return {
       note = ":Filetree wholocks <file>, the search for the program a stand-in",
     },
     { wait = [[B.heard("own tree fs_event watchers")]] },
+    { lua = [[B.at("c.txt")]] },
+    { input = ":Filetree wholocks<CR>", note = ":Filetree wholocks: the entry under the cursor" },
+    { input = "<Esc>" },
+    { wait = [[B.heard("/c.txt")]] },
     { lua = [[B.at("a.txt")]] },
 
     -- the pickers of pickers.nvim, a stand-in

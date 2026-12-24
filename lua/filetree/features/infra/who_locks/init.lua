@@ -187,14 +187,28 @@ local function own_tree_lines(path)
   return lines
 end
 
----Diagnose `path` (default: the current buffer's file).
+---@internal
+---What is asked about without a path: in the tree the node under the cursor, else the file of the current buffer.
+---@return string  "" when there is none
+local function default_path()
+  if require("filetree.util.buffer").is_tree_buffer() then
+    local adapter = require("filetree").adapter()
+    local node = adapter and adapter.get_current_node()
+    return node and node.path or ""
+  end
+  return fn.expand("%:p")
+end
+
+---Diagnose `path` (default: in the tree the node under the cursor, else the current buffer's file).
 ---@param path? string  Taken as it is: the command has resolved "~" and "$VAR" already.
 ---@param as_json? boolean
 ---@return nil
 function M.run(path, as_json)
-  path = (path and path ~= "") and fn.fnamemodify(path, ":p") or fn.expand("%:p")
+  path = (path and path ~= "") and fn.fnamemodify(path, ":p") or default_path()
   if path == "" then
-    notify.warn("no file: pass a path or run this from a buffer with a file name")
+    notify.warn(
+      "no file: pass a path, or run this on a node of the tree or from a buffer with a file name"
+    )
     return
   end
 
