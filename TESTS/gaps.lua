@@ -2195,6 +2195,18 @@ do
     inside_file
   )
 
+  -- a pause is for the reveals nobody asked for: the one by hand works, and does not end the pause
+  open_reveal_calls = {}
+  ar.pause(60000)
+  vim.cmd("doautocmd BufEnter")
+  vim.wait(100)
+  eq("auto_reveal: paused, entering a file reveals nothing", #open_reveal_calls, 0)
+  ar.reveal_current()
+  eq("auto_reveal.reveal_current(): works during a pause", open_reveal_calls[1], inside_file)
+  check("auto_reveal.reveal_current(): the pause goes on", ar.is_paused())
+  ar.resume()
+  open_reveal_calls = { inside_file }
+
   -- follow_root defaults to true: the tree used to just sit on its old root
   -- forever whenever a buffer switch -- from any source, not just a manual
   -- tree click -- landed outside it and nothing else happened to be

@@ -247,7 +247,7 @@ Default: `Filetree`, with `Ft` registered automatically as an alias.
 | `:Filetree open pick` | Open with app picker |
 | `:Filetree open app <name>` | Open with named app |
 | `:Filetree reveal` | Reveal current buffer in tree |
-| `:Filetree reveal pause [ms]` | Pause auto-reveal for `ms` milliseconds (default 2000); `reveal resume` ends it early |
+| `:Filetree reveal pause [ms]` | Pause auto-reveal for `ms` milliseconds (default 2000); `reveal resume` ends it early, `:Filetree reveal` still works meanwhile |
 | `:Filetree reveal resume` | Resume auto-reveal |
 | `:Filetree resize [width]` | Set tree window width |
 | `:Filetree cwd mode <name>` | Set the cwd policy: `follow`, `project`, `nearest`, `lock`, `manual`, `tree_leads` |
