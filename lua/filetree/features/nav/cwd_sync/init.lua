@@ -166,8 +166,10 @@ end
 
 ---@internal
 ---@param path_ string
-local function do_reveal(path_)
+---@param tab integer?  the tab the file was entered in: neither the tree nor the cwd of another one is its
+local function do_reveal(path_, tab)
   if not _adapter then return end
+  if tab and tab ~= vim.api.nvim_get_current_tabpage() then return end
   if paused() then return end
   -- The root check alongside `last_path` matters: without it, the tree's root
   -- changing out from under cwd_sync through some OTHER path (tree_traverse's
@@ -282,7 +284,7 @@ end
 local function debounced_reveal()
   local file = vim.fn.expand("%:p")
   if file == "" or vim.fn.filereadable(file) == 0 then return end
-  if _debounce then _debounce.call(file) end
+  if _debounce then _debounce.call(file, vim.api.nvim_get_current_tabpage()) end
 end
 
 ---@param config FiletreeCwdSyncConfig
