@@ -92,10 +92,12 @@ local function uri(fname)
 end
 
 ---@internal
----Send willRenameFiles to all supporting clients. Returns edit to apply (or nil).
+---Send willRenameFiles to all supporting clients. Hands over the edits to apply, one per client that
+---sent one, each with that client's offset encoding: the columns of an edit mean nothing without it,
+---and two servers' edits (both lists of changes) cannot be merged key by key.
 ---@param old_path string
 ---@param new_path string
----@param cb fun(workspace_edit: table?)
+---@param cb fun(edits: { edit: table, encoding: string }[])
 local function lsp_will_rename(old_path, new_path, cb)
   local params = make_rename_files_params(uri(old_path), uri(new_path))
   local clients = {}
@@ -106,17 +108,19 @@ local function lsp_will_rename(old_path, new_path, cb)
   end
 
   if #clients == 0 then
-    cb(nil)
+    cb({})
     return
   end
 
   local pending = #clients
-  local merged = {}
+  local edits = {}
   for _, client in ipairs(clients) do
     client:request("workspace/willRenameFiles", params, function(err, result)
       pending = pending - 1
-      if not err and result then merged = vim.tbl_deep_extend("force", merged, result) end
-      if pending == 0 then cb(#vim.tbl_keys(merged) > 0 and merged or nil) end
+      if not err and type(result) == "table" and next(result) ~= nil then
+        edits[#edits + 1] = { edit = result, encoding = client.offset_encoding or "utf-16" }
+      end
+      if pending == 0 then cb(edits) end
     end)
   end
 end
@@ -163,9 +167,11 @@ local function do_rename(old_path, new_path, scan_result)
     if ok_s and safety then pcall(safety.before_move, old_path, new_path) end
   end
 
-  lsp_will_rename(old_path, new_path, function(workspace_edit)
+  lsp_will_rename(old_path, new_path, function(edits)
     -- Apply workspace edit from LSP (reference updates) before the move
-    if workspace_edit then pcall(vim.lsp.util.apply_workspace_edit, workspace_edit, "utf-8") end
+    for _, e in ipairs(edits) do
+      pcall(vim.lsp.util.apply_workspace_edit, e.edit, e.encoding)
+    end
 
     -- Synchronous rather than an async uv.fs_rename callback: we are already on
     -- the main loop here (the un-scheduled apply_workspace_edit above depends
@@ -206,7 +212,7 @@ local function do_rename(old_path, new_path, scan_result)
     if scan_result then
       refs.handle_result(scan_result, { [old_path] = new_path }, {
         op = "rename",
-        lsp_handled = workspace_edit ~= nil,
+        lsp_handled = #edits > 0,
       }, finish)
     else
       finish()
