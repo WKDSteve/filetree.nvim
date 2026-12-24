@@ -52,7 +52,7 @@
 --- and waiting for them -- see the roadmap entry for the decision that is
 --- still open.
 ---@field filetypes? string[]                    Buffer filetypes this backend's tree uses (e.g. {"neo-tree"}).
----@field hl_groups? table<string, string>       Tree HL group → editor group, for `window_style.highlights_isolate`.
+---@field hl_groups? table<string, string>       Tree HL group → editor group ("" = none), for `window_style.highlights_isolate`.
 ---@field toggle_at? fun(position: FiletreeTreePosition, opts?: FiletreeToggleOpts): boolean  Position-aware toggle; return false if unsupported.
 ---@field get_position? fun(): FiletreeTreePosition?  Where the tree is (or was last) shown. Must stay
 ---                     correct while the tree window is CLOSED too (it is the only way to know which

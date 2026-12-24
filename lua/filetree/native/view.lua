@@ -36,11 +36,13 @@ M.FILETYPE = "filetree"
 local NS = api.nvim_create_namespace("filetree_native")
 local AUGROUP = api.nvim_create_augroup("filetree_native_view", { clear = true })
 
---- Tree highlight group -> the editor group it links to by default.
+--- Tree highlight group -> the editor group it links to by default; "" is a group without colours of its
+--- own. `FiletreeName` is one: a link to `Normal` brings its background along, and on Neovim 0.11 that
+--- covers the cursor line behind the name.
 ---@type table<string, string>
 M.HL = {
   FiletreeDirectory = "Directory",
-  FiletreeName = "Normal",
+  FiletreeName = "",
   FiletreeIndent = "NonText",
   FiletreeExpander = "NonText",
   FiletreeRoot = "Title",
@@ -169,7 +171,7 @@ View.__index = View
 
 local function define_highlights()
   for group, link in pairs(M.HL) do
-    api.nvim_set_hl(0, group, { link = link, default = true })
+    api.nvim_set_hl(0, group, { link = link ~= "" and link or nil, default = true })
   end
 end
 
