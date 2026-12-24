@@ -135,7 +135,13 @@ local function run_plan(plan, on_done)
     -- failed one must not have its links rewritten to a file that isn't there.
     local moves = {}
 
-    for _, op in ipairs(plan) do
+    -- What lies in a folder before the folder: once `d` is `e`, `d/x` is not there any more.
+    local order = vim.list_extend({}, plan)
+    table.sort(order, function(a, b)
+      if #a.src ~= #b.src then return #a.src > #b.src end
+      return a.src < b.src
+    end)
+    for _, op in ipairs(order) do
       local ok, err = mutate.move(op.src, op.dst)
       if not ok then
         -- EBUSY: name the holder (own cwd, or process name and PID) instead of a bare errno
@@ -149,6 +155,10 @@ local function run_plan(plan, on_done)
         -- renamed directory) so a stale buffer for the old name doesn't linger
         -- alongside a second, disconnected buffer for the new one.
         relocated = relocated + buffer.relocate(op.src, op.dst)
+        -- items renamed earlier in this very folder have moved along with it
+        for src, dst in pairs(moves) do
+          if vim.startswith(dst, op.src .. "/") then moves[src] = op.dst .. dst:sub(#op.src + 1) end
+        end
         moves[op.src] = op.dst
       end
     end
