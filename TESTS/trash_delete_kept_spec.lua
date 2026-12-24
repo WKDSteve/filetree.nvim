@@ -1,0 +1,294 @@
+-- Test code: when something here comes back nil this file must crash and name it.
+---@diagnostic disable: need-check-nil, missing-fields, duplicate-set-field
+-- TESTS/trash_delete_kept_spec.lua -- `d` on a Windows drive without a Recycle Bin: Windows deletes for good there and
+-- reports success. A file comes back and it is said; a folder and a symlink are not sent unless the drive is sure to
+-- have a bin. Deleted for good is only what the user says yes to. PowerShell is a stand-in that moves into a folder
+-- `bin` or deletes, so this runs on any system and never touches a real trash.
+--
+--   nvim --clean --headless -u NONE -l TESTS/trash_delete_kept_spec.lua
+
+local t =
+  dofile(vim.fn.fnamemodify(debug.getinfo(1, "S").source:sub(2), ":p:h") .. "/fake_tree.lua")
+
+local system = "windows"
+local os_is = require("filetree.util.platform")
+for _, name in ipairs({ "windows", "mac", "wsl", "linux" }) do
+  os_is["is_" .. name] = function()
+    return system == name
+  end
+end
+local real_executable = vim.fn.executable
+vim.fn.executable = function(name)
+  return name == "wslpath" and 1 or real_executable(name)
+end
+
+-- What Windows does: `has_bin` is the answer of the drive, "lost" in a name means deleted for good all the same.
+local has_bin, claims = true, true
+local after_program ---@type fun()?
+local scripts = {} ---@type string[]
+vim.fn.mkdir(t.path("bin"), "p")
+local function windows_deletes(win_path, drive)
+  if drive and not has_bin then return "no bin" end
+  local path = (win_path:gsub("\\", "/"))
+  if has_bin and not path:find("lost", 1, true) then
+    assert(vim.uv.fs_rename(path, t.path("bin/" .. vim.fs.basename(path))))
+  else
+    assert(vim.fn.delete(path, "rf") == 0)
+  end
+end
+vim.system = function(argv, _, on_exit)
+  local out, code = "", 0
+  if argv[1] == "wslpath" then
+    out = argv[3]:gsub("/", "\\") .. "\n"
+  else
+    local script = argv[#argv]
+    scripts[#scripts + 1] = script
+    local single = script:match("::Delete%a+%('([^']*)'")
+    if single then
+      code = windows_deletes(single, script:match("%-not %(Test%-Bin '(%a)'%)")) and 3 or 0
+      if not claims then code = 1 end
+    else
+      local results = {}
+      for item in script:gmatch("@{Path=[^}]*}") do
+        local looks = script:find("Test-Bin $d", 1, true) and item:match("Drive='(%a)'")
+        local kept = windows_deletes(item:match("Path='([^']*)'"), looks)
+        results[#results + 1] = kept and { Ok = false, NoBin = true } or { Ok = claims }
+      end
+      out = vim.json.encode(results)
+    end
+    if after_program then after_program() end
+  end
+  on_exit({ code = code, signal = 0, stdout = out, stderr = "" })
+  return {}
+end
+
+local asked = {} ---@type { question: string, choices: string[] }[]
+package.loaded["filetree.util.confirm_choice"] = function(question, choices, cb)
+  asked[#asked + 1] = { question = question, choices = choices }
+  cb(t.answer)
+end
+local someone = true
+vim.api.nvim_list_uis = function()
+  return someone and { {} } or {}
+end
+
+local guard = require("filetree.features.fileops.trash.guard")
+local undo = require("filetree.features.fileops.trash.undo")
+local trash = require("filetree.features.fileops.trash")
+local real_drive_of = guard.drive_of
+local drive = "C" ---@type string?
+guard.drive_of = function()
+  return drive
+end
+trash.setup({ enabled = true, confirm = false }, t.adapter)
+
+---Delete `names` in the tree; what became of it.
+local function delete(names)
+  asked, scripts, t.said = {}, {}, {}
+  local finished, before = false, #undo.history()
+  trash.delete_current({ paths = vim.tbl_map(t.path, names) })
+  vim.wait(5000, function()
+    finished = t.heard("to trash") -- the closing line
+    return finished
+  end, 5)
+  assert(finished, "no closing line")
+  return {
+    asked = #asked,
+    left = vim.tbl_filter(function(name)
+      return vim.uv.fs_lstat(t.path(name)) ~= nil
+    end, names),
+    undo = #undo.history() - before,
+  }
+end
+---Nothing but `names` lies in the folder: no second link is left behind.
+local function only(folder, names)
+  t.eq("... nothing else is left there", t.ls(folder), names)
+end
+
+-- ── one file ──────────────────────────────────────────────────────────────────
+t.put("a/x", { "X" })
+t.eq("a file with a bin: deleted, one undo", delete({ "a/x" }), { asked = 0, left = {}, undo = 1 })
+t.eq("... it is in the bin", t.cat("bin/x"), "X")
+t.eq("... as the only link", vim.uv.fs_lstat(t.path("bin/x")).nlink, 1)
+only("a", {})
+t.eq("... the drive was not looked at", scripts[1]:find("Test-Bin", 1, true), nil)
+
+t.put("a/x", { "X" })
+has_bin = false
+t.answer = "Cancel"
+t.eq(
+  "no bin, cancelled: the file is back",
+  delete({ "a/x" }),
+  { asked = 1, left = { "a/x" }, undo = 0 }
+)
+t.eq("... whole", t.cat("a/x"), "X")
+only("a", { "x" })
+t.eq("... it is said why", t.heard("there is no trash for it"), true)
+t.eq("... Cancel comes first", asked[1].choices, { "Cancel", "Delete for good" })
+t.eq("... the question names the file", asked[1].question:find("a/x", 1, true) ~= nil, true)
+
+t.answer = nil
+t.eq("the dialog closed: a no", delete({ "a/x" }).left, { "a/x" })
+someone = false
+t.answer = "Delete for good"
+t.eq("nobody to ask: refused", delete({ "a/x" }), { asked = 0, left = { "a/x" }, undo = 0 })
+t.eq("... and it is said why", t.heard("there is no trash for it"), true)
+someone = true
+t.eq("agreed: gone, nothing to undo", delete({ "a/x" }), { asked = 1, left = {}, undo = 0 })
+only("a", {})
+t.eq("... and it is not called trashed", t.heard("0/1 to trash, 1 deleted without it"), true)
+
+-- ── what the program says does not count ──────────────────────────────────────
+has_bin, claims = true, false
+vim.fn.delete(t.path("bin/x"))
+t.put("a/x", { "X" })
+t.eq("a failure reported for a file in the bin", delete({ "a/x" }).undo, 1)
+claims, has_bin = true, false
+t.put("a/x", { "OLD" })
+after_program = function()
+  after_program = nil
+  t.put("a/x", { "NEW" })
+end
+t.eq("something new lies at the place: no question", delete({ "a/x" }).asked, 0)
+local names = t.ls("a")
+t.eq("... both are there", { #names, t.cat("a/x"), t.cat("a/" .. names[2]) }, { 2, "NEW", "OLD" })
+t.eq("... the message says where", t.heard(names[2]), true)
+vim.fn.delete(t.path("a"), "rf")
+
+-- ── several ───────────────────────────────────────────────────────────────────
+has_bin = true
+t.answer = "Cancel"
+t.put("b/kept", { "K" })
+t.put("b/lost", { "L" })
+t.put("b/lost2", { "M" })
+t.put("b/dir/in", { "" })
+t.eq(
+  "several: only what has no bin comes back, one question",
+  delete({ "b/lost", "b/kept", "b/dir", "b/lost2" }),
+  { asked = 1, left = { "b/lost", "b/lost2" }, undo = 2 }
+)
+only("b", { "lost", "lost2" })
+t.eq("... whole", { t.cat("b/lost"), t.cat("b/lost2") }, { "L", "M" })
+t.eq("... one program for all", #scripts, 1)
+t.eq(
+  "... the drive is looked at for the folder only",
+  select(2, scripts[1]:gsub("Drive='C'", "")),
+  1
+)
+t.answer = "Delete for good"
+t.eq("several, agreed", delete({ "b/lost", "b/lost2" }), { asked = 1, left = {}, undo = 0 })
+t.eq("... and counted apart", t.heard("0/2 to trash, 2 deleted without it"), true)
+
+vim.fn.delete(t.path("bin"), "rf")
+vim.fn.mkdir(t.path("bin"), "p")
+t.put("b/one", { "1" })
+assert(vim.uv.fs_link(t.path("b/one"), t.path("b/two")))
+t.eq(
+  "two links of one file, both in the bin",
+  delete({ "b/one", "b/two" }),
+  { asked = 0, left = {}, undo = 2 }
+)
+has_bin, t.answer = false, "Cancel"
+t.put("b/one", { "1" })
+assert(vim.uv.fs_link(t.path("b/one"), t.path("b/two")))
+t.eq("... and both lost", delete({ "b/one", "b/two" }).left, { "b/one", "b/two" })
+only("b", { "one", "two" })
+
+-- ── a folder and a symlink ────────────────────────────────────────────────────
+t.put("c/dir/in", { "IN" })
+local items = { "c/dir" }
+if vim.uv.fs_symlink(t.path("c/dir/in"), t.path("c/link")) then items[2] = "c/link" end
+for _, name in ipairs(items) do
+  has_bin, drive = false, "C"
+  t.answer = "Cancel"
+  local kept = { asked = 1, left = { name }, undo = 0 }
+  t.eq(name .. ": the drive has no bin, it stays", delete({ name }), kept)
+  drive = nil
+  t.eq(name .. ": nobody knows the drive, it stays", delete({ name }), kept)
+  t.eq("... no program is started", #scripts, 0)
+  t.eq("... it is said why", t.heard("not certain that there is a trash"), true)
+  someone = false
+  t.eq(name .. ": nobody to ask", delete({ name }).left, { name })
+  t.eq("... no program is started", #scripts, 0)
+  someone = true
+end
+t.eq("both at once: one question", delete(items).asked, 1)
+drive = "C"
+t.eq("... also when the script finds out", delete(items), { asked = 1, left = items, undo = 0 })
+t.eq("... the folder is whole", t.cat("c/dir/in"), "IN")
+t.answer = "Delete for good"
+t.eq("agreed", delete({ items[#items] }), { asked = 1, left = {}, undo = 0 })
+t.eq("... a symlink only as such", #items == 1 or t.cat("c/dir/in") == "IN", true)
+t.put("c/dir/in", { "IN" })
+has_bin = true
+t.eq("a fixed drive: no question", delete({ "c/dir" }), { asked = 0, left = {}, undo = 1 })
+t.eq("... the script asked for the drive", scripts[1]:find("Test-Bin 'C'", 1, true) ~= nil, true)
+t.eq("... without a double quote", scripts[1]:find('"', 1, true), nil)
+
+-- a file system without hard links: a file is no safer than a folder
+local real_link = vim.uv.fs_link
+vim.uv.fs_link = function()
+  return nil, "ENOTSUP"
+end
+drive, has_bin, t.answer = nil, false, "Cancel"
+t.put("c/x", { "X" })
+t.eq("no hard links: the file stays", delete({ "c/x" }), { asked = 1, left = { "c/x" }, undo = 0 })
+t.eq("... no program is started", #scripts, 0)
+vim.uv.fs_link = real_link
+
+-- ── from WSL ──────────────────────────────────────────────────────────────────
+system = "wsl"
+local platform = require("filetree.features.fileops.trash.platform")
+local real_side = platform.wsl_windows_side
+platform.wsl_windows_side = function()
+  return true
+end
+drive = "C"
+t.put("d/x", { "X" })
+t.put("d/y", { "Y" })
+t.put("d/folder/in", { "" })
+t.eq("WSL: the file is back", delete({ "d/x" }), { asked = 1, left = { "d/x" }, undo = 0 })
+local all = { "d/folder", "d/x", "d/y" }
+t.eq("WSL: several, a folder too", delete(all), { asked = 1, left = all, undo = 0 })
+only("d", { "folder", "x", "y" })
+has_bin = true
+t.eq("WSL: with a bin", delete(all), { asked = 0, left = {}, undo = 3 })
+platform.wsl_windows_side = real_side
+
+-- ── which drive it is ─────────────────────────────────────────────────────────
+local real_path, real_stat = vim.uv.fs_realpath, vim.uv.fs_stat
+local lies, devs = {}, {}
+vim.uv.fs_realpath = function(path)
+  return lies[path]
+end
+vim.uv.fs_stat = function(path)
+  return devs[path] and { dev = devs[path] }
+end
+devs = { ["C:/"] = 1, ["C:\\p"] = 1, ["C:\\usb"] = 2, ["/mnt/c"] = 1, ["/mnt/c/p"] = 1 }
+lies = {
+  ["C:/p"] = "C:\\p",
+  ["C:/usb"] = "C:\\usb",
+  ["Z:/"] = "\\\\server\\share",
+  ["/mnt/c/p"] = "/mnt/c/p",
+  ["/mnt/c/home"] = "/home/x",
+}
+system = "windows"
+t.eq("a local drive", real_drive_of("C:\\p\\x"), "C")
+t.eq("a volume mounted below it", real_drive_of("C:/usb/x"), nil)
+t.eq("a network drive with a letter", real_drive_of("Z:/x"), nil)
+t.eq("a folder that is not there", real_drive_of("C:/none/x"), nil)
+system = "wsl"
+t.eq("WSL: a Windows drive", real_drive_of("/mnt/c/p/x"), "C")
+t.eq("WSL: a link out of it", real_drive_of("/mnt/c/home/x"), nil)
+vim.uv.fs_realpath, vim.uv.fs_stat = real_path, real_stat
+
+-- ── mode = "permanent" ────────────────────────────────────────────────────────
+system = "windows"
+trash.setup({ enabled = true, confirm = false, mode = "permanent" }, t.adapter)
+t.put("e/x", { "" })
+asked, scripts = {}, {}
+trash.delete_current({ paths = { t.path("e/x") } })
+t.eq("permanent: gone, no question, no program", { t.ls("e"), #asked, #scripts }, { {}, 0, 0 })
+
+vim.cmd.cd("/")
+t.finish("trash_delete_kept_spec")

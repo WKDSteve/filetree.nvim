@@ -6,7 +6,23 @@ local ps_escape = require("lib.nvim.cross.powershell").escape_single
 
 local M = {}
 
----@alias TrashResult { ok: boolean, err: string? }
+---@class TrashResult
+---@field ok boolean
+---@field err string?
+---@field code integer?  The exit code of the program, when it is about this item alone.
+---@field path string?   Where the item lies, when it was not deleted and `trash.guard` moved it.
+---@field no_trash "put back"|"unsure"|nil  It is still there for want of a bin: the program would have deleted it for
+---                                        good, or nobody can tell and it was not started.
+
+---What is said of an item that was not sent, because it may be deleted for good.
+---@return TrashResult
+function M.unsure()
+  return {
+    ok = false,
+    err = "it is not certain that there is a trash for it, so it was left alone",
+    no_trash = "unsure",
+  }
+end
 
 ---@internal
 ---Run `argv` without blocking the UI thread and hand the outcome to `cb`.
@@ -42,7 +58,7 @@ local function run(argv, err_msg, cb, timeout_ms)
       vim.schedule(function()
         -- a process a signal ended is `code = 0, signal = N`: it has not trashed anything for sure
         local ok = res.code == 0 and (res.signal or 0) == 0
-        cb({ ok = ok, err = not ok and err_msg or nil })
+        cb({ ok = ok, err = not ok and err_msg or nil, code = res.code })
       end)
     end
   )
@@ -71,6 +87,27 @@ end
 
 -- ── Windows ───────────────────────────────────────────────────────────────────
 
+---@internal
+---The exit code of `trash_windows`'s script for "this drive may have no bin".
+local NO_BIN = 3
+
+---@internal
+---PowerShell: `Test-Bin 'C'`, whether what is deleted on that drive goes to a Recycle Bin. Only a fixed drive has one,
+---unless it is switched off, for the drive ("Don't move files to the Recycle Bin") or by a policy. A setting that
+---cannot be read counts as not set. No double quote in here: the script is one argument of a command line.
+local TEST_BIN = table.concat({
+  "function Test-Bin($l) {",
+  "try { if ((New-Object IO.DriveInfo $l).DriveType -ne 'Fixed') { return $false } } catch { return $false };",
+  "try { $e = 'Software\\Microsoft\\Windows\\CurrentVersion';",
+  "foreach ($h in 'HKCU:\\','HKLM:\\') {",
+  "if ((Get-ItemProperty ($h + $e + '\\Policies\\Explorer') -ErrorAction SilentlyContinue).NoRecycleFiles)",
+  "{ return $false } };",
+  "$v = [regex]::Match((mountvol ($l + ':\\') /L | Out-String), '\\{[^}]+\\}').Value;",
+  "if ($v -and (Get-ItemProperty ('HKCU:\\' + $e + '\\Explorer\\BitBucket\\Volume\\' + $v)",
+  "-ErrorAction SilentlyContinue).NukeOnDelete) { return $false } } catch {};",
+  "return $true }; ",
+}, " ")
+
 ---@param path string  Absolute path. For the WSL caller below this is
 ---                    already the *converted* Windows-style path, so
 ---                    `isdirectory` on it would test the wrong filesystem --
@@ -78,7 +115,8 @@ end
 ---@param cb fun(result: TrashResult)
 ---@param is_dir boolean?  Defaults to `vim.fn.isdirectory(path) == 1`.
 ---@param timeout_ms integer?
-local function trash_windows(path, cb, is_dir, timeout_ms)
+---@param drive string?  See `M.send`.
+local function trash_windows(path, cb, is_dir, timeout_ms, drive)
   -- Paths need native backslash separators for the .NET APIs below, and
   -- PowerShell single-quoted strings escape an embedded quote by doubling it
   -- ('' not \'), and treat U+2018..U+201B as quotes too, so a path containing
@@ -111,11 +149,18 @@ local function trash_windows(path, cb, is_dir, timeout_ms)
     method,
     win_path
   )
+  local answer = cb
+  if drive then
+    script = ("%sif (-not (Test-Bin '%s')) { exit %d }; %s"):format(TEST_BIN, drive, NO_BIN, script)
+    answer = function(result)
+      cb(result.code == NO_BIN and M.unsure() or result)
+    end
+  end
   -- Also the WSL route (trash_wsl below): there only `powershell.exe` is on PATH.
   run(
     { platform.powershell_exe(), "-NoProfile", "-NonInteractive", "-Command", script },
     "PowerShell trash failed",
-    cb,
+    answer,
     timeout_ms
   )
 end
@@ -131,14 +176,24 @@ end
 ---*inside* one already-running process is comparatively instant, so
 ---amortizing the startup cost across the batch is the actual win, not
 ---making each delete itself faster.
----@param targets { win_path: string, is_dir: boolean }[]  win_path already
----       backslash/quote-escaped, same as trash_windows above.
+---@param targets { win_path: string, is_dir: boolean, drive: string? }[]  win_path already
+---       backslash/quote-escaped, same as trash_windows above; `drive`: see `M.send`.
 ---@param cb fun(results: TrashResult[])  one result per target, same order.
 local function run_windows_batch(targets, cb)
-  local items = {}
+  local items, test_bin, unless_bin = {}, "", ""
   for _, t in ipairs(targets) do
-    items[#items + 1] =
-      string.format("@{Path='%s';IsDir=$%s}", t.win_path, t.is_dir and "true" or "false")
+    if t.drive then
+      test_bin = TEST_BIN .. "$bins = @{}; "
+      unless_bin = "$d = $t.Drive; if ($d) { "
+        .. "if (-not $bins.ContainsKey($d)) { $bins[$d] = Test-Bin $d }; "
+        .. "if (-not $bins[$d]) { @{Ok=$false;NoBin=$true}; continue } }; "
+    end
+    items[#items + 1] = string.format(
+      "@{Path='%s';IsDir=$%s%s}",
+      t.win_path,
+      t.is_dir and "true" or "false",
+      t.drive and (";Drive='%s'"):format(t.drive) or ""
+    )
   end
 
   -- Each target's own try/catch means one failure (locked file, permission
@@ -148,12 +203,14 @@ local function run_windows_batch(targets, cb)
   -- as a JSON array from ConvertTo-Json below, instead of Windows
   -- PowerShell 5.1's usual "a 1-element pipeline collapses to a bare
   -- object" behaviour.
-  local script = "Add-Type -AssemblyName Microsoft.VisualBasic; "
+  local script = test_bin
+    .. "Add-Type -AssemblyName Microsoft.VisualBasic; "
     .. "$targets = @("
     .. table.concat(items, ",")
     .. "); "
     .. "[array]$results = foreach ($t in $targets) { "
     .. "try { "
+    .. unless_bin
     .. "if ($t.IsDir) { [Microsoft.VisualBasic.FileIO.FileSystem]::DeleteDirectory($t.Path, "
     .. "[Microsoft.VisualBasic.FileIO.UIOption]::OnlyErrorDialogs, "
     .. "[Microsoft.VisualBasic.FileIO.RecycleOption]::SendToRecycleBin) } "
@@ -205,6 +262,8 @@ function M._parse_batch_output(res, count)
     local item = decoded[i]
     if type(item) == "table" and item.Ok == true then
       results[i] = { ok = true }
+    elseif type(item) == "table" and item.NoBin == true then
+      results[i] = M.unsure()
     else
       results[i] = { ok = false, err = (type(item) == "table" and item.Err) or "unknown error" }
     end
@@ -461,7 +520,8 @@ end
 
 ---@param path string
 ---@param cb fun(result: TrashResult)
-local function trash_wsl(path, cb)
+---@param drive string?  See `M.send`.
+local function trash_wsl(path, cb, drive)
   -- The Linux file system's own trash for a Linux-side path: the Windows route deleted it for good
   -- (see `wsl_windows_side`) while reporting it as trashed.
   if not M.wsl_windows_side(path) then return trash_linux(path, cb) end
@@ -487,7 +547,7 @@ local function trash_wsl(path, cb)
       cb({ ok = false, err = "wslpath conversion failed for: " .. path })
       return
     end
-    trash_windows(win_path, cb, is_dir)
+    trash_windows(win_path, cb, is_dir, nil, drive)
     return
   end
 
@@ -499,7 +559,7 @@ local function trash_wsl(path, cb)
         cb({ ok = false, err = "wslpath conversion failed for: " .. path })
         return
       end
-      trash_windows(win_path, cb, is_dir)
+      trash_windows(win_path, cb, is_dir, nil, drive)
     end)
   end)
 end
@@ -512,10 +572,12 @@ end
 ---@param path string  Absolute path.
 ---@param cb fun(result: TrashResult)
 ---@param timeout_ms integer?  Windows only: end the program after this long.
+---@param drive string?  Windows and WSL only: a drive letter. The item is left alone unless that drive is sure to have
+---                      a Recycle Bin. Without it the item is sent in any case; see `trash.guard`.
 ---@return nil
-function M.send(path, cb, timeout_ms)
-  if platform.is_wsl() then return trash_wsl(path, cb) end
-  if platform.is_windows() then return trash_windows(path, cb, nil, timeout_ms) end
+function M.send(path, cb, timeout_ms, drive)
+  if platform.is_wsl() then return trash_wsl(path, cb, drive) end
+  if platform.is_windows() then return trash_windows(path, cb, nil, timeout_ms, drive) end
   if platform.is_mac() then return trash_mac(path, cb) end
   return trash_linux(path, cb)
 end
@@ -533,15 +595,20 @@ end
 ---wslpath+PowerShell dance per path is not worth batching on top of.
 ---@param paths string[]
 ---@param cb fun(results: TrashResult[])  one result per input path, same order.
+---@param drives table<integer, string>?  By the index in `paths`: see `drive` of `M.send`.
 ---@return nil
-function M.send_batch(paths, cb)
+function M.send_batch(paths, cb, drives)
+  drives = drives or {}
   if #paths == 0 then return cb({}) end
 
   if vim.system and platform.is_windows() and not platform.is_wsl() then
     local targets = {}
     for i, p in ipairs(paths) do
-      targets[i] =
-        { win_path = ps_escape((p:gsub("/", "\\"))), is_dir = vim.fn.isdirectory(p) == 1 }
+      targets[i] = {
+        win_path = ps_escape((p:gsub("/", "\\"))),
+        is_dir = vim.fn.isdirectory(p) == 1,
+        drive = drives[i],
+      }
     end
     return run_windows_batch(targets, cb)
   end
@@ -556,7 +623,7 @@ function M.send_batch(paths, cb)
     M.send(paths[i], function(result)
       results[i] = result
       step()
-    end)
+    end, nil, drives[i])
   end
   step()
 end

@@ -17,6 +17,9 @@
 ---   - multiple items: ONE batch chooser (via the shared hover_select float)
 ---     offering "delete all at once" / "confirm each individually" / "cancel",
 ---     instead of prompting once per file.
+--- On a Windows drive nothing is deleted for good without a question of its own, whatever `confirm` says: the trash
+--- program does that where there is no Recycle Bin, and calls it a success (see trash.guard and `send` below).
+---
 --- Every successful delete force-closes any buffer still open for the deleted
 --- file (or, for a directory, nested under it) so a stale buffer never lingers
 --- pointing at a file that no longer exists (see util.buffer.close_for_path).
@@ -40,6 +43,7 @@
 ---   <leader>th   Show trash history
 
 local trash_platform = require("filetree.features.fileops.trash.platform")
+local guard = require("filetree.features.fileops.trash.guard")
 local undo = require("filetree.features.fileops.trash.undo")
 local notify = require("filetree.util.notify").create("[filetree.trash]")
 
@@ -195,8 +199,9 @@ end
 ---one line of the whole run claiming something had actually happened.
 ---@param ok_count integer
 ---@param total integer
+---@param gone integer?  How many of `ok_count` were deleted for good, for want of a trash.
 ---@return string
-local function summary_line(ok_count, total)
+local function summary_line(ok_count, total, gone)
   if _cfg.dry_run then
     if is_permanent() then
       return string.format("[dry-run] would permanently delete %d/%d", ok_count, total)
@@ -204,7 +209,9 @@ local function summary_line(ok_count, total)
     return string.format("[dry-run] would move %d/%d to trash", ok_count, total)
   end
   if is_permanent() then return string.format("Permanently deleted %d/%d", ok_count, total) end
-  return string.format("Moved %d/%d to trash", ok_count, total)
+  gone = gone or 0
+  local line = string.format("Moved %d/%d to trash", ok_count - gone, total)
+  return gone > 0 and ("%s, %d deleted without it"):format(line, gone) or line
 end
 
 ---Single-item y/N confirm for the SYNCHRONOUS `M.delete(path)` API path only
@@ -222,6 +229,127 @@ local function confirm(path)
   return answer == 1
 end
 
+-- How many names a question lists.
+local MAX_NAMES = 5
+
+---@internal
+---Whether the items that have no trash (`no_trash` in their result) are to be deleted all the same. Nobody there to
+---answer: no.
+---@param paths string[]
+---@param results TrashResult[]  of `paths`, same order
+---@param cb fun(yes: boolean)
+local function ask_no_trash(paths, results, cb)
+  if #vim.api.nvim_list_uis() == 0 then return cb(false) end
+  local lines, count = {}, { ["put back"] = 0, unsure = 0 }
+  for i, path in ipairs(paths) do
+    local why = results[i].no_trash
+    count[why] = count[why] + 1
+    if i <= MAX_NAMES then
+      lines[i] = (require("filetree.util.path").relative(path):gsub("%c", "?"))
+    end
+  end
+  if #paths > MAX_NAMES then lines[#lines + 1] = ("… and %d more"):format(#paths - MAX_NAMES) end
+  if count["put back"] > 0 then
+    lines[#lines + 1] = ("%d item(s): there is no trash there. Still in place."):format(
+      count["put back"]
+    )
+  end
+  if count.unsure > 0 then
+    lines[#lines + 1] = ("%d item(s): not certain that there is a trash there. Still in place."):format(
+      count.unsure
+    )
+  end
+  lines[#lines + 1] = "Delete for good? U cannot bring it back."
+  local yes = "Delete for good"
+  -- the first is focused
+  confirm_choice(table.concat(lines, "\n"), { "Cancel", yes }, function(choice)
+    cb(choice == yes)
+  end)
+end
+
+---@internal
+---Send `paths` to the trash, with the directory watchers on them released meanwhile. What has no trash is asked
+---about; with a yes it is deleted, and its result has `gone` set: there is nothing `U` could bring back.
+---
+---The trash command runs in a SEPARATE process (mv / trash / gio), so unlike
+---cross.fs.mutate it has no on_retry retry seam. Instead, proactively release
+---any watcher holding a path (or a subpath) open before spawning it —
+---otherwise our own libuv handle causes the very Windows sharing violation the
+---external move would then fail on. libuv closes handles asynchronously, so
+---give the close a moment to land before the external process runs. This used
+---to be a blocking `vim.wait(20)`; vim.defer_fn yields to the loop for the
+---same 20ms without freezing the editor, which is what actually lets the
+---close callbacks run. For a whole batch that is paid once.
+---@param paths string[]
+---@param cb fun(results: Filetree.Trash.Sent[])  One per path, same order.
+---@param require_symlink boolean|nil  see `symlink_still_ok`'s doc comment
+local function send(paths, cb, require_symlink)
+  ---@param how fun(paths: string[], cb: fun(results: TrashResult[]))
+  ---@param which string[]
+  ---@param done fun(results: TrashResult[])
+  local function released(how, which, done)
+    local count, resume = release.paths(which)
+    local function spawn()
+      how(which, function(results)
+        resume() -- the own tree watches again whatever is still there
+        done(results)
+      end)
+    end
+    if count > 0 then
+      vim.defer_fn(spawn, 20)
+    else
+      spawn()
+    end
+  end
+
+  released(guard.send, paths, function(results)
+    local index, left, why = {}, {}, {}
+    for i, path in ipairs(paths) do
+      if results[i] and results[i].no_trash then
+        index[#index + 1], left[#left + 1], why[#why + 1] = i, path, results[i]
+      end
+    end
+    if #left == 0 then return cb(results) end
+    ask_no_trash(left, why, function(yes)
+      if not yes then return cb(results) end
+      released(
+        function(which, done)
+          local n = 0
+          local function step()
+            n = n + 1
+            local path = which[n]
+            if not path then return done(why) end
+            local function answer(result)
+              why[n] = { ok = result.ok, err = result.err, gone = result.ok }
+              step()
+            end
+            -- the question can stay open for as long as it likes
+            if not symlink_still_ok(path, require_symlink) then
+              answer({ ok = false, err = "no longer a symlink" })
+            elseif why[n].no_trash == "unsure" then
+              trash_platform.send(path, answer) -- maybe there is a bin after all
+            else
+              local ok = conflict.remove_existing(path)
+              answer({ ok = ok, err = not ok and "could not be deleted" or nil })
+            end
+          end
+          step()
+        end,
+        left,
+        function(final)
+          for n, i in ipairs(index) do
+            results[i] = final[n]
+          end
+          cb(results)
+        end
+      )
+    end)
+  end)
+end
+
+---@class Filetree.Trash.Sent : TrashResult
+---@field gone boolean?  Deleted without a trash, as the user agreed to.
+
 ---Actually delete one path — NO confirmation (the caller has already handled
 ---that, at whatever granularity). Force-closes any open buffer for the file
 ---(or, for a directory, nested under it) so a stale buffer never lingers
@@ -232,7 +360,7 @@ end
 ---`mode = "permanent"` deletes for good via `util.conflict` — no undo, no
 ---history entry, since there is nothing left to restore.
 ---@param path string
----@param cb fun(ok: boolean)  invoked on the main loop once the delete attempt settled
+---@param cb fun(ok: boolean, gone: boolean?)  invoked on the main loop once the delete attempt settled; `gone`: see `send`
 ---@param require_symlink boolean|nil  see `symlink_still_ok`'s doc comment
 ---@return nil
 local function do_trash_impl(path, cb, require_symlink)
@@ -280,53 +408,33 @@ local function do_trash_impl(path, cb, require_symlink)
     return
   end
 
-  local released, resume = release.path(path)
-
-  local function spawn()
-    local before = undo.before(path)
-    trash_platform.send(path, function(result)
-      resume() -- the own tree watches again whatever is still there
-      if not result.ok then
-        notify.error("Trash failed: " .. (result.err or "unknown error"))
-        cb(false)
-        return
-      end
-
-      undo.record(path, before)
-      buffer.close_for_path(path) -- close any buffer(s) for the now-deleted file
-      cb(true)
-    end)
-  end
-
-  -- The trash command runs in a SEPARATE process (mv / trash / gio), so unlike
-  -- cross.fs.mutate it has no on_retry retry seam. Instead, proactively release
-  -- any watcher holding `path` (or a subpath) open (above) before spawning it —
-  -- otherwise our own libuv handle causes the very Windows sharing violation the
-  -- external move would then fail on. libuv closes handles asynchronously, so
-  -- give the close a moment to land before the external process runs. This used
-  -- to be a blocking `vim.wait(20)`; vim.defer_fn yields to the loop for the
-  -- same 20ms without freezing the editor, which is what actually lets the
-  -- close callbacks run.
-  if released > 0 then
-    vim.defer_fn(spawn, 20)
-  else
-    spawn()
-  end
+  local before = undo.before(path)
+  send({ path }, function(results)
+    local result = results[1]
+    if not result.ok then
+      notify.error("Trash failed: " .. (result.err or "unknown error"))
+      cb(false)
+      return
+    end
+    if not result.gone then undo.record(path, before) end
+    buffer.close_for_path(path) -- close any buffer(s) for the now-deleted file
+    cb(true, result.gone)
+  end, require_symlink)
 end
 
 ---@internal
 ---`do_trash_impl` announcing itself on the `hooks_api` bus: `before_delete`, then
 ---`after_delete` with the outcome. A dry run deletes nothing, so it announces nothing.
 ---@param path string
----@param cb fun(ok: boolean)
+---@param cb fun(ok: boolean, gone: boolean?)
 ---@param require_symlink boolean|nil
 ---@return nil
 local function do_trash(path, cb, require_symlink)
   if _cfg.dry_run then return do_trash_impl(path, cb, require_symlink) end
   hooks.emit("before_delete", { path = path })
-  do_trash_impl(path, function(ok)
+  do_trash_impl(path, function(ok, gone)
     hooks.emit("after_delete", { path = path, ok = ok })
-    cb(ok)
+    cb(ok, gone)
   end, require_symlink)
 end
 
@@ -386,7 +494,7 @@ end
 ---(incoming refs, outgoing assets) run concurrently with EACH OTHER, since
 ---neither depends on the other's result.
 ---@param path string
----@param cb fun(ok: boolean)  Whether `path` actually ended up trashed
+---@param cb fun(ok: boolean, gone: boolean?)  Whether `path` actually ended up trashed
 ---                            (declining, or the trash attempt itself
 ---                            failing, both report false).
 ---@param require_symlink boolean|nil  see `symlink_still_ok`'s doc comment
@@ -470,17 +578,17 @@ local function confirm_popup(path, cb, require_symlink)
     ---deleted and refs rewritten out from under a file that was still sitting
     ---there, unchanged, pointing at them.
     ---@param refs_to_apply FiletreeRef[]
-    ---@param done fun(ok: boolean)
+    ---@param done fun(ok: boolean, gone: boolean?)
     local function trash_then_cleanup(refs_to_apply, done)
-      do_trash(path, function(ok)
+      do_trash(path, function(ok, gone)
         if not ok then return done(false) end -- do_trash already notified the error
         local function after_refs()
           if has_assets then
             delete_assets(deletable_assets, function()
-              done(true)
+              done(true, gone)
             end)
           else
-            done(true)
+            done(true, gone)
           end
         end
         -- dry-run means "log the plan, change nothing" -- and a reference
@@ -504,14 +612,15 @@ local function confirm_popup(path, cb, require_symlink)
           -- from firing (and removing this delete's history entry) during
           -- that yield -- without this, attach_refs below would silently
           -- find nothing to attach the finished rewrite's undo token to.
-          -- Not marked for a permanent delete: it never gets a history entry
+          -- Not marked for a permanent delete, nor for one that had no trash: it never gets a history entry
           -- in the first place (see do_trash), so there is nothing to race.
-          if not is_permanent() then undo.mark_refs_pending(path) end
+          local entry = not is_permanent() and not gone
+          if entry then undo.mark_refs_pending(path) end
           refs.apply.run(
             refs_to_apply,
             { label = "delete: " .. name },
             function(applied, _, undo_id)
-              undo.attach_refs(path, undo_id, applied)
+              if not gone then undo.attach_refs(path, undo_id, applied) end
               after_refs()
             end
           )
@@ -645,13 +754,14 @@ end
 ---@param ok_count integer
 ---@param total integer
 ---@param cancelled integer
-local function finalize(ok_count, total, cancelled)
+---@param gone integer?  see `summary_line`
+local function finalize(ok_count, total, cancelled, gone)
   if ok_count > 0 then
     local ok_m, marks = require("filetree.features").load("marks")
     if ok_m and marks then pcall(marks.clear_all) end
     require("filetree.util.changed").refresh(_adapter)
   end
-  local parts = { summary_line(ok_count, total) }
+  local parts = { summary_line(ok_count, total, gone) }
   if cancelled > 0 then parts[#parts + 1] = string.format("(%d skipped)", cancelled) end
   notify.info(table.concat(parts, " "))
 end
@@ -737,46 +847,37 @@ local function run_all_batched(paths, require_symlink)
     hooks.emit("before_delete", { path = p })
   end
 
-  local released, resume = release.paths(existing)
-
-  local function spawn()
-    if prog then
-      prog:update({ text = string.format("%d item(s)", #existing), current = 0, total = #existing })
-    end
-    local before = vim.tbl_map(undo.before, existing)
-    trash_platform.send_batch(existing, function(results)
-      resume() -- the own tree watches again whatever is still there
-      local ok_count = 0
-      for i, p in ipairs(existing) do
-        local result = results[i]
-        local deleted = result and result.ok
-        hooks.emit("after_delete", { path = p, ok = deleted == true })
-        if deleted then
-          ok_count = ok_count + 1
-          for _, outer in pairs(along) do
-            if outer == p then ok_count = ok_count + 1 end
-          end
-          undo.record(p, before[i])
-          buffer.close_for_path(p)
-        else
-          notify.error(
-            "Trash failed: " .. ((result and result.err) or "unknown error") .. " (" .. p .. ")"
-          )
+  if prog then
+    prog:update({ text = string.format("%d item(s)", #existing), current = 0, total = #existing })
+  end
+  local before = vim.tbl_map(undo.before, existing)
+  send(existing, function(results)
+    local ok_count, gone = 0, 0
+    for i, p in ipairs(existing) do
+      local result = results[i]
+      local deleted = result and result.ok
+      hooks.emit("after_delete", { path = p, ok = deleted == true })
+      if deleted then
+        local count = 1
+        for _, outer in pairs(along) do
+          if outer == p then count = count + 1 end
         end
+        ok_count = ok_count + count
+        if result.gone then
+          gone = gone + count
+        else
+          undo.record(p, before[i])
+        end
+        buffer.close_for_path(p)
+      else
+        notify.error(
+          "Trash failed: " .. ((result and result.err) or "unknown error") .. " (" .. p .. ")"
+        )
       end
-      if prog then prog:finish(summary_line(ok_count, #paths)) end
-      finalize(ok_count, #paths, 0)
-    end)
-  end
-
-  -- Release every watcher up front rather than per path -- do_trash's own
-  -- 20ms defer-before-spawn dance, just paid once for the whole batch
-  -- instead of once per path.
-  if released > 0 then
-    vim.defer_fn(spawn, 20)
-  else
-    spawn()
-  end
+    end
+    if prog then prog:finish(summary_line(ok_count, #paths, gone)) end
+    finalize(ok_count, #paths, 0, gone)
+  end, require_symlink)
 end
 
 ---Delete every path with no further prompting (the "all" decision).
@@ -793,7 +894,7 @@ local function run_all(paths, require_symlink)
   end
 
   local prog = progress.create({ title = "[filetree.trash]" })
-  local ok_count = 0
+  local ok_count, gone_count = 0, 0
 
   -- do_trash() is asynchronous now, so the batch is a chain rather than a
   -- `for` loop: each path starts the next one from its own callback. Strictly
@@ -804,15 +905,16 @@ local function run_all(paths, require_symlink)
   local function step()
     i = i + 1
     if i > #paths then
-      if prog then prog:finish(summary_line(ok_count, #paths)) end
-      finalize(ok_count, #paths, 0)
+      if prog then prog:finish(summary_line(ok_count, #paths, gone_count)) end
+      finalize(ok_count, #paths, 0, gone_count)
       return
     end
     if prog then
       prog:update({ text = vim.fn.fnamemodify(paths[i], ":t"), current = i - 1, total = #paths })
     end
-    do_trash(paths[i], function(ok)
+    do_trash(paths[i], function(ok, gone)
       if ok then ok_count = ok_count + 1 end
+      if gone then gone_count = gone_count + 1 end
       step()
     end, require_symlink)
   end
@@ -825,13 +927,13 @@ end
 ---@param require_symlink boolean|nil  see `symlink_still_ok`'s doc comment
 local function run_individual(paths, require_symlink)
   local prog = progress.create({ title = "[filetree.trash]" })
-  local ok_count, cancelled = 0, 0
+  local ok_count, cancelled, gone_count = 0, 0, 0
   local i = 0
   local function step()
     i = i + 1
     if i > #paths then
-      if prog then prog:finish(summary_line(ok_count, #paths)) end
-      finalize(ok_count, #paths, cancelled)
+      if prog then prog:finish(summary_line(ok_count, #paths, gone_count)) end
+      finalize(ok_count, #paths, cancelled, gone_count)
       return
     end
     if prog then
@@ -841,7 +943,8 @@ local function run_individual(paths, require_symlink)
     -- comment) — a `false` here covers both "declined" and "trash failed"
     -- (do_trash already showed a specific error notify for the latter), so
     -- both fold into the same `cancelled`/"skipped" tally.
-    confirm_popup(paths[i], function(ok)
+    confirm_popup(paths[i], function(ok, gone)
+      if gone then gone_count = gone_count + 1 end
       if ok then
         ok_count = ok_count + 1
       else
@@ -937,8 +1040,8 @@ function M.delete_current(opts)
   -- actual trash itself (see its own doc comment), so this only reports the
   -- outcome — it does not hand off to run_all.
   if #paths == 1 then
-    confirm_popup(paths[1], function(ok)
-      if ok then finalize(1, 1, 0) end
+    confirm_popup(paths[1], function(ok, gone)
+      if ok then finalize(1, 1, 0, gone and 1 or 0) end
     end, opts.require_symlink)
     return
   end

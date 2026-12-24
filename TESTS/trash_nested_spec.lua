@@ -16,7 +16,7 @@ end
 platform.send_batch = function(paths, cb)
   sent = paths
   cb(vim.tbl_map(function(p)
-    vim.fn.delete(p, "rf")
+    assert(vim.uv.fs_rename(p, p .. ".in-bin")) -- moved, as a trash does it
     return { ok = true }
   end, paths))
 end
