@@ -139,6 +139,16 @@ return {
       expect = "_G.dialog_text:find('guide.md', 1, true) ~= nil",
       note = "the question names the file",
     },
+    {
+      input = "y",
+      note = "typed as the question opens: it came unasked, so this is not taken for a Yes",
+    },
+    { lua = "_G.typed_at = vim.uv.now()" },
+    { wait = "vim.uv.now() - _G.typed_at > 600" },
+    {
+      expect = "_G.floats() >= 1 and vim.uv.fs_stat(_G.work .. '/docs/guide.md') ~= nil",
+      note = "the question is still there, and so is the file",
+    },
     { input = "y", note = "Yes" },
     {
       wait = "vim.uv.fs_stat(_G.work .. '/docs/guide.md') == nil and vim.uv.fs_stat(_G.bin .. '/guide.md') ~= nil",

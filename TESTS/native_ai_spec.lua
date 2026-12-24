@@ -487,6 +487,7 @@ T.settle(50)
 T.answer("confirm", false)
 _, at = ask("trash the guide", '[{"action": "trash.trash", "target": "docs/guide.md"}]')
 eq("a plan with trash asks first", T.asked[1] and T.asked[1].kind, "confirm")
+eq("... behind an open dialog, and not for a key typed on", T.asked[1].unprompted, true)
 ok(
   "... names the step",
   T.asked[1] and T.asked[1].prompt:find("trash.trash docs/guide.md", 1, true)

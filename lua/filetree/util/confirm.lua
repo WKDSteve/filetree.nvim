@@ -24,6 +24,8 @@ local MAX_BODY_LINES = 6
 ---@field title?     string      Window title.
 ---@field body?      string[]    Info lines shown above the question.
 ---@field question?  string      The yes/no question (default "Confirm?").
+---@field unprompted? boolean   It comes when some work is done, under hands that may be typing for the tree: it waits
+---                              behind an open dialog and ignores letters and digits right after it opens.
 ---@field on_choice  fun(yes: boolean)
 
 ---@param opts FiletreeConfirmOpts
@@ -45,7 +47,8 @@ return function(opts)
   end
   lines[#lines + 1] = question
 
-  dialog.confirm({
+  local ask = opts.unprompted and dialog.ask or dialog.confirm
+  ask({
     title = opts.title,
     question = table.concat(lines, "\n"),
     -- the safe answer is focused: a stray <CR> never sends a file to the trash
