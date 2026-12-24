@@ -65,6 +65,7 @@ local refs_picker = require("filetree.util.refs_picker")
 -- orphaned by its deletion (refs.outgoing_assets). This feature decides what to
 -- do with both before the delete happens.
 local refs = require("filetree.refs")
+local settled = require("filetree.refs.settled")
 -- Optional: progress indicator for a multi-item batch (no other feedback
 -- otherwise while several files are sent to trash one after another).
 -- No-op (returns nil) when lib.nvim isn't installed.
@@ -779,19 +780,35 @@ local function confirm_popup(path, cb, require_symlink)
     end, { unprompted = true, default = #options }) -- its buttons begin with "Delete", and `dd` is quickly typed
   end
 
-  refs.for_delete({ path }, nil, function(found, lower_bound)
-    incoming_refs = found
-    refs_lower_bound = lower_bound == true
-    pending = pending - 1
-    proceed()
-  end)
+  local function search()
+    refs.for_delete({ path }, nil, function(found, lower_bound)
+      incoming_refs = found
+      refs_lower_bound = lower_bound == true
+      pending = pending - 1
+      proceed()
+    end)
 
-  refs.outgoing_assets(path, nil, function(candidates)
-    -- what is kept back, the engine has said by now (`assets.report_kept`)
-    deletable_assets = refs.assets.split(candidates)
-    pending = pending - 1
-    proceed()
-  end)
+    refs.outgoing_assets(path, nil, function(candidates)
+      -- what is kept back, the engine has said by now (`assets.report_kept`)
+      deletable_assets = refs.assets.split(candidates)
+      pending = pending - 1
+      proceed()
+    end)
+  end
+
+  -- Without a reference search the delete needs no project root (the assets one waits by itself).
+  if not refs.active("delete") then return search() end
+
+  -- In a slow folder the root of the project is not known at once, and a search under its stand-in
+  -- would miss the links from the rest of the project: the delete waits, and is called off when the
+  -- root stays unknown.
+  settled.run({ path }, function(known)
+    if not known then
+      notify.warn("Nothing was deleted: a folder of this project does not answer. Try again later")
+      return cb(false)
+    end
+    search()
+  end, "A folder of this project answers slowly: the delete is asked once the project is known")
 end
 
 ---Finalize a batch: clear marks + refresh the tree once (only when something was

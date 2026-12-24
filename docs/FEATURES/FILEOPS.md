@@ -472,6 +472,8 @@ never a bare unlink.
   provider turned off, never offers anything — a partial result would call
   referenced files unused. A ripgrep run that dies falls back to the walk for
   the same reason.
+- In a slow folder the sweep waits until the project root is known, and offers
+  nothing when it stays unknown.
 - The selection is checked once more before it goes to the trash, also with
   `trash.confirm = false`: a file that is not in the list, was changed,
   replaced or renamed since, or is referenced by now stays, and a message
@@ -517,8 +519,10 @@ in `on_delete = "auto"` too:
 - a symlink or junction on the way leads out of the assets folder.
 
 What is searched is the project, or the git repository around it (a submodule
-counts to the repository that holds it). A document that is itself a symlink
-takes no asset along: only the link goes.
+counts to the repository that holds it). In a slow folder nothing is judged
+before the project root is known; a folder that never answers leaves every asset
+where it is. A document that is itself a symlink takes no asset along: only the
+link goes.
 
 Right before each asset goes it is compared with what was checked (`lstat`:
 type, file identity, size, times; and where the path leads). One that was
