@@ -1973,6 +1973,7 @@ local function run_delete_undo_refs_chunked_race_check()
   -- (necessarily chunked) apply -- in that order, since that ordering is
   -- itself the fix.
   record_as_windows(victim)
+  vim.fn.delete(victim) -- it is in the trash: with the file still there `U` asks before replacing it
   local said = {}
   local real_notify = vim.notify
   ---@diagnostic disable-next-line: duplicate-set-field
@@ -2063,6 +2064,7 @@ local function run_delete_undo_refs_chunked_race_check()
   -- a rewrite that never happened this time.
   vim.fn.writefile({ "# Shared again" }, victim)
   record_as_windows(victim)
+  vim.fn.delete(victim)
   local said2 = {}
   vim.notify = function(msg, level, opts)
     said2[#said2 + 1] = tostring(msg)

@@ -222,6 +222,11 @@ itself (its inode, noted before the delete). When nothing in the trash is
 certain to be it, nothing is moved and the message says so; restore it by hand
 from the system's trash then.
 
+When something lies at the old place again, `U` asks whether to replace it, with
+"No" focused. Without a yes (or without a UI to ask in) nothing is touched and the
+delete stays the next one to undo. With a yes, what lies there is deleted, but
+only once the item is back; when the restore fails, it stays.
+
 Set `features.trash.mode` to `"permanent"` to skip the OS
 trash and delete for good instead — no shell, same libuv/Vim-builtin
 primitive the "Overwrite" paste resolution uses. Opt-in on purpose: a
