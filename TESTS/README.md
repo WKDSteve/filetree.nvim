@@ -65,6 +65,7 @@ Everything CI runs, plus the manual pass it cannot.
 | [`literal_names_spec.lua`](literal_names_spec.lua) | unit: names of real files and folders are taken literally, whatever characters they hold — the marker walk of `project_root` and the builtin backend of `find_files`, the winbar and statusline text of `breadcrumbs`, `term_run` (a control character is refused), stage and unstage in the view `git`, the path of `:Filetree references`, `refs unused` and `wholocks` (`~` and `$VAR` are resolved, once); ordinary names (spaces, umlauts, `~`) work as before |
 | [`trash_undo_taken_spec.lua`](trash_undo_taken_spec.lua) | unit: `U` when the old place is taken again: it asks, without a yes nothing is lost, with one what lies there goes to the trash |
 | [`line_break_name_spec.lua`](line_break_name_spec.lua) | unit: a file name with a line break does not keep a list from opening |
+| [`literal_paths_spec.lua`](literal_paths_spec.lua) | unit: a folder named `$NAME` while that variable is set: references, links and the saved file list stay in it; typed text still expands, once |
 | [`git_status_folder_spec.lua`](git_status_folder_spec.lua) | unit: an untracked folder has its badge on every tree plugin |
 | [`trash_undo_skip_spec.lua`](trash_undo_skip_spec.lua) | unit: `U` and "Skip": the delete before the last one, which stays in the history |
 | [`size_info_partial_spec.lua`](size_info_partial_spec.lua) | unit: the size of a folder `du` could not read in full, or not at all (process stubbed) |

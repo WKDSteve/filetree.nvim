@@ -18,7 +18,33 @@ local lib_expand_path = require("lib.nvim.cross.fs.expand_path")
 
 local M = {}
 
----Expand env references, resolve to absolute path and strip surrounding quotes.
+---Absolute form of a path that names something real: a node, a buffer name, a line of ripgrep. A `$` or a
+---`%` in it is a character of the name, so nothing is expanded; for what a person typed see `M.to_absolute`.
+---(`fnamemodify`, not `vim.fs.normalize`, which replaces `$NAME` by the variable of that name.)
+---@param p string
+---@return string
+function M.literal(p)
+  return vim.fn.fnamemodify(p, ":p")
+end
+
+---The path a person left in a prompt that was filled in with a file in `dir`: `$NAME` and `~` are expanded,
+---once, in what they typed. `dir` is a real folder and stays as it is while it still stands in front.
+---@param input string
+---@param dir string  Forward slashes, no trailing one.
+---@return string  Forward slashes.
+function M.from_prompt(input, dir)
+  input = M.slashify(input)
+  local rest = input:sub(#dir + 1)
+  if input:sub(1, #dir) == dir and rest:sub(1, 1) == "/" then
+    input = dir .. lib_expand_path(rest)
+  else
+    input = lib_expand_path(input)
+  end
+  return vim.fs.normalize(input, { expand_env = false })
+end
+
+---Expand env references, resolve to absolute path and strip surrounding quotes. For text a person typed or
+---configured; a path that names something real goes through `M.literal`.
 ---
 ---Deliberately not `vim.fn.expand` (SEC-34): `p` here can be a raw path typed
 ---by the user or read from a config value, and vim.fn.expand runs a backtick
@@ -42,11 +68,11 @@ function M.normalize(p)
   return M.to_absolute(p)
 end
 
----Convert to a Unix-style absolute path (forward slashes).
+---Convert a real path (see `M.literal`) to a Unix-style absolute one (forward slashes).
 ---@param p string
 ---@return string
 function M.to_unix(p)
-  return (M.to_absolute(p):gsub("\\", "/"))
+  return (M.literal(p):gsub("\\", "/"))
 end
 
 ---Replace backslashes with forward slashes, without touching absoluteness or
@@ -65,11 +91,11 @@ function M.slashify(p)
   return cross_unify(p)
 end
 
----Convert to a Windows-style absolute path (backslashes).
+---Convert a real path (see `M.literal`) to a Windows-style absolute one (backslashes).
 ---@param p string
 ---@return string
 function M.to_win(p)
-  return (M.to_absolute(p):gsub("/", "\\"))
+  return (M.literal(p):gsub("/", "\\"))
 end
 
 ---Return the parent directory of a path (forward-slash, see M.slashify).

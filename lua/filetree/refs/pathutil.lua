@@ -19,7 +19,6 @@ local platform = require("filetree.util.platform")
 local normkey = require("lib.nvim.fs.normkey")
 local is_subpath = require("lib.nvim.fs.is_subpath")
 local relpath = require("lib.nvim.fs.relpath")
-local expand_path = require("lib.nvim.cross.fs.expand_path")
 local roots = require("lib.nvim.fs.roots")
 local env_roots = require("filetree.util.env_roots")
 
@@ -83,7 +82,8 @@ end
 ---@return boolean
 function M.under(p, base)
   if M.same(p, base) then return true end
-  return is_subpath(M.key(p), M.key(base))
+  -- with options: without, it replaces `$NAME` in both
+  return is_subpath(M.key(p), M.key(base), { realpath = false })
 end
 
 ---Environment roots an "as-written" `$VAR/...` target may be anchored on —
@@ -137,9 +137,9 @@ function M.resolve_candidates(target, from_file, root, env)
   end
 
   if t:sub(1, 1) == "~" or t:match("^%a:/") then
-    -- expand_path, not vim.fn.expand (SEC-34): `target` is a raw reference
-    -- string parsed out of a file the user wrote or edited.
-    out[#out + 1] = M.abs(expand_path(t))
+    -- `~` is `M.abs`' own; a `$NAME` further in is part of a file name, and nothing here goes through
+    -- vim.fn.expand (SEC-34): `target` is raw text out of a file.
+    out[#out + 1] = M.abs(t)
     styles[#styles + 1] = "fs"
     return out, styles
   end

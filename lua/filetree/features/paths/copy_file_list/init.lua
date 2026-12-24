@@ -222,12 +222,12 @@ function M.save_files()
     notify.warn("No entries found")
     return
   end
-  local default = (vim.fn.getcwd():gsub("\\", "/"):gsub("/$", "")) .. "/file-list.txt"
+  local dir = (vim.fn.getcwd():gsub("\\", "/"):gsub("/$", ""))
   vim.ui.input(
-    { prompt = "Save file list to: ", default = default, completion = "file" },
+    { prompt = "Save file list to: ", default = dir .. "/file-list.txt", completion = "file" },
     function(input)
       if not input or input == "" then return end
-      local path = vim.fs.normalize(input)
+      local path = ftpath.from_prompt(input, dir)
       local function write()
         local ok, err = M.write_list(path, lines)
         if ok then
