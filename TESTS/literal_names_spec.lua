@@ -374,9 +374,20 @@ do
     if not name:find("\\", 1, true) then
       eq("references: the node " .. name, run("references"), { dir .. "/pic.png" })
     end
+    if not name:find("\\", 1, true) then
+      eq("wholocks: the node " .. name, run("wholocks"), { dir })
+    end
     eq("the name of the node does nothing: " .. name, marked(), false)
   end
+  filetree.adapter = function()
+    return { get_current_node = function() end }
+  end
+  eq("wholocks: no node, no guess", run("wholocks"), nil)
   buffer.is_tree_buffer, filetree.adapter = is_tree_buffer, get_adapter
+  touch(work .. "/args/open.txt")
+  vim.cmd.edit(vim.fn.fnameescape(work .. "/args/open.txt"))
+  eq("wholocks: beside the tree the current file", run("wholocks"), { work .. "/args/open.txt" })
+  vim.cmd("bwipeout")
 
   vim.env.FT_LITERAL_NESTED = work .. "/args/$FT_LITERAL_OTHER"
   local nested = work .. "/args/$FT_LITERAL_OTHER/pic.png"
