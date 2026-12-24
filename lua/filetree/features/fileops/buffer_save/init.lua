@@ -22,6 +22,7 @@
 local notify = require("filetree.util.notify").create("[filetree.buffer_save]")
 local bufutil = require("filetree.util.buffer")
 local bind = require("filetree.util.bind")
+local expand_path = require("lib.nvim.cross.fs.expand_path")
 
 local M = {}
 
@@ -76,15 +77,18 @@ local function save_buf(bufnr, force)
   local name = vim.api.nvim_buf_get_name(bufnr)
   if name == "" then
     -- the name can be asked for right here; the file is written with a plain `:write`, which refuses to replace one
-    ask_name(vim.fn.getcwd() .. "/", function(chosen)
+    local folder = vim.fn.getcwd() .. "/"
+    ask_name(folder, function(chosen)
       chosen = chosen and vim.trim(chosen) or ""
       if chosen == "" or chosen:sub(-1) == "/" then
         notify.info("Not saved: no file name given")
         return
       end
       if not vim.api.nvim_buf_is_valid(bufnr) then return end
+      -- `~` and `$VAR` of what was typed; the folder that was offered is a real name
+      if not vim.startswith(chosen, folder) then chosen = expand_path(chosen) end
       local wrote, werr = pcall(vim.api.nvim_buf_call, bufnr, function()
-        vim.cmd("write " .. vim.fn.fnameescape(chosen))
+        require("filetree.util.open_literal").write(chosen)
       end)
       if wrote then
         notify.info("Saved: " .. vim.fn.fnamemodify(chosen, ":~:."))
