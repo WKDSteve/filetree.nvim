@@ -60,7 +60,7 @@ Everything CI runs, plus the manual pass it cannot.
 | [`refs_apply_bytes_spec.lua`](refs_apply_bytes_spec.lua) | unit: rewriting a reference changes the reference and no other byte (CRLF, BOM, last line) |
 | [`smart_rename_lsp_spec.lua`](smart_rename_lsp_spec.lua) | unit: the edits language servers send for a rename (stand-in clients): offset encoding, several servers, a silent one |
 | [`exact_buffer_spec.lua`](exact_buffer_spec.lua) | unit: "the buffer of this file" is that one, not one whose name contains it |
-| [`safety_backup_spec.lua`](safety_backup_spec.lua) | unit: the backups before a destructive operation: two of one name in one second |
+| [`safety_backup_spec.lua`](safety_backup_spec.lua) | unit: the backups before a destructive operation: two of one name in one second, `max_backups` per file |
 | [`trash_nested_spec.lua`](trash_nested_spec.lua) | unit: a folder and a file in it, both marked and deleted at once, and the undo |
 | [`literal_names_spec.lua`](literal_names_spec.lua) | unit: names of real files and folders are taken literally, whatever characters they hold — the marker walk of `project_root` and the builtin backend of `find_files`, the winbar and statusline text of `breadcrumbs`, `term_run` (a control character is refused), stage and unstage in the view `git`, the path of `:Filetree references`, `refs unused` and `wholocks` (`~` and `$VAR` are resolved, once); ordinary names (spaces, umlauts, `~`) work as before |
 | [`line_break_name_spec.lua`](line_break_name_spec.lua) | unit: a file name with a line break does not keep a list from opening |
@@ -70,6 +70,7 @@ Everything CI runs, plus the manual pass it cannot.
 | [`native_unread_spec.lua`](native_unread_spec.lua) | integration, own tree: a folder that cannot be read any more, a tree in an editor window that stays on screen, one reader of several that raises |
 | [`native_preview_bytes_spec.lua`](native_preview_bytes_spec.lua) | integration, own tree: the preview of a text file with a NUL byte in it |
 | [`cwd_sync_tabs_spec.lua`](cwd_sync_tabs_spec.lua) | integration, own tree: the cwd follows the file of the tab one is in, not one just left |
+| [`native_project_scope_spec.lua`](native_project_scope_spec.lua) | integration, own tree: a file of another project leaves the tree alone (`auto_reveal`) and is not put into an empty window next to it (`no_name_guard`) |
 | [`editor_window_spec.lua`](editor_window_spec.lua) | integration, own tree: a file opened from the tree goes to an editor window of this tab |
 | [`refs/`](refs/) | fixture-based: real on-disk multi-file projects, described below |
 | [`MANUAL.md`](MANUAL.md) | the manual checklist for what a headless run cannot reach — real neo-tree, real floats, real clipboard |

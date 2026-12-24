@@ -320,9 +320,9 @@ gets its `chdir`.
 
 auto_reveal (|filetree-auto-reveal|, on by default) handles the common case —
 scrolling/expanding to reveal a file that is already under the current root —
-on every buffer switch, cheaply and without touching the cwd. It also
-re-roots the tree itself (not the cwd) when the file is OUTSIDE the current
-root, by default — see its own `follow_root` option. cwd_sync (opt-in) is what
+on every buffer switch, cheaply and without touching the cwd. A file OUTSIDE
+the current root leaves the tree alone, unless its own `follow_root` option is
+true: then it re-roots the tree itself (not the cwd). cwd_sync (opt-in) is what
 also moves Neovim's own cwd there; enable it when you want the cwd itself to
 follow, not just the tree's display.
 
@@ -730,21 +730,24 @@ Reveal per buffer switch:
      narrower root for the file inside the current one: the tree re-roots
      there first, as the tree toggle does (unless `follow_root = false`, a
      cwd_mode pin, or the tree already sits at or below that root).
-  3. If the file lives OUTSIDE the current root: re-roots the tree to
-     wherever it resolves via the same directory logic cwd_sync uses (see
-     |filetree-cwd-sync|'s "project root is resolved in this order" list),
-     unless `follow_root = false`. Skipped when cwd_sync is already doing its
-     own reveal for this switch — the two resolve the identical directory, so
-     either or both running is redundant work at worst, never a conflict.
+  3. If the file lives OUTSIDE the current root, it is of another project than
+     the one the tree shows: the tree stays as it is. With
+     `follow_root = true` it re-roots to wherever the file resolves via the
+     same directory logic cwd_sync uses (see |filetree-cwd-sync|'s "project
+     root is resolved in this order" list). Skipped when cwd_sync is already
+     doing its own reveal for this switch — the two resolve the identical
+     directory, so either or both running is redundant work at worst, never a
+     conflict.
      This step never touches the cwd itself; getting Neovim's own cwd there
      too is still cwd_sync's job (or the tree plugin's native cwd-follow,
      e.g. neo-tree's `bind_to_cwd` + `follow_current_file`).
 
-`follow_root` defaults to true, so the tree follows the current buffer on
-every switch out of the box — regardless of what triggered it (a keymap from
-another plugin, a picker, `:edit`, …) — even into a different project, without
-needing cwd_sync enabled at all. Set it to false to restore the old behaviour
-of silently doing nothing for a file outside the current root.
+Set `follow_root = true` to have the tree follow the current buffer on every
+switch — regardless of what triggered it (a keymap from another plugin, a
+picker, `:edit`, …) — even into a different project, without needing cwd_sync
+enabled at all. Unset (the default), only a command given by hand,
+`:Filetree reveal`, re-roots the tree for a file outside the current root;
+with false not even that does.
 
 Entering the tree window (|CTRL-W_w|, a `<C-h>` mapping, a mouse click) puts
 the tree cursor on the current file's node as a separate step. It runs
@@ -763,8 +766,9 @@ Config:
   `sync_on_enter`  boolean   Move the tree cursor onto the current file's
                              node when the tree window is entered
                              (default true).
-  `follow_root`    boolean   Re-root the tree for a file outside its current
-                             root instead of doing nothing (default true).
+  `follow_root`    boolean   true: re-root the tree for a file outside its
+                             current root. Unset (default): leave the tree
+                             alone then. false: never re-root.
 
 Commands: >
   :FiletreeAutoRevealPause [ms]   Pause for N ms (default 2000).
@@ -939,6 +943,10 @@ the stray one — Neovim falls back to showing [No Name] in any window left
 with nothing to display (a `:bd`/`:bwipeout` with no alternate, `:enew`, …).
 Left alone when no real buffer exists to redirect to (e.g. the last file
 buffer just closed) — that IS the legitimate case.
+
+Next to an open tree only a file below the tree's root is shown in such a
+window: a file of another project, which nobody asked for, would take the tree
+and the cwd along. With no such file open the [No Name] window stays.
 
 Two passes, both always skipping the tree's own window:
   - A `BufWinEnter` handler tied to the window actually being focused —

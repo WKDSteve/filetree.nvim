@@ -6,7 +6,7 @@ as default-off. The ones worth knowing on day one:
 | In the tree | Does |
 | --- | --- |
 | `?` | The cheatsheet for the buffer you are in: filetree's keys, the adapter's and other plugins' keys, the commands — and any key two actions claim (`:Filetree keys` moves one) |
-| Auto-reveal | The tree follows the buffer you switch to |
+| Auto-reveal | The tree follows the buffer you switch to, inside the project it shows |
 | Marks | `m` marks a node; copy, move, trash, diff and more act on the whole set — **in the order you marked them** (`features.marks.order = "tree"` for path order) |
 | Preview | The node under the cursor, without opening it |
 | Image viewer | `<CR>` on an image: zoom, pan, cut a part into its own window, save (`gs`) or copy (`gy`) it — with [images.nvim](https://github.com/WKDSteve/images.nvim); see [Image viewer](FEATURES/UI.md#image-viewer) |
