@@ -86,6 +86,9 @@ local hooks = require("filetree.util.hooks")
 
 local M = {}
 
+---After this long a single delete that still runs gets a message (ms).
+M.SLOW_MS = 2000
+
 ---@type FiletreeTrashConfig
 local DEFAULTS = {
   enabled = false,
@@ -326,7 +329,13 @@ local function send(paths, cb, require_symlink, still_ok)
         resume()
         return done({ { ok = false, skipped = true } })
       end
+      -- a folder with very many files: about 20 s for 50 000 on Windows. Several items have a progress indicator.
+      local slow = #which == 1
+        and vim.defer_fn(function()
+          notify.info(("still deleting %s …"):format(vim.fs.basename(which[1])))
+        end, M.SLOW_MS)
       how(which, function(results)
+        if slow and not slow:is_closing() then slow:close() end
         resume() -- the own tree watches again whatever is still there
         done(results)
       end)
