@@ -10,7 +10,8 @@
 ---     it fails on another file system than the trash, too.
 ---   * Windows: only a file, and only with a second hard link beside it while the program runs. A move into the bin
 ---     keeps both links; after a delete the one beside becomes the file again (`trash.guard`). A folder and a symlink
----     have no such safety, so they are left alone; so is everything on a Windows drive seen from WSL.
+---     have no such safety, so they are left alone; so is everything on a network drive, and on a Windows drive seen
+---     from WSL.
 
 local platform = require("filetree.util.platform")
 local trash = require("filetree.features.fileops.trash.platform")
@@ -48,7 +49,7 @@ function M.possible(path)
   if platform.is_wsl() and trash.wsl_windows_side(path) then return false end
   if platform.is_windows() then
     local stat = uv.fs_lstat(path)
-    return path:match("^[/\\][/\\]") == nil and stat ~= nil and stat.type == "file"
+    return stat ~= nil and stat.type == "file" and guard.counts_links(path)
   end
   local dir = platform.is_mac() and mac_trash() or xdg.dir()
   local here = device(vim.fs.dirname(path))

@@ -72,6 +72,10 @@ local function with_ui(there)
 end
 
 local undo = require("filetree.features.fileops.trash.undo")
+local local_drive = true
+require("filetree.features.fileops.trash.guard").counts_links = function()
+  return local_drive
+end
 
 ---`rel` with the content "OLD" goes to the trash, as a tool of the XDG trash does it.
 local function trash(rel)
@@ -365,6 +369,15 @@ t.eq(
   { "file: NEW", {} }
 )
 vim.uv.fs_link = real_link
+local_drive = false
+taken(kinds[1])
+t.eq("a network drive with a letter: restored", press(), true)
+t.eq(
+  "... the other one stays, the program is not asked",
+  { what(aside()), sent },
+  { "file: NEW", {} }
+)
+local_drive = true
 local recycle = require("filetree.features.fileops.trash.recycle")
 t.eq("a network path has no trash", recycle.possible("//server/share/x"), false)
 system = "wsl"

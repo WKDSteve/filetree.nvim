@@ -224,18 +224,23 @@ or many, also on a Windows drive seen from WSL:
   runs. When it would have been lost it is put back.
 - A folder, a symlink, or a file where there are no hard links (exFAT) is only
   sent when the drive is sure to have a bin: a local fixed drive (as Windows
-  reports it) whose bin is not switched off. When that cannot be found out it
-  stays where it is.
-  Two gaps remain for these: a folder larger than the bin, and a USB hard disk,
-  which Windows reports as fixed.
+  reports it) whose bin is not switched off, and is large enough for a file.
+  When that cannot be found out it stays where it is.
+- On a network drive and from WSL the number of links can be out of date. A
+  file is only sent there like a folder, so on a network drive never without
+  the question, and when it is not clear what became of it the second link
+  stays and the message names it.
+
+Two gaps remain: a folder larger than the bin, and a folder on a USB hard disk,
+which Windows reports as fixed.
 
 What stays is then listed in one question, "Delete for good?", with "Cancel"
 focused. The other button only opens a line in which `delete` has to be typed, so
 no key pressed for the tree in the meantime can answer it. Without that word, or
 without a UI to ask in, it stays and the message says why. The same when something
 else lies there by the time the word is typed (another file or folder, or the file
-was written to). This question also
-comes with `confirm = false`. What is deleted that way has no `U`.
+was written to). This question also comes with `confirm = false`. What is deleted
+that way has no `U`.
 
 `U` only brings back the item of that very delete. The trash holds files of
 every folder, so a name alone never decides: Windows and Linux are asked for
