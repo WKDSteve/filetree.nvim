@@ -250,13 +250,14 @@ end
 function M.setup(config, adapter)
   if not config.enabled then return end
   if not adapter or adapter.name ~= "neotree" then return end
-  _adapter = adapter
 
   -- The hard pin needs &winfixbuf (0.10+); the redirect does not, so the
   -- feature is useful on older builds too now.
   _hard_pin = config.winfixbuf == true and has_winfixbuf()
 
   M.teardown()
+  -- after the teardown, which forgets it
+  _adapter = adapter
 
   _augroup = au.group("filetree_sidebar_guard", true)
 
