@@ -230,6 +230,9 @@ local function confirm(path)
   return answer == 1
 end
 
+-- A question that opens later than this after the key press comes unasked: other keys are being pressed by then.
+local LATE_MS = 250
+
 -- How many names a question lists.
 local MAX_NAMES = 5
 
@@ -499,6 +502,7 @@ end
 local function confirm_popup(path, cb, require_symlink)
   local name = vim.fn.fnamemodify(path, ":t")
   local pending = 2
+  local pressed = vim.uv.now()
   ---@type FiletreeRef[]?
   local incoming_refs
   -- The reference search could not see everything (cut short, or a file it could not read): the
@@ -529,12 +533,15 @@ local function confirm_popup(path, cb, require_symlink)
       )
     end
 
+    vim.uv.update_time()
+    local late = vim.uv.now() - pressed > LATE_MS
     local has_refs = #incoming_refs > 0
     local has_assets = #deletable_assets > 0
 
     if not has_refs and not has_assets then
       ui_confirm({
         title = " Trash ",
+        unprompted = late,
         body = info_body(path),
         question = confirm_question(path),
         on_choice = function(yes)
@@ -654,6 +661,7 @@ local function confirm_popup(path, cb, require_symlink)
       end
       ui_confirm({
         title = " Trash ",
+        unprompted = late,
         body = info_body(path),
         question = confirm_question(path, string.format(" (%s)", table.concat(parts, "; "))),
         on_choice = function(yes)
@@ -730,7 +738,7 @@ local function confirm_popup(path, cb, require_symlink)
       else
         cb(false)
       end
-    end)
+    end, { unprompted = true, default = #options }) -- its buttons begin with "Delete", and `dd` is quickly typed
   end
 
   refs.for_delete({ path }, nil, function(found, lower_bound)

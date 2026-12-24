@@ -528,7 +528,8 @@ end
 ---@param entry TrashEntry
 ---@param older TrashEntry?  The one "Skip" goes on with.
 ---@param cb fun(accepted: boolean, skip: boolean?)
-local function ask_replace(entry, older, cb)
+---@param late boolean  It had to wait for the restore before it: other keys are being pressed by now.
+local function ask_replace(entry, older, cb, late)
   local target = entry.original_path
   local what = vim.fn.isdirectory(target) == 1 and "folder" or "file"
   local fate = "What is there now stays beside it under a new name: there is no trash for it."
@@ -551,10 +552,17 @@ local function ask_replace(entry, older, cb)
       { "No", "Yes", "Skip" }, -- the first is focused
       function(choice)
         cb(choice == "Yes", choice == "Skip")
-      end
+      end,
+      { unprompted = late, default = 1 }
     )
   end
-  ui_confirm({ title = " Undo ", body = { shown }, question = question, on_choice = cb })
+  ui_confirm({
+    title = " Undo ",
+    body = { shown },
+    question = question,
+    on_choice = cb,
+    unprompted = late,
+  })
 end
 
 ---Restore the last trashed item, in the background: returns at once, `cb(ok, err, entry)` follows
@@ -578,6 +586,7 @@ function M.restore_last(cb)
     return nil
   end
   local job
+  local late = M.busy()
   ---@param release fun()
   function job(release)
     -- the newest entry when it is this one's turn: the one before may have taken its own off
@@ -616,7 +625,7 @@ function M.restore_last(cb)
         )
       )
       finished(false, "the original place is taken")
-    end)
+    end, late)
   end
   _queue[#_queue + 1] = job
   pump()

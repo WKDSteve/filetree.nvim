@@ -854,7 +854,8 @@ local function offer_repair(link_path, candidates, on_done)
       function(choice)
         if choice == DELETE_CHOICE then delete_via_trash(link_path) end
         on_done()
-      end
+      end,
+      { unprompted = true, default = 2 } -- it comes when the search is done
     )
     return
   end

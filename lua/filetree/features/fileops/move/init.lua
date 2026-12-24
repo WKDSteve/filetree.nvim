@@ -264,7 +264,8 @@ local function run_with_conflict_check(plan, scan_result)
         return
       end
       run(plan, choice, scan_result)
-    end
+    end,
+    { unprompted = true } -- it comes when the reference scan is done
   )
 end
 
