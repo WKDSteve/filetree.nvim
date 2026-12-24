@@ -1629,10 +1629,10 @@ whole delete. What had no history entry, because there was no trash for it (or
 `mode = "permanent"`), is named: by the delete itself and again by `U`. A `U`
 pressed while the assets are still going brings back what is gone by then and
 stops the rest from being deleted. An asset that is with the trash program at
-that moment still goes; it is named, stays part of that delete, and the next `U`
-brings it back. `max_history` counts items, but never cuts such a delete in two:
-it leaves the history as a whole, and the newest one stays whole even when it is
-larger.
+that moment still goes; it is named, stays part of that delete, and the next
+`U` brings it back. `max_history` counts items, but never cuts such a delete
+in two: it leaves the history as a whole, and the newest one stays whole even
+when it is larger.
 
 A last delete that cannot go back does not block the ones before it: the
 question described next then has a third answer, "Skip", which goes on with
@@ -1680,12 +1680,18 @@ When something links to the file being deleted, the plain yes/no becomes a
 chooser — Delete + remove refs (blanks the dangling links to `REF!`),
 Inspect first (pick which ones), Delete, keep refs, Cancel. Backing out of the
 pick (`<Esc>`; in the quickfix fallback close the list or `:Filetree mdrefs
-cancel`) deletes nothing and brings the chooser back. Undoing such a delete
-with `U` restores the `REF!` markers along with the file. See References. For
-a large batch, the reference rewrite can still be in flight when `U` fires —
-undo does not wait for it. `U` still restores the file immediately; if the
-rewrite finishes after that, a warning names how many references it touched
-and points at `:Filetree refs undo` to revert those separately.
+cancel`) deletes nothing and brings the chooser back. The same chooser comes,
+without any dangling link, when assets would go with the file
+(Cascade-delete-assets); Inspect first then lists them: `<CR>` ticks or
+unticks an asset and takes the action of the last two rows (Trash file + n
+asset(s), Back), `<Esc>` leads back with nothing deleted, and the list takes
+no key for half a second after it opens. With `mode = "permanent"` it says
+Delete permanently and wants `delete` typed. Undoing such a delete with `U`
+restores the `REF!` markers along with the file. See References. For a large
+batch, the reference rewrite can still be in flight when `U` fires — undo
+does not wait for it. `U` still restores the file immediately; if the rewrite
+finishes after that, a warning names how many references it touched and points
+at `:Filetree refs undo` to revert those separately.
 
 `:Filetree trash dry-run` covers that reference rewrite too, not just the
 delete: it reports what would be marked and writes nothing. It is the one part

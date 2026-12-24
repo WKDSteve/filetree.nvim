@@ -2817,8 +2817,9 @@ end
 -- ── trash: cascade-delete-assets — orphaned asset offered and deleted ───────
 -- Step 3 of the cascade-delete-assets feature: a markdown file that links
 -- to an image under assets/ which nothing else references has no INCOMING
--- refs of its own, so this must still trigger the chooser (asset-only, no
--- "Inspect first" branch) and, on confirm, cascade-delete the asset too.
+-- refs of its own, so this must still trigger the chooser ("Inspect first"
+-- leads to the checklist of the assets, see trash_asset_picker_spec.lua) and,
+-- on confirm, cascade-delete the asset too.
 do
   local tmp = (TMP_ROOT .. "/units-trash-asset-delete"):gsub("\\", "/")
   vim.fn.delete(tmp, "rf")
@@ -2890,14 +2891,9 @@ do
     tostring(select_prompt)
   )
   check(
-    "trash+assets: no 'Inspect first' offered when there are no incoming refs",
-    select_choices ~= nil
-      and (function()
-        for _, c in ipairs(select_choices) do
-          if c == "Inspect first" then return false end
-        end
-        return true
-      end)()
+    "trash+assets: 'Inspect first' is offered without incoming refs too",
+    select_choices ~= nil and vim.tbl_contains(select_choices, "Inspect first"),
+    vim.inspect(select_choices)
   )
   eq("trash+assets: victim file removed", vim.fn.filereadable(victim), 0)
   eq("trash+assets: the orphaned asset was cascade-deleted too", vim.fn.filereadable(asset), 0)
