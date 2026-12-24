@@ -215,7 +215,7 @@ function M.save()
   -- edited store alike, so it is dropped rather than trusted.
   if root and root ~= "" then
     local nroot = normkey(root)
-    if nroot == "" or not is_subpath(nroot, key) then root = nil end
+    if nroot == "" or not is_subpath(nroot, key, { realpath = false }) then root = nil end
   end
 
   _sessions[key] = {
@@ -250,7 +250,9 @@ function M.restore()
     -- future write path that skips M.save() (a hand-edited store, a script).
     if type(entry.root) == "string" and entry.root ~= "" and _adapter.set_root then
       local nroot = normkey(entry.root)
-      if nroot ~= "" and is_subpath(nroot, key) then pcall(_adapter.set_root, entry.root) end
+      if nroot ~= "" and is_subpath(nroot, key, { realpath = false }) then
+        pcall(_adapter.set_root, entry.root)
+      end
     end
 
     -- Restore expanded dirs. A persisted snapshot is untrusted (SEC-33):

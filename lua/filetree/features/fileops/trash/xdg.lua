@@ -6,6 +6,8 @@
 --- are both there, one of them renamed. Which item is which is therefore only known from the records, never from
 --- the names.
 
+local path_util = require("filetree.util.path")
+
 local uv = vim.uv or vim.loop
 
 local M = {}
@@ -73,9 +75,7 @@ end
 function M.find(paths, since, till)
   local dir = M.dir()
   local best, best_at, best_written
-  local ok, iter, state, first = pcall(vim.fs.dir, dir .. "/info")
-  if not ok then return nil end
-  for name in iter, state, first do
+  for name in path_util.entries(dir .. "/info") do
     local stem = name:match("^(.+)%.trashinfo$")
     local info = dir .. "/info/" .. name
     local path, deleted = nil, nil
