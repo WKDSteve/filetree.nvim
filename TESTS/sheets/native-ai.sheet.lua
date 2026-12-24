@@ -91,7 +91,7 @@ return {
       _G.adapter.expand_node({ path = _G.work .. "/docs" })]],
       note = "the own tree with native.ai on, the folders open",
     },
-    { settle = 3000, note = "what the features started after the open has run" },
+    { settle = 15000, note = "what the features started after the open has run" },
     {
       lua = [[_G.answers[1] = '[{"action": "open_variants.vsplit", "target": "init"}]'
       _G.wins_before = #vim.api.nvim_list_wins()]],

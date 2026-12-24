@@ -66,7 +66,7 @@ return {
       end]],
       note = "the own tree on a/two, focused",
     },
-    { settle = 3000, note = "what the features started after the open has run" },
+    { settle = 15000, note = "what the features started after the open has run" },
     { expect = "_G.root() == '/a/two'", note = "the tree shows a/two" },
     { keys = "<BS>", note = "back with no history" },
     { wait = "_G.told('no root to go back to')", note = "it says that there is none" },

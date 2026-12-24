@@ -52,6 +52,7 @@ return {
           if line:find(name, 1, true) then return group end
         end
       end]],
+      timeout = 60000, -- git is started several times
       note = "a repository with one commit (the commit is the sheet's preparation); src/kept.lua changed, src/fresh.lua new",
     },
     {

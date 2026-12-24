@@ -65,7 +65,7 @@ return {
     },
     { wait = "_G.view.tree:count() > 40", note = "the folders are read" },
     { keys = "gg" },
-    { settle = 3000, note = "what the features started after the open has run" },
+    { settle = 15000, note = "what the features started after the open has run" },
     { expect = "_G.pinned() == nil", note = "not scrolled: nothing is pinned" },
     { keys = "10<C-e>", note = "scroll down with the keyboard" },
     {

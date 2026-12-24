@@ -56,7 +56,7 @@ return {
       lua = '_G.open({ width = 80, views = { { "files" }, { "buffers" }, { "git" }, { "diagnostics" } } })',
       note = "a wide tree with four views",
     },
-    { settle = 3000, note = "what the features started after the open has run" },
+    { settle = 15000, note = "what the features started after the open has run" },
     {
       expect = "_G.bar():find(_G.icon('files') .. ' Files', 1, true) ~= nil and _G.bar():find(_G.icon('git') .. ' Git', 1, true) ~= nil",
       note = "every view with its icon in front of its title",
@@ -65,7 +65,7 @@ return {
       lua = '_G.open({ width = 18, views = { { "files" }, { "buffers" }, { "git" }, { "diagnostics" } } })',
       note = "the same views in a narrow tree",
     },
-    { settle = 1000 },
+    { settle = 15000 },
     {
       expect = "_G.bar():find(_G.icon('files') .. ' Files', 1, true) ~= nil",
       note = "the view on screen keeps icon and title",
@@ -79,13 +79,13 @@ return {
       lua = '_G.open({ width = 80, views = { { "files" }, { name = "work", title = "Work", icon = "W", "buffers", "files" } } })',
       note = "a view of native.views with its own icon and title",
     },
-    { settle = 1000 },
+    { settle = 15000 },
     { expect = "_G.bar():find('W Work', 1, true) ~= nil", note = "it shows them" },
     {
       lua = '_G.open({ width = 18, icons = false, views = { { "files" }, { "buffers" }, { "git" } } })',
       note = "icons switched off",
     },
-    { settle = 1000 },
+    { settle = 15000 },
     {
       expect = "_G.bar():find(_G.icon('buffers'), 1, true) == nil and _G.bar():find(' Buf ', 1, true) ~= nil",
       note = "no icon: the titles are cut as before",

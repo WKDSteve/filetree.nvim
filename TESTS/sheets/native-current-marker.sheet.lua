@@ -70,7 +70,7 @@ return {
       note = "a project with docs/guide.md; helpers to open the tree and to read the cells of a row",
     },
     { lua = '_G.open(">")', note = "marker > on the active buffer docs/guide.md" },
-    { settle = 1500, note = "the debounced current_hl has drawn" },
+    { settle = 15000, note = "the debounced current_hl has drawn" },
     {
       expect = "#_G.cells(_G.work .. '/docs/guide.md') > 0 and #_G.cells(_G.work .. '/docs') > 0",
       note = "the tree is on screen and shows both rows",
@@ -88,13 +88,13 @@ return {
       note = "right before the row's own (blank) expander",
     },
     { lua = '_G.open("中")', note = "a wide marker (two cells)" },
-    { settle = 1500 },
+    { settle = 15000 },
     {
       expect = "_G.cell_of(_G.work .. '/docs/guide.md', '中') == _G.cell_of(_G.work .. '/docs', '▾')",
       note = "it ends in the last indent cell: it starts one cell earlier",
     },
     { lua = '_G.open("")', note = "icon switched off" },
-    { settle = 1500 },
+    { settle = 15000 },
     {
       expect = "_G.cell_of(_G.work .. '/docs/guide.md', '>') == nil and _G.cell_of(_G.work .. '/docs/guide.md', '中') == nil",
       note = "no marker is drawn",

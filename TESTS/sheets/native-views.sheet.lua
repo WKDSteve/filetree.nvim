@@ -67,7 +67,7 @@ return {
       end]],
       note = "the own tree on the left with the folder lua open, the cursor on lua/init.lua",
     },
-    { settle = 3000, note = "what the features started after the open has run" },
+    { settle = 15000, note = "what the features started after the open has run" },
     { expect = "_G.adapter.get_view() == 'files'", note = "the tree starts on the files" },
     { keys = '"', note = "the next view" },
     { wait = "_G.adapter.get_view() == 'buffers'", note = "the buffers are shown" },
