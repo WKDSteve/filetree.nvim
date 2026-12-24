@@ -259,6 +259,21 @@ has_bin = true
 t.eq("a fixed drive: no question", delete({ "c/dir" }), { asked = 0, left = {}, undo = 1 })
 t.eq("... the script asked for the drive", scripts[1]:find("Test-Bin 'C'", 1, true) ~= nil, true)
 t.eq("... without a double quote", scripts[1]:find('"', 1, true), nil)
+-- PowerShell runs on Windows only: here it is the text that is held to "in doubt, no bin"
+local test_bin =
+  scripts[1]:match("^.-function Test%-Bin.-return %$true } catch { return %$false } }; ")
+t.eq("... every failure in it is a no", select(2, (test_bin or ""):gsub("catch", "")), 1)
+t.eq("... one way to a yes, the last", select(2, (test_bin or ""):gsub("return %$true", "")), 1)
+t.eq(
+  "... no error is passed over",
+  (test_bin or "SilentlyContinue"):find("SilentlyContinue", 1, true),
+  nil
+)
+t.eq(
+  "... a volume that cannot be named is a no",
+  (test_bin or ""):find("$LASTEXITCODE -ne 0 -or $volume -notmatch", 1, true) ~= nil,
+  true
+)
 
 -- a file system without hard links: a file is no safer than a folder
 local real_link = vim.uv.fs_link

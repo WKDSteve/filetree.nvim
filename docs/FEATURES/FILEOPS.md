@@ -224,7 +224,8 @@ or many, also on a Windows drive seen from WSL:
   runs. When it would have been lost it is put back.
 - A folder, a symlink, or a file where there are no hard links (exFAT) is only
   sent when the drive is sure to have a bin: a local fixed drive (as Windows
-  reports it) whose bin is not switched off. Otherwise it stays where it is.
+  reports it) whose bin is not switched off. When that cannot be found out it
+  stays where it is.
   Two gaps remain for these: a folder larger than the bin, and a USB hard disk,
   which Windows reports as fixed.
 
