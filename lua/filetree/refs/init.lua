@@ -35,6 +35,7 @@ local own_links = require("filetree.refs.own_links")
 local assets = require("filetree.refs.assets")
 local usage = require("filetree.refs.usage")
 local ftpath = require("filetree.util.path")
+local pathutil = require("filetree.refs.pathutil")
 local notify = require("filetree.util.notify").create("[filetree.refs]")
 
 local M = {}
@@ -348,6 +349,48 @@ function M.scan(paths, opts, cb)
   M.prefetch(paths, opts).await(cb)
 end
 
+---@internal
+---Where the file a reference stands in is now: it may be one of the moved ones itself, or lie in a
+---moved folder. The deepest moved path decides (a folder and a file in it, both renamed).
+---@param file string
+---@param moves table<string, string>  old path → new path
+---@return string
+local function file_after(file, moves)
+  local best
+  for old in pairs(moves) do
+    if (not best or #old > #best) and pathutil.under(file, old) then best = old end
+  end
+  return best and pathutil.remap_under(file, best, moves[best]) or file
+end
+
+---@internal
+---One entry per place: a file and the folder it lies in, both renamed, each name the same link, and
+---only the more specific one knows where the file is now. `own` (edits of `own_links`) gives way to
+---`refs` in the same place.
+---@param refs FiletreeRef[]
+---@param own FiletreeRef[]?
+---@return FiletreeRef[]
+local function one_per_place(refs, own)
+  local out, at = {}, {}
+  local function add(ref, may_replace)
+    local place = ("%s\0%d\0%d"):format(ref.file, ref.line, ref.col or 0)
+    local i = (ref.col or 0) > 0 and at[place] or nil
+    if not i then
+      out[#out + 1] = ref
+      at[place] = #out
+    elseif may_replace and #(ref.source or "") > #(out[i].source or "") then
+      out[i] = ref
+    end
+  end
+  for _, ref in ipairs(refs) do
+    add(ref, true)
+  end
+  for _, ref in ipairs(own or {}) do
+    add(ref, false)
+  end
+  return out
+end
+
 -- ── Resolve ───────────────────────────────────────────────────────────────────
 
 ---Set `new_target` on every ref of a scan result, given what moved where.
@@ -377,6 +420,8 @@ function M.resolve(result, moves, opts)
     local skip_lsp = opts.lsp_handled and _cfg.prefer_lsp and not (provider and provider.lsp_exempt)
 
     if new_path and plan and not skip_lsp then
+      -- before `retarget`: a relative target is counted from the file it stands in
+      ref.file = file_after(ref.file, moves)
       local ok, target = pcall(plan.retarget, ref, new_path)
       if ok and type(target) == "string" and target ~= "" and target ~= ref.target then
         ref.new_target = target
@@ -387,7 +432,7 @@ function M.resolve(result, moves, opts)
     end
   end
 
-  return out, unresolved
+  return one_per_place(out), unresolved
 end
 
 -- ── High-level flows ──────────────────────────────────────────────────────────
@@ -456,13 +501,7 @@ function M.handle_result(result, moves, opts, done)
     -- apply under is whichever side actually has edits when only one does;
     -- with both present they only reach this branch by already sharing one.
     if #own_edits == 0 or #resolved == 0 or own_mode == incoming_mode then
-      local combined = {}
-      for _, r in ipairs(resolved) do
-        combined[#combined + 1] = r
-      end
-      for _, r in ipairs(own_edits) do
-        combined[#combined + 1] = r
-      end
+      local combined = one_per_place(resolved, own_edits)
       local mode = #own_edits == 0 and incoming_mode or own_mode
       ui.apply_with_confirmation(
         combined,
