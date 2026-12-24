@@ -102,8 +102,8 @@ can't race cwd_sync's reveal of the file it just opened.
 `require("filetree").feature("cwd_sync").pause(5000)` pauses manually.
 
 A file of another project than the one the open tree shows moves the cwd only:
-the tree keeps its root while `features.auto_reveal.follow_root` is unset (see
-[Auto Reveal](NAVIGATION.md#auto-reveal)). A tree plugin that follows the cwd or
+the tree keeps its root while `features.auto_reveal.follow_root` is unset, and
+for every file when it is `false` (see [Auto Reveal](NAVIGATION.md#auto-reveal)). A tree plugin that follows the cwd or
 the buffer by itself is not held back by this.
 
 Whether `reveal` should be `true` or `false` depends on the adapter: neo-tree

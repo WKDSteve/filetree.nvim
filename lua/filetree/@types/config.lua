@@ -487,7 +487,7 @@
 ---@field ignore_ft?    string[]  Filetypes that never trigger reveal.
 ---@field only_if_open? boolean   Only reveal when tree window is visible (default true).
 ---@field sync_on_enter? boolean  Move the tree cursor onto the current file's node when the tree window is entered (default true).
----@field follow_root?  boolean   Unset (default): a file outside the tree's root leaves the tree alone. true: re-root the tree for it. Unset, cwd_sync leaves the tree alone for a file of another project too. false: never re-root, not even for `:Filetree reveal` or a root provider's narrower root.
+---@field follow_root?  boolean   Unset (default): a file outside the tree's root leaves the tree alone. true: re-root the tree for it. Unset, cwd_sync leaves the tree alone for a file of another project too. false: never re-root (cwd_sync neither, while the tree is open), not even for `:Filetree reveal` or a root provider's narrower root.
 
 -- ── lsp_diagnostics ──────────────────────────────────────────────────────────
 
