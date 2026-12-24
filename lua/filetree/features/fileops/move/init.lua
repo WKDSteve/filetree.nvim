@@ -163,15 +163,12 @@ local function run(plan, resolution, scan_result)
     -- counted as an error and skipped. A flag rather than `dst = nil`, so the
     -- collision handling below still works on a plain string.
     local skip = false
+    local replacing = false -- "Overwrite": something at `dst` has to make room
     -- A case-only rename resolves to the source itself: not a real collision,
     -- and clearing it (the "Overwrite" path) would delete the source.
     if conflict.exists(dst) and not case_clash.is_alias(op.src, dst) then
       if resolution == "Overwrite" then
-        if not conflict.remove_existing(dst) then
-          notify.error("Could not clear existing target: " .. path.relative(dst))
-          errors = errors + 1
-          skip = true
-        end
+        replacing = true
       elseif resolution == "Keep both" then
         local dir = path.parent(dst)
         dst = dir
@@ -186,7 +183,15 @@ local function run(plan, resolution, scan_result)
 
     if not skip then
       hooks.emit("before_move", { src = op.src, dst = dst })
-      local ok, err = mutate.move(op.src, dst)
+      local function move()
+        return mutate.move(op.src, dst)
+      end
+      local ok, err
+      if replacing then
+        ok, err = conflict.replace(dst, move)
+      else
+        ok, err = move()
+      end
       hooks.emit("after_move", { src = op.src, dst = dst, ok = ok == true })
       if not ok then
         -- EBUSY: name the holder (own cwd, or process name and PID) instead of a bare errno

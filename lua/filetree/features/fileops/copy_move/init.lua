@@ -34,7 +34,7 @@ local tree_attach = require("filetree.util.tree_attach")
 local buffer = require("filetree.util.buffer")
 local confirm_choice = require("filetree.util.confirm_choice")
 local ui_confirm = require("filetree.util.confirm")
--- Destination-collision helpers (exists / remove_existing / unique_name) and
+-- Destination-collision helpers (exists / replace / unique_name) and
 -- the shared move-with-retry, both also used by the `move` feature.
 local conflict = require("filetree.util.conflict")
 -- Case-insensitive-FS guard. On Windows/macOS a copy into a name that differs
@@ -282,11 +282,20 @@ end
 ---`after_copy` with the outcome.
 ---@param src string
 ---@param dst string
+---@param replacing boolean  `dst` exists and is to be replaced (see `conflict.replace`)
 ---@return integer rc
 ---@return string? err
-local function do_copy(src, dst)
+local function do_copy(src, dst, replacing)
   hooks.emit("before_copy", { src = src, dst = dst })
-  local rc, err = do_copy_impl(src, dst)
+  local rc, err
+  if replacing then
+    local ok, why = conflict.replace(dst, function()
+      return copy_tree.copy(src, dst)
+    end)
+    rc, err = ok and 0 or 1, why
+  else
+    rc, err = do_copy_impl(src, dst)
+  end
   hooks.emit("after_copy", { src = src, dst = dst, ok = rc == 0 })
   return rc, err
 end
@@ -295,17 +304,26 @@ end
 ---Move `src` to the already-resolved destination `dst`.
 ---@param src string
 ---@param dst string
+---@param replacing boolean  `dst` exists and is to be replaced (see `conflict.replace`)
 ---@return integer rc    0 on success, 1 on failure
 ---@return string? dst   the destination path actually used, when rc == 0
 ---@return string? err   the libuv-style failure reason, when rc == 1 (e.g. a
 ---  Windows sharing lock that outlasted `mutate.move`'s own retries — a
 ---  file-explorer window, an indexer or an AV scan still holding the source
 ---  open — see the "silent no-op" bug this return value fixes below)
-local function do_move(src, dst)
+local function do_move(src, dst, replacing)
   -- Windows sharing-lock retry and the cross-drive EXDEV fallback both live in
   -- util.mutate, shared with rename_batch/move/smart_rename.
   hooks.emit("before_move", { src = src, dst = dst })
-  local ok, err = mutate.move(src, dst)
+  local function move()
+    return mutate.move(src, dst)
+  end
+  local ok, err
+  if replacing then
+    ok, err = conflict.replace(dst, move)
+  else
+    ok, err = move()
+  end
   hooks.emit("after_move", { src = src, dst = dst, ok = ok == true })
   if ok then return 0, dst end
   return 1, nil, err
@@ -401,6 +419,7 @@ local function do_paste_impl(dst_dir, conflict_mode, overrides)
         dst = dst_dir .. "/" .. name
       end
 
+      local replacing = false -- "Overwrite": something at `dst` has to make room
       -- Pasted into the folder it already lies in: the target IS the source, so
       -- "Overwrite" would delete the very file it is about to copy. There is
       -- nothing to do, unless "Keep both" asks for a duplicate.
@@ -425,11 +444,7 @@ local function do_paste_impl(dst_dir, conflict_mode, overrides)
             local ok_s, safety = require("filetree.features").load("safety")
             if ok_s and safety then pcall(safety.before_delete, dst) end
           end
-          if not conflict.remove_existing(dst) then
-            notify.error("Could not clear existing target: " .. dst)
-            errors = errors + 1
-            dst = nil
-          end
+          replacing = true
         elseif conflict_mode == "Keep both" then
           local is_dir = vim.fn.isdirectory(e.path) == 1
           dst = dst_dir .. "/" .. conflict.unique_name(dst_dir, name, claimed, is_dir)
@@ -445,7 +460,7 @@ local function do_paste_impl(dst_dir, conflict_mode, overrides)
 
       if dst then
         if e.op == "copy" then
-          local rc, err = do_copy(e.path, dst)
+          local rc, err = do_copy(e.path, dst, replacing)
           if rc ~= 0 then
             notify_transfer_failure(e.path, dst, err)
             errors = errors + 1
@@ -454,7 +469,7 @@ local function do_paste_impl(dst_dir, conflict_mode, overrides)
             copied_moves[e.path] = dst
           end
         else
-          local rc, moved_dst, err = do_move(e.path, dst)
+          local rc, moved_dst, err = do_move(e.path, dst, replacing)
           if rc ~= 0 or not moved_dst then
             notify_transfer_failure(e.path, dst, err)
             errors = errors + 1
