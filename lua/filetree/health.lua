@@ -513,6 +513,7 @@ function M.check()
     { mod = "images", label = "images.nvim (preview image backend, works on native Windows)" },
     { mod = "image", label = "image.nvim (preview image backend, Kitty protocol terminals)" },
     { mod = "gopath", label = "gopath.nvim (link_create repair: broken-link target search)" },
+    { mod = "nui.tree", label = "nui.nvim (tree_integrity: guard for neo-tree's tree)" },
     { mod = "netman", label = "netman.nvim (remote sources in the source switcher)" },
     { mod = "gitsuite", label = "gitsuite.nvim (diff and blame in the git view, `gd` / `gB`)" },
   }

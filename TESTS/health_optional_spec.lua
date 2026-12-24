@@ -70,6 +70,10 @@ for _, l in ipairs(lines) do
   if l:find("gitsuite.nvim (diff and blame", 1, true) then saw_gitsuite = true end
 end
 check("the optional-dependencies section is reported", saw_optional)
+check(
+  "nui.nvim (tree_integrity) has its line",
+  table.concat(lines, "\n"):find("nui.nvim (tree_integrity", 1, true) ~= nil
+)
 check("markdown.nvim is not listed as an optional dependency", not saw_markdown)
 check("gitsuite.nvim, which the git view loads, has its line", saw_gitsuite)
 
