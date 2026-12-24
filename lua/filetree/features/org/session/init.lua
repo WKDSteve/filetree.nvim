@@ -29,6 +29,11 @@ local M = {}
 --- Counts the restores asked for and the ones called off: a restore waits 100 ms for the tree, and
 --- runs only when nothing newer came in between.
 local _restore_gen = 0
+--- The restore under way: its project, and until when (`vim.uv.hrtime`) it counts as such. An adapter
+--- does not call back when another navigation took the place of the restore, hence the limit.
+---@type { key: string, till: integer }?
+local _restoring = nil
+local RESTORE_LIMIT_NS = 5e9
 --- The restore on the first attach of the tree has run, or was called off.
 local _auto_restored = false
 
@@ -188,6 +193,8 @@ function M.save()
   if not _adapter then return end
 
   local key = project_key()
+  -- The tree shows a part of what is being restored: the store has all of it.
+  if _restoring and _restoring.key == key and vim.uv.hrtime() < _restoring.till then return end
   local before = _sessions[key]
   if type(before) ~= "table" or before.adapter ~= _adapter.name then before = nil end
 
@@ -239,6 +246,7 @@ end
 ---@internal
 ---@param entry table  One project of the store.
 local function restore_view(entry)
+  _restoring = nil
   local winid = _adapter.get_winid and _adapter.get_winid() or -1
   if winid <= 0 or not vim.api.nvim_win_is_valid(winid) then return end
 
@@ -271,6 +279,7 @@ function M.restore()
 
   _restore_gen = _restore_gen + 1
   local gen = _restore_gen
+  _restoring = { key = key, till = vim.uv.hrtime() + RESTORE_LIMIT_NS }
   vim.defer_fn(function()
     -- called off (`skip_restore`) or overtaken by a later restore while it waited
     if gen ~= _restore_gen or not _adapter then return end
@@ -316,6 +325,7 @@ end
 ---`:FiletreeSessionRestore` and `restore()` keep working: this only stops what nobody asked for.
 function M.skip_restore()
   _restore_gen = _restore_gen + 1
+  _restoring = nil
   _auto_restored = true
 end
 

@@ -192,6 +192,39 @@ do
   vim.cmd("bwipeout!")
 end
 
+-- Saving while a restore is under way does not replace what is being restored ----------------
+do
+  local function saved()
+    return #select(2, next(read_store(store))).expanded
+  end
+  expanded = { "a", "b" }
+  session.save()
+  local arrived
+  adapter.expand_paths = function(_, on_done)
+    arrived = on_done
+    return true, true
+  end
+  expanded = { "a" } -- one of two folders is open by now
+  session.restore()
+  session.save()
+  check("save right after restore(): the store stays", saved() == 2, saved())
+  vim.wait(2000, function()
+    return arrived ~= nil
+  end, 5)
+  session.save()
+  check("... also while the folders open in the background", saved() == 2, saved())
+  arrived()
+  session.save()
+  check("... and after that it saves again", saved() == 1, saved())
+  session.restore()
+  session.skip_restore()
+  expanded = {}
+  session.save()
+  check("a restore that was called off does not hold it back", saved() == 0, saved())
+  adapter.expand_paths = nil
+  session.clear_all()
+end
+
 -- A restore somebody else took over is called off --------------------------------------------
 do
   expanded = { "a" }
