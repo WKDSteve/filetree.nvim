@@ -20,6 +20,7 @@ return {
         end)
       end
       vim.o.hidden = true
+      vim.o.fileformats = "unix" -- a file of one line without an end is a "dos" one on Windows otherwise
       B.edit("a.txt", "A2") B.edit("b.txt", "B2")]],
       note = "a.txt and b.txt changed, b.txt in the editor window",
     },

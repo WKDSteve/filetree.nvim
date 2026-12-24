@@ -68,7 +68,10 @@ return {
     { keys = [[:Filetree copy stem<CR>]] },
     { wait = [[B.took("a")]] },
     { keys = [[:Filetree copy uri<CR>]] },
-    { wait = [[B.took("file://<P>/docs/a.md")]] },
+    {
+      wait = [[B.took("file://" .. (B.dir:sub(1, 1) == "/" and "" or "/") .. "<P>/docs/a.md")]],
+      note = "three slashes before a drive letter, too",
+    },
     { keys = [[:Filetree copy project_root<CR>]] },
     { wait = [[B.took("<P>")]] },
     { keys = [[:Filetree copy project_relative<CR>]] },
