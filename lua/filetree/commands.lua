@@ -209,7 +209,10 @@ local TREE = {
   safety = {
     list = function(_)
       local f = ft("safety")
-      if f then f.list_backups() end
+      if not f then return end
+      local files = f.list_backups()
+      if #files == 0 then return notify.info("No safety backups") end
+      notify.info(("Safety backups (%d):\n  %s"):format(#files, table.concat(files, "\n  ")))
     end,
     ["dry-run"] = function(_)
       local f = ft("safety")
