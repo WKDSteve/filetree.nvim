@@ -401,6 +401,19 @@ local function do_paste_impl(dst_dir, conflict_mode, overrides)
         dst = dst_dir .. "/" .. name
       end
 
+      -- Pasted into the folder it already lies in: the target IS the source, so
+      -- "Overwrite" would delete the very file it is about to copy. There is
+      -- nothing to do, unless "Keep both" asks for a duplicate.
+      if
+        dst
+        and conflict_mode ~= "Keep both"
+        and ftpath.slashify(dst) == ftpath.slashify(e.path)
+      then
+        notify.info("Nothing to do, already there: " .. ftpath.relative(dst))
+        skipped = skipped + 1
+        dst = nil
+      end
+
       -- `is_alias`: `dst` resolves to the item's own source (case-only match on
       -- a case-insensitive FS). Never route that through the conflict handling
       -- — "Overwrite" would `delete(dst, "rf")` the source. A cut lands as a
