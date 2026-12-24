@@ -345,6 +345,11 @@ local function collect(entries)
 end
 collect(require("filetree.integrations.menu").items())
 local shown = table.concat(names, "\n")
+t.eq(
+  "the menu offers to check it out",
+  shown:find("Check the folder out again", 1, true) ~= nil,
+  true
+)
 t.eq("... and nothing for a file", {
   shown:find("Copy", 1, true),
   shown:find("Rename", 1, true),
