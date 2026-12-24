@@ -42,6 +42,27 @@ if vim.fn.has("win32") == 0 then
   t.eq("a dangling link holds its name", vim.uv.fs_readlink(t.path("link/dangling")), "nowhere")
 end
 
+-- somebody else takes the name while the reference scan runs
+local refs = require("filetree.refs")
+local real_prefetch = refs.prefetch
+refs.prefetch = function(...)
+  local handle = real_prefetch(...)
+  return {
+    await = function(cb)
+      t.put("race/new", { "THEIRS" })
+      handle.await(cb)
+    end,
+  }
+end
+t.put("race/old", { "MINE" })
+rename({ "race/old" }, { "new" })
+refs.prefetch = real_prefetch
+t.eq(
+  "a name taken since the check is not replaced",
+  { t.cat("race/new"), t.cat("race/old") },
+  { "THEIRS", "MINE" }
+)
+
 -- ── one line per item ─────────────────────────────────────────────────────────
 
 t.put("s/keep", { "K" })
@@ -100,7 +121,6 @@ if vim.fn.has("win32") == 0 then
 end
 
 -- the question about the references is answered after the buffer was closed
-local refs = require("filetree.refs")
 local real_handle, finish = refs.handle_result, nil
 refs.handle_result = function(_, _, _, done)
   finish = done

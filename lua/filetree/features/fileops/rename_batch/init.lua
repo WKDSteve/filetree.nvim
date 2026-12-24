@@ -144,7 +144,14 @@ local function run_plan(plan, on_done)
       return a.src < b.src
     end)
     for _, op in ipairs(order) do
-      local ok, err = mutate.move(op.src, op.dst)
+      local ok, err
+      -- The names were free when the plan was checked. Since then the confirmation and the reference
+      -- scan went by, and a rename replaces what lies there without a word.
+      if conflict.exists(op.dst) and not case_clash.is_alias(op.src, op.dst) then
+        ok, err = false, "the target exists by now"
+      else
+        ok, err = mutate.move(op.src, op.dst)
+      end
       if not ok then
         -- EBUSY: name the holder (own cwd, or process name and PID) instead of a bare errno
         local rel_src, rel_dst = path.relative(op.src), path.relative(op.dst)

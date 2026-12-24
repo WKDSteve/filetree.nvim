@@ -104,6 +104,19 @@ end
 rename("n1.ts", "n2.ts")
 t.eq("nor does one that is shutting down", there("n2.ts"), true)
 
+-- the name was free when it was typed, and is taken when the server answers
+silent.request = function(_, _, _, handler)
+  t.put("n3.ts", { "THEIRS" })
+  handler(nil, nil)
+  return true
+end
+rename("n2.ts", "n3.ts")
+t.eq("a file that came to lie there meanwhile stays", t.cat("n3.ts"), "THEIRS")
+t.eq("... and so does the one to be renamed", there("n2.ts"), true)
+t.answer = "Overwrite"
+rename("n2.ts", "n3.ts")
+t.eq("with Overwrite it is replaced", vim.uv.fs_stat(t.path("n2.ts")), nil)
+
 -- ── a dangling link ───────────────────────────────────────────────────────────
 
 if vim.fn.has("win32") == 0 then

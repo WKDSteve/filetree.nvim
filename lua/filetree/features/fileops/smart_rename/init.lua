@@ -172,7 +172,8 @@ end
 ---@param scan_result FiletreeRefScanResult|nil  References captured BEFORE the
 ---  rename (via `refs.prefetch`), so every link style resolved against the old
 ---  location.
-local function do_rename(old_path, new_path, scan_result)
+---@param overwrite boolean  The user agreed to replace what lies at `new_path`.
+local function do_rename(old_path, new_path, scan_result, overwrite)
   if _cfg.dry_run then
     notify.info(
       string.format(
@@ -191,6 +192,17 @@ local function do_rename(old_path, new_path, scan_result)
   end
 
   lsp_will_rename(old_path, new_path, function(edits)
+    -- A server may take its time, and the name was free when it was typed: a file that came to lie
+    -- there meanwhile is not replaced unasked.
+    if
+      not overwrite
+      and conflict.exists(new_path)
+      and not case_clash.is_alias(old_path, new_path)
+    then
+      notify.error("Rename failed: the target exists by now: " .. path.relative(new_path))
+      return
+    end
+
     -- Apply workspace edit from LSP (reference updates) before the move
     for _, e in ipairs(edits) do
       pcall(vim.lsp.util.apply_workspace_edit, e.edit, e.encoding)
@@ -285,9 +297,10 @@ function M.rename_current()
       new_name = path.slashify(new_name) -- accept "/" or "\" if renaming into a subdir
       local new_path = dir .. "/" .. new_name
 
-      local function proceed()
+      ---@param overwrite boolean
+      local function proceed(overwrite)
         refs_handle.await(function(result)
-          do_rename(old_path, new_path, result)
+          do_rename(old_path, new_path, result, overwrite)
         end)
       end
 
@@ -297,13 +310,13 @@ function M.rename_current()
         -- Only the case changed: `new_path` and `old_path` are the same entry
         -- on this filesystem. Not a real collision — mutate.move() (uv.fs_rename)
         -- re-cases it in place.
-        proceed()
+        proceed(false)
       elseif exists then
         confirm_choice("'" .. new_name .. "' exists.", { "Overwrite", "Cancel" }, function(choice)
-          if choice == "Overwrite" then proceed() end
+          if choice == "Overwrite" then proceed(true) end
         end)
       else
-        proceed()
+        proceed(false)
       end
     end,
   })
