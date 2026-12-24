@@ -63,7 +63,7 @@ Everything CI runs, plus the manual pass it cannot.
 | [`rename_batch_spec.lua`](rename_batch_spec.lua) | unit: the batch rename: what is typed into its buffer is what happens on disk |
 | [`refs_moved_file_spec.lua`](refs_moved_file_spec.lua) | unit: a reference in a file that is moved in the same step as its target |
 | [`refs_apply_bytes_spec.lua`](refs_apply_bytes_spec.lua) | unit: rewriting a reference changes the reference and no other byte (CRLF, BOM, last line) |
-| [`smart_rename_lsp_spec.lua`](smart_rename_lsp_spec.lua) | unit: the edits language servers send for a rename (stand-in clients): offset encoding, several servers, a silent one |
+| [`smart_rename_lsp_spec.lua`](smart_rename_lsp_spec.lua) | unit: the edits language servers send for a rename (stand-in clients): offset encoding, several servers, a silent one, an edit without a version, and one that fails or is applied by half (the question, what the message names, no UI) |
 | [`late_questions_spec.lua`](late_questions_spec.lua) | unit: questions that delete or overwrite and come when some work is done (`move`, the repair of a link, `d` after a slow scan, a `U` that had to wait) do not take a key meant for the tree |
 | [`exact_buffer_spec.lua`](exact_buffer_spec.lua) | unit: "the buffer of this file" is that one, not one whose name contains it |
 | [`safety_backup_spec.lua`](safety_backup_spec.lua) | unit: the backups before a destructive operation: two of one name in one second, `max_backups` per file, the line of `:checkhealth` |

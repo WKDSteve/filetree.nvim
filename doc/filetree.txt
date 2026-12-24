@@ -1535,6 +1535,11 @@ Whatever the language server does not rewrite — markdown links always, plus
 that is always, since lua_ls never implements `workspace/willRenameFiles`) —
 is picked up by the reference engine.
 
+When an edit of a language server cannot be applied, the file is not renamed
+unasked: a message names the server, the reason and the files changed by now,
+and one question follows, "Cancel" (default) or "Rename the file only". What is
+changed already stays so. Without a UI the file is not renamed.
+
 Keymaps: r
 
 Module: lua/filetree/features/fileops/smart_rename/

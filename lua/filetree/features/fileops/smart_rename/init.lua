@@ -5,6 +5,9 @@
 --- workspace/willRenameFiles → (file move) → workspace/didRenameFiles
 --- protocol sequence so that servers can update cross-file references.
 ---
+--- When a server's edit cannot be applied, nothing further is changed and the
+--- user is asked once whether to rename the file only (see `do_rename`).
+---
 --- Falls back gracefully when no LSP servers support file renames. Everything
 --- an LSP client did *not* rewrite — markdown links always, plus require()/
 --- import statements whenever no workspace edit was applied (which, for Lua,
@@ -98,13 +101,18 @@ local function uri(fname)
   return vim.uri_from_fname(fname)
 end
 
+---@class Filetree.SmartRename.Edit
+---@field edit table  The `WorkspaceEdit`.
+---@field encoding string
+---@field server string  The name of the client.
+
 ---@internal
 ---Send willRenameFiles to all supporting clients. Hands over the edits to apply, one per client that
 ---sent one, each with that client's offset encoding: the columns of an edit mean nothing without it,
 ---and two servers' edits (both lists of changes) cannot be merged key by key.
 ---@param old_path string
 ---@param new_path string
----@param cb fun(edits: { edit: table, encoding: string }[])
+---@param cb fun(edits: Filetree.SmartRename.Edit[])
 local function lsp_will_rename(old_path, new_path, cb)
   local params = make_rename_files_params(uri(old_path), uri(new_path))
   local clients = {}
@@ -134,8 +142,19 @@ local function lsp_will_rename(old_path, new_path, cb)
   for _, client in ipairs(clients) do
     local sent = client:request("workspace/willRenameFiles", params, function(err, result)
       if answered then return end
-      if not err and type(result) == "table" and next(result) ~= nil then
-        edits[#edits + 1] = { edit = result, encoding = client.offset_encoding or "utf-16" }
+      if err then
+        notify.warn(
+          ("%s refused to update the references, renaming without them: %s"):format(
+            client.name or "?",
+            type(err) == "table" and err.message or tostring(err)
+          )
+        )
+      elseif type(result) == "table" and next(result) ~= nil then
+        edits[#edits + 1] = {
+          edit = result,
+          encoding = client.offset_encoding or "utf-16",
+          server = client.name or "?",
+        }
       end
       one_done()
     end)
@@ -169,13 +188,56 @@ end
 -- ── Core rename ───────────────────────────────────────────────────────────────
 
 ---@internal
+---Apply the edits of the servers one after the other and stop at the first that fails: what comes
+---after it would only change more files for a rename that may not happen.
+---@param edits Filetree.SmartRename.Edit[]
+---@return string? problem  Which server failed, and why.
+---@return string[] changed  Every file changed by now, also by the servers before it.
+local function apply_edits(edits)
+  local changed = {}
+  for _, e in ipairs(edits) do
+    local err, files = workspace_edit.apply(e.edit, e.encoding)
+    for _, file in ipairs(files) do
+      if not vim.list_contains(changed, file) then changed[#changed + 1] = file end
+    end
+    if err then return ("%s could not update the references: %s"):format(e.server, err), changed end
+  end
+  return nil, changed
+end
+
+---Files the question names; the message before it names all of them.
+local ASK_FILES = 5
+
+---@internal
+---@param files string[]
+---@param max integer?
+---@return string  One line per file, with a line of its own in front; "" for none.
+local function changed_list(files, max)
+  if #files == 0 then return "" end
+  local lines = { "\nAlready changed (they stay so):" }
+  for i, file in ipairs(files) do
+    if max and i > max then
+      lines[#lines + 1] = ("  ... and %d more"):format(#files - max)
+      break
+    end
+    local buf = buffer.find_by_path(file)
+    local unsaved = buf ~= -1 and vim.bo[buf].modified
+    lines[#lines + 1] = "  " .. path.relative(file) .. (unsaved and " (not saved)" or "")
+  end
+  return table.concat(lines, "\n")
+end
+
+local FILE_ONLY = "Rename the file only"
+
+---@internal
 ---@param old_path string
 ---@param new_path string
 ---@param scan_result FiletreeRefScanResult|nil  References captured BEFORE the
 ---  rename (via `refs.prefetch`), so every link style resolved against the old
 ---  location.
 ---@param overwrite boolean  The user agreed to replace what lies at `new_path`.
-local function do_rename(old_path, new_path, scan_result, overwrite)
+---@param done fun(err: string?)  Called once: nil when the file is renamed.
+local function do_rename(old_path, new_path, scan_result, overwrite, done)
   if _cfg.dry_run then
     notify.info(
       string.format(
@@ -184,7 +246,7 @@ local function do_rename(old_path, new_path, scan_result, overwrite)
         vim.fn.fnamemodify(new_path, ":t")
       )
     )
-    return
+    return done(nil)
   end
 
   -- Safety backup
@@ -193,27 +255,22 @@ local function do_rename(old_path, new_path, scan_result, overwrite)
     if ok_s and safety then pcall(safety.before_move, old_path, new_path) end
   end
 
-  lsp_will_rename(old_path, new_path, function(edits)
-    -- A server may take its time, and the name was free when it was typed: a file that came to lie
-    -- there meanwhile is not replaced unasked.
-    if
-      not overwrite
-      and conflict.exists(new_path)
-      and not case_clash.is_alias(old_path, new_path)
-    then
-      notify.error("Rename failed: the target exists by now: " .. path.relative(new_path))
-      return
+  -- A server may take its time, and so may the user before a question; the name was free when it was
+  -- typed. A file that came to lie there meanwhile is not replaced unasked.
+  local function taken()
+    if overwrite or not conflict.exists(new_path) or case_clash.is_alias(old_path, new_path) then
+      return false
     end
+    local msg = "Rename failed: the target exists by now: " .. path.relative(new_path)
+    notify.error(msg)
+    done(msg)
+    return true
+  end
 
-    -- Apply workspace edit from LSP (reference updates) before the move
-    for _, e in ipairs(edits) do
-      pcall(function()
-        vim.lsp.util.apply_workspace_edit(workspace_edit.normalized(e.edit), e.encoding)
-      end)
-    end
-
+  ---@param lsp_handled boolean  The servers have rewritten their references.
+  local function move(lsp_handled)
     -- Synchronous rather than an async uv.fs_rename callback: we are already on
-    -- the main loop here (the un-scheduled apply_workspace_edit above depends
+    -- the main loop here (the un-scheduled workspace edit before it depends
     -- on that), which is exactly what the retry backoff's vim.wait needs — so
     -- the post-rename work runs inline instead of hopping through vim.schedule.
     hooks.emit("before_move", { src = old_path, dst = new_path })
@@ -223,6 +280,7 @@ local function do_rename(old_path, new_path, scan_result, overwrite)
       -- EBUSY: name the holder (own cwd, or process name and PID) instead of a bare errno
       require("filetree.util.lock_hint").explain(err, old_path, function(msg)
         notify.error("Rename failed: " .. msg)
+        done("Rename failed: " .. msg)
       end)
       return
     end
@@ -242,6 +300,7 @@ local function do_rename(old_path, new_path, scan_result, overwrite)
           vim.fn.fnamemodify(new_path, ":t")
         )
       )
+      done(nil)
     end
 
     -- Everything that pointed at the old path: markdown links, require()s,
@@ -253,11 +312,37 @@ local function do_rename(old_path, new_path, scan_result, overwrite)
     if scan_result then
       refs.handle_result(scan_result, { [old_path] = new_path }, {
         op = "rename",
-        lsp_handled = #edits > 0,
+        lsp_handled = lsp_handled,
       }, finish)
     else
       finish()
     end
+  end
+
+  lsp_will_rename(old_path, new_path, function(edits)
+    if taken() then return end
+
+    -- Apply workspace edit from LSP (reference updates) before the move
+    local problem, changed = apply_edits(edits)
+    if not problem then return move(#edits > 0) end
+
+    local name = vim.fn.fnamemodify(old_path, ":t")
+    local msg = ("%s is not renamed: %s"):format(name, problem)
+    notify.error(msg .. changed_list(changed))
+    if #vim.api.nvim_list_uis() == 0 then return done(msg .. changed_list(changed)) end
+    -- "Cancel" first: the answer of a stray <CR>, in the kit and in a plain vim.ui.select
+    confirm_choice(
+      ("%s\n%s\nRename the file although its references may stay as they are?"):format(
+        problem,
+        changed_list(changed, ASK_FILES)
+      ),
+      { "Cancel", FILE_ONLY },
+      function(choice)
+        if choice ~= FILE_ONLY then return done(msg .. changed_list(changed)) end
+        if not taken() then move(false) end
+      end,
+      { unprompted = true, default = 1 }
+    )
   end)
 end
 
@@ -275,7 +360,13 @@ function M.stem_end(name, is_dir)
   return dot - 1
 end
 
-function M.rename_current()
+---Ask for a new name for the node under the cursor and rename it.
+---
+---`on_done` is called once when a name was given: with nil when the file is renamed, else with the reason.
+---Without a UI nothing can be asked: a rename whose references a server could not update does not happen.
+---@param on_done? fun(err: string?)
+function M.rename_current(on_done)
+  local done = on_done or function() end
   if not _adapter then return end
   local node = _adapter.get_current_node()
   if not node or not node.path then
@@ -306,7 +397,7 @@ function M.rename_current()
       ---@param overwrite boolean
       local function proceed(overwrite)
         refs_handle.await(function(result)
-          do_rename(old_path, new_path, result, overwrite)
+          do_rename(old_path, new_path, result, overwrite, done)
         end)
       end
 
@@ -319,7 +410,8 @@ function M.rename_current()
         proceed(false)
       elseif exists then
         confirm_choice("'" .. new_name .. "' exists.", { "Overwrite", "Cancel" }, function(choice)
-          if choice == "Overwrite" then proceed(true) end
+          if choice == "Overwrite" then return proceed(true) end
+          done("Rename cancelled: the target exists: " .. path.relative(new_path))
         end)
       else
         proceed(false)
