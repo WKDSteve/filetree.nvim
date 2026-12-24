@@ -490,6 +490,293 @@ r = classify("alias/doc.md")
 t.eq("a link to a document takes nothing along", { r.offered, r.kept }, { {}, {} })
 symlink.is_link = real_is_link
 
+-- ── other spellings of a name ───────────────────────────────────────────────
+---`dir/doc.md` linking `assets/<name>`, and `line` in `referrer`: classified with and without ripgrep.
+local function spelled(dir, name, referrer, line, label, offered)
+  t.put(dir .. "/.luarc.json", { "{}" })
+  t.put(dir .. "/assets/" .. name, { "PNG" })
+  t.put(dir .. "/doc.md", { "![a](<assets/" .. name .. ">)" })
+  t.put(dir .. "/" .. referrer, { line })
+  local want = offered and { { name }, {} } or { {}, { name } }
+  t.eq(label, offered_and_kept(classify(dir .. "/doc.md")), want)
+  t.eq(
+    label .. " (without ripgrep)",
+    offered_and_kept(without_rg(function()
+      return classify(dir .. "/doc.md")
+    end)),
+    want
+  )
+end
+spelled("e-amp", "a&b.png", "page.html", '<img src="assets/a&amp;b.png">', "an entity for &: kept")
+spelled(
+  "e-dec",
+  "it's.png",
+  "page.html",
+  '<img src="assets/it&#39;s.png">',
+  "a decimal entity: kept"
+)
+spelled("e-hex", "it's.png", "page.html", '<img src="assets/it&#x27;s.png">', "a hex entity: kept")
+spelled(
+  "b-under",
+  "foo_bar.png",
+  "o.md",
+  "![x](assets/foo\\_bar.png)",
+  "an escaped underscore: kept"
+)
+spelled("b-paren", "a(1).png", "o.md", "![x](assets/a\\(1\\).png)", "escaped parentheses: kept")
+spelled(
+  "p-part",
+  "ü(1).png",
+  "o.html",
+  '<img src="assets/%C3%BC(1).png">',
+  "encoded in part: kept"
+)
+spelled(
+  "p-low",
+  "ü(1).png",
+  "o.html",
+  '<img src="assets/%c3%bc(1).png">',
+  "... with small hex digits: kept"
+)
+spelled(
+  "u-nfd-name",
+  "grün.png",
+  "o.html",
+  '<img src="assets/grün.png">',
+  "a decomposed name, composed text: kept"
+)
+spelled(
+  "u-nfc-name",
+  "grün.png",
+  "o.html",
+  '<img src="assets/grün.png">',
+  "a composed name, decomposed text: kept"
+)
+spelled(
+  "u-other",
+  "мой.png",
+  "o.html",
+  '<img src="assets/мой.png">',
+  "another script, decomposed text: kept"
+)
+spelled(
+  "u-none",
+  "a(1).png",
+  "o.md",
+  "another.png, a(2).png, ba(1).png",
+  "other names: offered",
+  true
+)
+spelled(
+  "u-none2",
+  "grün.png",
+  "o.html",
+  "a green.png and a gr.png",
+  "another umlaut name: offered",
+  true
+)
+spelled(
+  "tex",
+  "shot.png",
+  "paper.tex",
+  "\\includegraphics[width=3cm]{shot}",
+  "LaTeX without the extension: kept"
+)
+spelled(
+  "tex-path",
+  "shot.png",
+  "sec/a.tex",
+  "\\includegraphics{../assets/shot}",
+  "... with a path: kept"
+)
+spelled(
+  "tex-umlaut",
+  "grün.png",
+  "paper.tex",
+  "\\includegraphics{grün}",
+  "... a decomposed stem: kept"
+)
+spelled(
+  "tex-other",
+  "shot.png",
+  "paper.tex",
+  "\\includegraphics{screenshot}",
+  "... another stem: offered",
+  true
+)
+spelled(
+  "tex-md",
+  "shot.png",
+  "o.md",
+  "a set {shot} of braces",
+  "... a stem outside LaTeX: offered",
+  true
+)
+
+-- a spelled link to another file of the name is that file's, a spelled link to the asset is a link
+---`dir/doc.md` linking `assets/<name>`, a second `other/<name>`, and `line` in `dir/o.md`.
+local function two_of(dir, name, line)
+  t.put(dir .. "/.luarc.json", { "{}" })
+  t.put(dir .. "/assets/" .. name, { "PNG" })
+  t.put(dir .. "/other/" .. name, { "PNG" })
+  t.put(dir .. "/doc.md", { "![a](<assets/" .. name .. ">)" })
+  t.put(dir .. "/o.md", { line })
+  return classify(dir .. "/doc.md")
+end
+t.eq(
+  "an escaped link to another file: offered",
+  offered_and_kept(two_of("o-under", "foo_bar.png", "![x](other/foo\\_bar.png)")),
+  { { "foo_bar.png" }, {} }
+)
+t.eq(
+  "an entity in a link to another file: offered",
+  offered_and_kept(two_of("o-amp", "a&b.png", '<img src="other/a&amp;b.png">')),
+  { { "a&b.png" }, {} }
+)
+t.eq(
+  "a partly encoded link to another file: offered",
+  offered_and_kept(two_of("o-part", "ü(1) x.png", '<img src="other/%c3%bc(1)%20x.png">')),
+  { { "ü(1) x.png" }, {} }
+)
+t.eq(
+  "an escaped link to the asset: linked",
+  two_of("l-under", "foo_bar.png", "![x](assets/foo\\_bar.png)").why,
+  "referenced"
+)
+t.eq(
+  "an entity in a link to the asset: linked",
+  two_of("l-amp", "a&b.png", '<img src="assets/a&amp;b.png">').why,
+  "referenced"
+)
+
+-- macOS finds a composed spelling of a decomposed name (and the other way round): one file under two
+-- spellings is told by its identity. A hard link stands in for that here.
+t.put("same/.luarc.json", { "{}" })
+t.put("same/assets/shot.png", { "PNG" })
+t.put("same/other/keep.md", { "" })
+assert((vim.uv or vim.loop).fs_link(t.path("same/assets/shot.png"), t.path("same/other/shot.png")))
+t.put("same/doc.md", { "![a](assets/shot.png)" })
+t.put("same/o.md", { "![x](other/shot.png)" })
+t.eq("a link to the same file by another path", classify("same/doc.md").why, "referenced")
+
+-- a label naming the asset over a link to a file that only folds to the same name
+t.put("lbl/.luarc.json", { "{}" })
+t.put("lbl/assets/grün.png", { "PNG" })
+t.put("lbl/other/grön.png", { "PNG" })
+t.put("lbl/doc.md", { "![a](assets/grün.png)" })
+t.put("lbl/o.md", { "![grün.png](other/grön.png)" })
+t.eq("a label over another umlaut name: kept", offered_and_kept(classify("lbl/doc.md")), {
+  {},
+  { "grün.png" },
+})
+
+spelled(
+  "tex-spaces",
+  "shot.png",
+  "paper.tex",
+  "\\includegraphics{ shot }",
+  "LaTeX with spaces: kept"
+)
+
+spelled(
+  "f-dec",
+  "é.png",
+  "o.html",
+  '<img src="assets/&#233;.png">',
+  "a name of one foreign letter as an entity: kept"
+)
+spelled(
+  "f-pct",
+  "é.png",
+  "o.md",
+  "![x](assets/%c3%a9\\.png)",
+  "... percent-encoded before an escaped dot: kept"
+)
+spelled("f-none", "é.png", "o.md", "a photo.png and e.png", "... other names: offered", true)
+spelled(
+  "b-plain",
+  "my-shot.png",
+  "o.md",
+  "![x](assets/my\\-shot\\.png)",
+  "an escaped dot and hyphen: kept"
+)
+spelled(
+  "f-punct",
+  "(e\204\129).png",
+  "o.html",
+  '<img src="assets/(é).png">',
+  "a foreign letter between signs, decomposed on disk: kept"
+)
+
+-- ripgrep has to take every pattern: a refused one would fall back to the walk, unseen
+if vim.fn.executable("rg") == 1 then
+  t.put("rx/.luarc.json", { "{}" })
+  local names = { "a(1) [x] {y}+$^.png", "é.png", "grün.png", "a&b#c~d-e.png", "plain.png" }
+  local links = {}
+  for i, name in ipairs(names) do
+    t.put("rx/assets/" .. name, { "PNG" })
+    links[i] = "![a](<assets/" .. name .. ">)"
+  end
+  t.put("rx/doc.md", links)
+  local real_list, walked = scan.list_tree, 0
+  scan.list_tree = function(...)
+    walked = walked + 1
+    return real_list(...)
+  end
+  local taken = classify("rx/doc.md")
+  scan.list_tree = real_list
+  t.eq("ripgrep takes the patterns", { walked, taken.kept, taken.why }, { 0, {}, "" })
+end
+
+-- a short name without its extension is no reason to read every file
+t.put("short/.luarc.json", { "{}" })
+t.put("short/assets/a.png", { "PNG" })
+t.put("short/doc.md", { "![a](assets/a.png)" })
+t.put("short/prose.md", { "what a day for a walk" })
+if vim.fn.executable("rg") == 1 then
+  local engine = require("filetree.refs.mentions")
+  local real_lines, read = engine.disk_lines, false
+  engine.disk_lines = function(file)
+    read = read or file:match("prose%.md$") ~= nil
+    return real_lines(file)
+  end
+  t.eq("a short name is offered", offered_and_kept(classify("short/doc.md")), { { "a.png" }, {} })
+  t.eq("... and prose is not read for it", read, false)
+  engine.disk_lines = real_lines
+end
+
+t.eq(
+  "entities a Windows name cannot show",
+  require("filetree.refs.mentions").plain("A&quot;b&lt;c&gt;d&apos;e"),
+  "A\"b<c>d'e"
+)
+
+-- the columns behind the replacements are those of the line as it stands
+do
+  local line = "a%20b&amp;c\\_d end"
+  local plain, from, to = require("filetree.refs.mentions").plain(line)
+  local columns = {}
+  for _, at in ipairs({ 1, 2, 3, 4, 5, 6, 7, 9 }) do
+    columns[#columns + 1] = line:sub(from(at), to(at))
+  end
+  t.eq("spelled characters are undone", plain, "a b&c_d end")
+  t.eq("... each from its columns", columns, { "a", "%20", "b", "&amp;", "c", "\\_", "d", "e" })
+end
+
+-- git's warnings are read, so it has to say them in English
+git.run = function(_, opts)
+  local english = opts.env ~= nil and opts.env.LC_ALL == "C"
+  return {
+    ok = true,
+    code = 0,
+    stdout = "",
+    stderr = english and "warning: could not open directory 'sub/': Permission denied\n"
+      or "Warnung: Konnte Verzeichnis 'sub/' nicht öffnen: Permission denied\n",
+  }
+end
+t.eq("git is asked in English", select(2, scan.git_listing(t.path("shut"), 1000)), true)
+git.run = real_run
+
 -- ── `d` ───────────────────────────────────────────────────────────────────────
 trash.setup({ enabled = true, confirm = true }, t.adapter)
 
