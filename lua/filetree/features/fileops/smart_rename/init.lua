@@ -33,6 +33,7 @@ local confirm_choice = require("filetree.util.confirm_choice")
 -- (`Telemetry` → `TELEMETRY`) makes `isdirectory(new_path)` report a bogus
 -- collision, because the OS folds the new spelling onto the existing entry.
 local case_clash = require("filetree.util.case_clash")
+local conflict = require("filetree.util.conflict")
 local path = require("filetree.util.path")
 local buffer = require("filetree.util.buffer")
 -- Cross-file references (markdown links, require()/import statements) are the
@@ -79,6 +80,10 @@ M.SCHEMA = {
 ---@type FiletreeAdapter?
 local _adapter = nil
 
+---How long a rename waits for the language servers (ms). One that hangs or was stopped never answers,
+---and the rename would never happen.
+M.LSP_TIMEOUT_MS = 10000
+
 -- ── LSP helpers ───────────────────────────────────────────────────────────────
 
 ---@internal
@@ -114,15 +119,33 @@ local function lsp_will_rename(old_path, new_path, cb)
 
   local pending = #clients
   local edits = {}
+  local answered = false
+  local function finish()
+    if answered then return end
+    answered = true
+    cb(edits)
+  end
+  local function one_done()
+    pending = pending - 1
+    if pending == 0 then finish() end
+  end
   for _, client in ipairs(clients) do
-    client:request("workspace/willRenameFiles", params, function(err, result)
-      pending = pending - 1
+    local sent = client:request("workspace/willRenameFiles", params, function(err, result)
+      if answered then return end
       if not err and type(result) == "table" and next(result) ~= nil then
         edits[#edits + 1] = { edit = result, encoding = client.offset_encoding or "utf-16" }
       end
-      if pending == 0 then cb(edits) end
+      one_done()
     end)
+    -- a server that is shutting down takes no request and will not answer
+    if not sent then one_done() end
   end
+  if answered then return end
+  vim.defer_fn(function()
+    if answered then return end
+    notify.warn("A language server did not answer in time: renaming without its reference updates")
+    finish()
+  end, M.LSP_TIMEOUT_MS)
 end
 
 ---@internal
@@ -268,7 +291,8 @@ function M.rename_current()
         end)
       end
 
-      local exists = vim.fn.filereadable(new_path) == 1 or vim.fn.isdirectory(new_path) == 1
+      -- a dangling link holds its name as well
+      local exists = conflict.exists(new_path)
       if exists and case_clash.is_alias(old_path, new_path) then
         -- Only the case changed: `new_path` and `old_path` are the same entry
         -- on this filesystem. Not a real collision — mutate.move() (uv.fs_rename)
