@@ -67,4 +67,12 @@ if vim.fn.has("win32") == 0 then
   t.eq("a name with a blank in front, untouched, stays", t.ls("blank"), { " name" })
 end
 
+-- ── a folder and what lies in it ──────────────────────────────────────────────
+
+t.put("deep/dir/x.md", { "X" })
+t.put("deep/dir/z.md", { "Z" })
+rename({ "deep/dir", "deep/dir/x.md", "deep/dir/z.md" }, { "ordner", "y.md", "z.md" })
+t.eq("a folder and a file in it, both renamed", t.ls("deep/ordner"), { "y.md", "z.md" })
+t.eq("... and nothing failed", t.heard("Failed"), false)
+
 t.finish("rename_batch_spec")
