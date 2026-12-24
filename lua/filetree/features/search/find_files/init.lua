@@ -159,7 +159,10 @@ local function via_telescope(root)
       local actions = require("telescope.actions")
       local state = require("telescope.actions.state")
       map_fn("i", "<CR>", function(prompt_bufnr)
-        local sel = state.get_selected_entry()
+        -- Not state.get_selected_entry(): one global for all pickers, it still names the entry of the last one
+        -- until this list is there.
+        local picker = state.get_current_picker(prompt_bufnr)
+        local sel = picker and picker:get_selection()
         actions.close(prompt_bufnr)
         if sel then on_select(sel.path or (root .. "/" .. sel[1])) end
       end)
