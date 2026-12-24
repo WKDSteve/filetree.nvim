@@ -341,6 +341,39 @@ t.eq(
   "rewritten after the document went"
 )
 
+-- a drive without a Recycle Bin: the asset comes back, and only a yes deletes it for good. What
+-- was rewritten while the trash program had it is not what was checked, whatever the answer.
+local guard = package.loaded["filetree.features.fileops.trash.guard"]
+local plain_send = guard.send
+guard.send = function(paths, cb)
+  if not paths[1]:find("d-nobin/assets", 1, true) then return plain_send(paths, cb) end
+  t.put("d-nobin/assets/shot.png", { "rewritten while the trash program had it" })
+  cb({ { ok = false, err = "there is no trash for it", no_trash = "put back" } })
+end
+local asked_for_good = 0
+package.loaded["filetree.util.confirm_typed"] = function(_, _, cb)
+  asked_for_good = asked_for_good + 1
+  cb(true)
+end
+local real_uis = vim.api.nvim_list_uis
+vim.api.nvim_list_uis = function()
+  return { {} }
+end
+-- the trash feature captured `confirm_typed` when it was loaded
+package.loaded["filetree.features.fileops.trash"] = nil
+trash = require("filetree.features.fileops.trash")
+trash.setup({ enabled = true, confirm = true }, t.adapter)
+project("d-nobin")
+delete_doc("d-nobin")
+t.eq("no trash there: asked", asked_for_good, 1)
+t.eq(
+  "... a yes does not delete what changed",
+  t.cat("d-nobin/assets/shot.png"),
+  "rewritten while the trash program had it"
+)
+vim.api.nvim_list_uis = real_uis
+guard.send = plain_send
+
 trash.setup({ enabled = true, confirm = true, mode = "permanent" }, t.adapter)
 project("p-plain")
 delete_doc("p-plain")

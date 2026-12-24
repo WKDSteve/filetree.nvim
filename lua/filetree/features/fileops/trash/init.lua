@@ -355,8 +355,6 @@ local function send(paths, cb, require_symlink, still_ok)
               answer({ ok = false, err = "no longer a symlink" })
             elseif not asked_about[n] or not vim.deep_equal(identity(path), asked_about[n]) then
               answer({ ok = false, err = "it is not what the question was about any more" })
-            elseif still_ok and not still_ok() then
-              answer({ ok = false, err = "it changed after it was checked" })
             elseif why[n].no_trash == "unsure" then
               trash_platform.send(path, answer) -- maybe there is a bin after all
             else
