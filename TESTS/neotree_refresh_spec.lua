@@ -25,6 +25,14 @@ local function check(cond, msg)
   if not cond then error("FAIL " .. msg, 0) end
 end
 
+---Let the window of a refresh (60 ms) run out. Counted in steps, not read off the clock: on a machine that
+---holds the editor up, one `vim.wait(100)` is over before the timer that is due has had its turn.
+local function window_over()
+  for _ = 1, 15 do
+    vim.wait(10)
+  end
+end
+
 check(adapter.refresh() == true, "the first call of a burst refreshes at once and answers true")
 check(#calls == 1 and calls[1] == "filesystem", "the first call reached the manager immediately")
 for _ = 1, 5 do
@@ -46,10 +54,10 @@ end, 5)
 check(#calls == 2, "and no more after it: " .. #calls)
 
 -- a call after the window is a new burst
-vim.wait(100)
+window_over()
 adapter.refresh()
 check(#calls == 3, "a call after the window runs at once again: " .. #calls)
-vim.wait(100)
+window_over()
 
 -- a refresh while the tree is on its way to a node it was asked to reveal: the scan of the refresh would overwrite the
 -- folders the reveal has to open, so it waits until the reveal is drawn (neo-tree forgets the node then)
@@ -73,7 +81,7 @@ check(
   end, 5),
   "... but runs once the reveal is drawn: " .. #calls
 )
-vim.wait(150)
+window_over()
 check(#calls == 1, "... and only once: " .. #calls)
 
 -- a tree of another tab, or one whose window is closed, holds nothing up
@@ -82,7 +90,7 @@ for _, other in ipairs({ { tabid = -1 }, { winid = 999999 }, { name = "buffers" 
   calls = {}
   adapter.refresh()
   check(#calls == 1, "a reveal elsewhere does not delay the refresh: " .. vim.inspect(other))
-  vim.wait(100)
+  window_over()
 end
 
 -- a reveal that never ends does not cost the refresh
