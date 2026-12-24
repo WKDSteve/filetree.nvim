@@ -24,10 +24,11 @@ local M = {}
 ---@class Filetree.Sparse.Opts
 ---@field enabled? boolean  Show what a sparse checkout leaves out (default true).
 ---@field icon? string  The glyph of a hidden entry (default: a crossed-out eye, "◌" without a Nerd Font).
+---@field key? string|false  Checks out the folder under the cursor, after a question (default "gc"; false: no key, `:Filetree action sparse_checkout` stays).
 ---@field max_kb? integer  A file larger than this is not shown (default 1024).
 
 ---@type Filetree.Sparse.Opts
-local DEFAULTS = { enabled = true, max_kb = 1024 }
+local DEFAULTS = { enabled = true, key = "gc", max_kb = 1024 }
 ---@type Filetree.Sparse.Opts
 local options = vim.deepcopy(DEFAULTS)
 
@@ -302,8 +303,10 @@ end
 ---@param name string
 ---@return string
 function M.sentence(name)
-  return ("%s is not checked out (sparse checkout), so there is no file to work on. <CR> shows it"):format(
-    require("filetree.util.one_line")(name)
+  local key = options.key
+  return ("%s is not checked out (sparse checkout), so there is no file to work on. <CR> shows it%s"):format(
+    require("filetree.util.one_line")(name),
+    type(key) == "string" and key ~= "" and (", " .. key .. " checks its folder out") or ""
   )
 end
 

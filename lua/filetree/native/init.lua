@@ -36,7 +36,7 @@ local M = {}
 ---@field expand_all_max? integer  Folders "expand all" (`E`) opens at most; it says how many it left closed (default 200).
 ---@field sticky_parents? integer|false  While the tree is scrolled, the folders the top row lies in stay pinned on top: at most this many, the nearest ones (default 3; 0 or false: none).
 ---@field fs? { helper?: "auto"|false|string }  The helper process (`filetree.native.fs.helper`): `"auto"` (default) uses `stdpath("data")/filetree-helper/filetree-helper` when it is there and not on a machine with `NVIM_MACHINE_ROLE=workstation`; `false` never; a path uses that program.
----@field sparse_checkout? Filetree.Sparse.Opts  What a sparse checkout leaves out: shown dimmed, `<CR>` shows a file as it is in HEAD (default on; `{ enabled = false }`: not shown).
+---@field sparse_checkout? Filetree.Sparse.Opts  What a sparse checkout leaves out: shown dimmed, `<CR>` shows a file as it is in HEAD, `gc` checks a folder out after a question (default on; `{ enabled = false }`: not shown).
 ---@field views? (string|Filetree.Native.ViewSpec)[]  The views of the tree, in the order of the view bar: `{ "files" }` is one view with one source, `{ name = "work", "buffers", "git" }` one view with two sections (default: the files, then one view per registered source).
 
 ---One entry of `native.views`: the sources of the view as list items, and its name.

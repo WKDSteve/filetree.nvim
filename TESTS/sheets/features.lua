@@ -96,6 +96,12 @@ return {
     docs = "docs/FEATURES/BACKENDS.md",
   },
   {
+    id = "filetree.native-sparse-checkout",
+    title = "The own tree shows what a sparse checkout leaves out: CR shows the file from HEAD, d refuses, gc checks the folder out after a question",
+    surface = { "config:native.sparse_checkout" },
+    docs = "docs/FEATURES/BACKENDS.md",
+  },
+  {
     id = "filetree.trash",
     title = "d moves the node under the cursor (or the marked ones, in one process) to the system trash, U brings the last one back",
     surface = { "config:features.trash.keymap", "config:features.trash.keymap_undo" },

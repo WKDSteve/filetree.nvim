@@ -36,6 +36,12 @@ require("filetree").setup({
     expand_all_max = 200,     -- folders "expand all" (E) opens at most
     width_key = "e",          -- cycles the width of a side tree in three steps (false: no key)
     sticky_parents = 3,       -- folders pinned on top while the tree is scrolled (0 or false: none)
+    sparse_checkout = {       -- what a sparse checkout leaves out (see below)
+      enabled = true,         -- show it, dimmed; false: the tree is what is on disk
+      icon = nil,             -- its glyph (nil: a crossed-out eye, "◌" without a Nerd Font)
+      key = "gc",             -- checks the folder out again, after a question (false: no key)
+      max_kb = 1024,          -- a larger file is not shown
+    },
     views = nil,              -- which views there are; nil: files, the tree's sources, registered ones
     ai = { enabled = false }, -- words to tree actions through ai.nvim: see AI.md
     fs = { helper = "auto" }, -- the helper process: "auto" | false | a path (see "The helper process")
@@ -95,6 +101,46 @@ flowchart TB
   there, and nothing is computed, while the window shows the first row.
 - **State per tab.** What is open, the cursor, the sort order and the position
   belong to the view of a tab and survive closing its window.
+
+### What a sparse checkout leaves out
+
+In a repository with a [sparse checkout](https://git-scm.com/docs/git-sparse-checkout)
+the tree also shows the tracked files and folders that are not on disk: dimmed
+(highlights `FiletreeHidden`, `FiletreeHiddenIcon`), in their place among the
+others. git is asked in the background (`git ls-files`, one per work tree and
+again only after git wrote the index or the rules); a repository without a sparse
+checkout is told from its `.git` alone and starts no git at all.
+`native.sparse_checkout.enabled = false` turns it off. A linked worktree and a
+submodule count for themselves.
+
+- **Looking.** `<CR>` on a file shows it as it is in `HEAD`, in a read-only
+  buffer named `filetree-hidden://...` that `:w`, `:w!` and `:saveas` refuse to
+  write. Nothing is checked out, no filter or `textconv` of the repository runs,
+  nothing is fetched. For a binary file, one over `max_kb`, a symbolic link and a
+  submodule a message says what it is; of a Git LFS file the pointer is shown.
+- **Checking out.** `gc` (or `:Filetree action sparse_checkout`) runs `git
+  sparse-checkout add` for the folder under the cursor, for a file the folder it
+  lies in. It always asks, with *Cancel* focused, and refuses without a UI. The
+  rules there are stay:
+
+  | Mode | What `add` does |
+  | --- | --- |
+  | cone | adds the folder to the list of folders. The files that lie directly in the folders above it come back, too |
+  | non-cone | adds the rule `/a/b/` behind the others, with `*`, `?`, `[` and `\` in the name masked. A rule for something inside it still counts, so a part may stay hidden; a message says how much |
+
+  In both modes git drops comment lines from the rules file; the question says so.
+  With a file in the way that git does not track nothing is started: git would
+  leave the file alone, but count the ones it could not write as deleted. The
+  checkout itself runs the filters of the repository (LFS, line ends), as
+  `git checkout` does.
+- **Everything else is refused.** There is no file, so delete, rename, move, copy,
+  mark, search and every other key, command or menu entry that acts on the node
+  says so and does nothing.
+
+Only the files of the own tree show these entries: not a search, not the other
+views, not the other tree plugins. "Open every folder" (`E`) opens a hidden folder
+only when it was asked for on one. A sparse checkout switched on in the global git
+config, or in a file the config includes, is not seen.
 
 ### Following the disk
 
@@ -371,6 +417,7 @@ the same buffer.
 | `E` | open every folder below the one under the cursor, level by level, up to `native.expand_all_max`; it says how many it opened and how many it left closed |
 | `e` | cycle the width of a side tree: about 1/6, about 2/6 of the editor, then as wide as the longest visible name needs (never more than the editor leaves room for); per tab, kept over a refresh and a reopen; `native.width_key` changes or (`false`) removes the key |
 | `sw` | open the file in a window you pick |
+| `gc` | check the folder out again that a sparse checkout leaves out, after a question; only bound in a tree that shows such an entry (`native.sparse_checkout.key`) |
 | `q` | close the tree |
 
 ### One action table

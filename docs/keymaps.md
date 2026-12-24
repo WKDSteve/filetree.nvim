@@ -51,6 +51,7 @@ on it as on any backend.
 | `e` | cycle the width of a side tree: about 1/6 of the editor, about 2/6, then as wide as the longest visible name needs (at most the editor less 2 columns); then back to the first. The step is kept per tab (`native.width_key`, `false` for no key) |
 | `<LeftMouse>` | on a folder pinned on top (`native.sticky_parents`): put the cursor on it; anywhere else the click is Vim's |
 | `sw` | open the file in a window you pick (`ui.windowpicker`) |
+| `gc` | on an entry a sparse checkout leaves out: check its folder out again, after a question (`native.sparse_checkout.key`, `false` for no key). `<CR>` shows the file from `HEAD`; every other key that needs a file refuses |
 | `q` | close the tree |
 
 Every neo-tree default mapping and its answer on the own tree (same, moved, missing): [native-neotree-parity.md](native-neotree-parity.md).

@@ -74,6 +74,9 @@ require("filetree").setup({
   --   expand_all_max = 200,     -- folders `E` (expand all) opens at most
   --   width_key = "e",          -- cycles the width in three steps (false: no key)
   --   sticky_parents = 3,       -- folders pinned on top while scrolled (0/false: none)
+  --   sparse_checkout = {       -- what a sparse checkout leaves out, dimmed (BACKENDS.md)
+  --     enabled = true, icon = nil, key = "gc", max_kb = 1024,
+  --   },
   --   views = nil,              -- e.g. { { "files" }, { name = "work", "buffers", "git" } }
   --   ai = { enabled = false }, -- words to tree actions through ai.nvim (docs/FEATURES/AI.md)
   --   fs = { helper = "auto" }, -- the helper process: "auto" | false | a path (BACKENDS.md, "The helper process")
