@@ -186,7 +186,12 @@ end
 local function via_quickfix(refs, title, on_confirm, on_cancel, hint)
   local items = {}
   for _, r in ipairs(refs) do
-    items[#items + 1] = { filename = r.file, lnum = r.line, text = r.label or r.display }
+    items[#items + 1] = {
+      filename = r.file,
+      lnum = r.line,
+      text = r.label or r.display,
+      user_data = { filetree_ref = r.file },
+    }
   end
   list.qf(items, title, { action = "r" })
   local pending = { refs = refs, on_confirm = on_confirm, on_cancel = on_cancel }
@@ -227,7 +232,9 @@ function M.qf_confirm()
   for _, item in ipairs(remaining) do
     local ok, name = pcall(vim.api.nvim_buf_get_name, item.bufnr)
     if ok then
-      local key = path.slashify(name)
+      -- a link and what it leads to share one buffer, which has the name of only one of them
+      local own = type(item.user_data) == "table" and item.user_data.filetree_ref
+      local key = path.slashify(own or name)
       for _, r in ipairs(pending.refs) do
         if path.slashify(r.file) == key and r.line == item.lnum then
           kept[#kept + 1] = r

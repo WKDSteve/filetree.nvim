@@ -43,5 +43,25 @@ end
 t.eq("a folder is given", confirmed(t.path("assets"), first), { t.path("assets/a.png") })
 t.eq("with a slash at its end", confirmed(t.path("assets/"), first), { t.path("assets/a.png") })
 
+-- two names of one file: they share a buffer, and that has only one of the names
+assert(vim.uv.fs_link(t.path("assets/a.png"), t.path("assets/c.png")))
+local pair = { t.path("assets/a.png"), t.path("assets/c.png") }
+for _, name in ipairs({ "a.png", "c.png" }) do
+  t.eq(
+    "of two names of one file it is the one that is left: " .. name,
+    confirmed(t.path("assets"), function(row)
+      return row.text:find(name, 1, true) ~= nil
+    end),
+    { t.path("assets/" .. name) }
+  )
+end
+t.eq(
+  "and both when both are left",
+  confirmed(t.path("assets"), function(row)
+    return row.text:find("b.png", 1, true) == nil
+  end),
+  pair
+)
+
 vim.cmd.cd("/")
 t.finish("refs_unused_quickfix_spec")
