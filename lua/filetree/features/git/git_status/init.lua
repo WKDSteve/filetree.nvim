@@ -133,7 +133,8 @@ local function run_git(root, since)
       -- match this replaced, a literal " -> " inside a path is never
       -- mistaken for a rename: renames arrive pre-resolved, keyed by the new
       -- path, with the old one in entry.orig_path.
-      local abs = (root .. "/" .. path):gsub("\\", "/")
+      -- An untracked folder is listed as `new/`; the tree calls it `new`.
+      local abs = (root .. "/" .. path):gsub("\\", "/"):gsub("/+$", "")
       new_map[abs] = classify(entry.code)
     end
     _status_map = new_map
