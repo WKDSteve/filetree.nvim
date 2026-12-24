@@ -287,6 +287,11 @@ kit.confirm = function(opts)
   -- a surface, not nil: the shared dialog takes nil for "no float opened" and asks again natively
   return true
 end
+-- The trash asks through this one when its search for references took longer than 250 ms.
+---@diagnostic disable-next-line: duplicate-set-field
+kit.ask = function(opts)
+  return kit.confirm(opts)
+end
 
 -- Auto mode: apply every found reference without asking, so the assertions
 -- below are about what the providers found, not about the chooser.
