@@ -136,11 +136,17 @@ t.eq("... which is the last one", vim.endswith(q.o.choices:gsub("&", ""), "Leave
 
 -- ── `d` ───────────────────────────────────────────────────────────────────────
 local refs = require("filetree.refs")
-local found, delay = {}, 0
+-- the clock is a stand-in: on a busy machine a quick scan can take longer than the time that counts as late
+local found, delay, clock = {}, 0, 0
+local real_now = vim.uv.now
+vim.uv.now = function()
+  return clock
+end
 refs.for_delete = function(_, _, cb)
-  vim.defer_fn(function()
+  vim.schedule(function()
+    clock = clock + delay
     cb(found)
-  end, delay)
+  end)
 end
 refs.outgoing_assets = function(_, _, cb)
   cb({})
@@ -170,6 +176,7 @@ end
 delay = 400
 q = question(trash.delete_current)
 t.eq("`d`, a slow scan, references are cleaned up unasked", q.how, "ask")
+vim.uv.now = real_now
 
 -- ── `d` on several ─────────────────────────────────────────────────────────────
 delay, found = 0, {}
