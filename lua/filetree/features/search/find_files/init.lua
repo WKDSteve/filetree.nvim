@@ -24,12 +24,12 @@ local notify = require("filetree.util.notify").create("[filetree.find_files]")
 local ui_select = require("filetree.util.select")
 local buffer = require("filetree.util.buffer")
 local window = require("filetree.util.window")
-local globbable = require("lib.nvim.fs.globbable")
+local collect = require("lib.nvim.fs.collect_recursive")
 local ignore = require("filetree.util.ignore")
 local M = {}
 
 -- Optional: shows a "scanning…" indicator for the builtin backend's
--- vim.fn.globpath() walk, which can take a while under a large root and has
+-- directory walk, which can take a while under a large root and has
 -- no other feedback otherwise. No-op (returns nil) when lib.nvim isn't
 -- installed — the scan still runs, just without the indicator.
 local progress = require("filetree.util.progress")
@@ -205,52 +205,32 @@ local function via_minipick(root)
   return true
 end
 
----True if any path segment of `rel` (root-relative, "/"-separated) is on the
----ignore list (`.git`, `node_modules`, …). globpath already expanded the
----whole tree in one call, so this can't prune the walk itself the way
----`fs.collect_recursive`'s `ignore_fn` does -- it only keeps ignored entries
----out of the results shown to the user.
 ---@internal
----@param rel string
----@param ignored fun(name: string): boolean
----@return boolean
-local function path_is_ignored(rel, ignored)
-  for seg in rel:gmatch("[^/\\]+") do
-    if ignored(seg) then return true end
-  end
-  return false
-end
-
----@internal
----Find files via vim.fn.globpath + vim.ui.select (dependency-free fallback).
+---Find files via a directory walk + vim.ui.select (dependency-free fallback).
 ---@param root string
 ---@return boolean handled
 local function via_builtin(root)
-  root = globbable(root)
-  -- vim.fn.glob all files, present via vim.ui.select
   local prog = new_progress()
   if prog then prog:update({ text = "scanning " .. root .. "…" }) end
 
-  -- globpath's "*" does not match dot-prefixed entries (mirrors shell glob
-  -- semantics), so honoring _cfg.hidden requires a second pass with an
-  -- explicit dot pattern and merging the results.
-  local ok_g, files = pcall(vim.fn.globpath, root, "**/*", false, true)
-  if not ok_g then files = {} end
-  if _cfg.hidden then
-    local ok_h, hidden_files = pcall(vim.fn.globpath, root, "**/.*", false, true)
-    if ok_h then
-      for _, f in ipairs(hidden_files) do
-        files[#files + 1] = f
-      end
-    end
-  end
-  -- filter to files only, skip ignored subtrees (.git, node_modules, …), limit to 10000
+  -- `root` is the name of a real folder and is walked as it is, never read as a pattern. Hidden
+  -- folders are not entered; hidden files are listed with `_cfg.hidden`. Linked folders are.
   local ignored = ignore.predicate()
+  local files = collect.files(root, {
+    follow = true,
+    ignore = function(abs, is_dir)
+      local name = abs:match("[^/]+$") or abs
+      if name:sub(1, 1) == "." and (is_dir or not _cfg.hidden) then return true end
+      return ignored(name)
+    end,
+  })
+  table.sort(files)
+  -- limit to 10000 readable files
   local root_len = #root + 2
   local filtered = {}
   local total = #files
   for i, f in ipairs(files) do
-    if vim.fn.filereadable(f) == 1 and not path_is_ignored(f:sub(root_len), ignored) then
+    if vim.fn.filereadable(f) == 1 then
       filtered[#filtered + 1] = f
       if #filtered >= 10000 then break end
     end

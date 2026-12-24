@@ -8,9 +8,9 @@
 --- Integrates with cwd_sync: when enabled, open_reveal uses the project root
 --- as the tree root instead of the buffer's immediate parent directory.
 
-local globbable = require("lib.nvim.fs.globbable")
-
 local M = {}
+
+local uv = vim.uv or vim.loop
 
 ---@type FiletreeProjectRootConfig
 local DEFAULTS = {
@@ -90,6 +90,51 @@ end
 
 -- ── Detection ─────────────────────────────────────────────────────────────────
 
+---@type table<string, vim.regex|false>  one part of a marker -> its compiled form
+local _compiled = {}
+
+---@internal
+---Whether `name` matches `part`, one part of a glob marker. As with glob(), a leading dot has to
+---be written out, and case counts unless 'fileignorecase' is set.
+---@param name string
+---@param part string
+---@return boolean
+local function matches(name, part)
+  if name:sub(1, 1) == "." and part:sub(1, 1) ~= "." then return false end
+  local key = (vim.o.fileignorecase and "\\c" or "\\C") .. part
+  if _compiled[key] == nil then
+    local ok, re = pcall(function()
+      return vim.regex(key:sub(1, 2) .. vim.fn.glob2regpat(part))
+    end)
+    _compiled[key] = ok and re or false
+  end
+  local re = _compiled[key]
+  return re and re:match_str(name) ~= nil or false
+end
+
+---@internal
+---Whether `dir` holds an entry that the marker split into `parts` names. The folder is listed
+---rather than handed to glob(), which would read its name as a pattern too.
+---@param dir string
+---@param parts string[]
+---@param i? integer
+---@return boolean
+local function has_match(dir, parts, i)
+  i = i or 1
+  if not parts[i] then return true end
+  if not parts[i]:find("[*?%[{]") then
+    local path = dir .. "/" .. parts[i]
+    return uv.fs_stat(path) ~= nil and has_match(path, parts, i + 1)
+  end
+  local handle = uv.fs_scandir(dir)
+  while handle do
+    local name = uv.fs_scandir_next(handle)
+    if not name then break end
+    if matches(name, parts[i]) and has_match(dir .. "/" .. name, parts, i + 1) then return true end
+  end
+  return false
+end
+
 ---@param dir string   Absolute directory path to search from.
 ---@return string?     Found root, or nil.
 local function find_from(dir)
@@ -119,15 +164,10 @@ local function find_from(dir)
     end
 
     for _, marker in ipairs(_cfg.markers) do
-      -- Support simple glob patterns like "*.rockspec". `current` is a
-      -- filesystem path being walked, not a pattern -- only `marker` is
-      -- meant to be read as one (XP-01): globbable() re-spells an 8.3
-      -- short-name `~` component (e.g. under a Windows %TEMP% for a long
-      -- profile name) so glob does not misread it as a home-directory
-      -- reference and silently return an empty list.
+      -- Support simple glob patterns like "*.rockspec". Only `marker` is a pattern, `current` is
+      -- the name of a real folder and is taken literally.
       if marker:find("*", 1, true) then
-        local ok, files = pcall(vim.fn.glob, globbable(current) .. "/" .. marker, false, true)
-        if ok and files and #files > 0 then
+        if has_match(current, vim.split(marker, "[/\\]+", { trimempty = true })) then
           found = current
           break
         end
