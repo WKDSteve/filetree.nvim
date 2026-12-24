@@ -1,0 +1,170 @@
+-- TESTS/literal_names_spec.lua -- the names of real files and folders are taken literally: no
+-- lookup, command or bar may read a character of a name as syntax.
+--
+--   nvim --clean --headless -u NONE -l TESTS/literal_names_spec.lua
+
+local this = debug.getinfo(1, "S").source:sub(2)
+local root = vim.fn.fnamemodify(this, ":p:h:h")
+vim.opt.rtp:prepend(root)
+for _, dep in ipairs({ "lib.nvim", "ui.nvim" }) do
+  for _, candidate in ipairs({
+    vim.env[dep:upper():gsub("%.", "_") .. "_DIR"] or "",
+    vim.fn.fnamemodify(root, ":h") .. "/" .. dep,
+    root .. "/.deps/" .. dep,
+    vim.fn.stdpath("data") .. "/lazy/" .. dep,
+  }) do
+    if candidate ~= "" and vim.fn.isdirectory(candidate .. "/lua") == 1 then
+      vim.opt.rtp:prepend(candidate)
+      break
+    end
+  end
+end
+
+local passed, failed = 0, 0
+local function eq(name, got, want)
+  if vim.deep_equal(got, want) then
+    passed = passed + 1
+    print("  ok   " .. name)
+  else
+    failed = failed + 1
+    print(("  FAIL %s  -- got %s want %s"):format(name, vim.inspect(got), vim.inspect(want)))
+  end
+end
+
+local windows = vim.fn.has("win32") == 1
+local work = vim.fn.tempname()
+vim.fn.mkdir(work, "p")
+work = vim.fs.normalize(assert(vim.uv.fs_realpath(work)), { expand_env = false })
+vim.api.nvim_set_current_dir(work)
+
+---@param path string
+local function touch(path)
+  vim.fn.mkdir(vim.fs.dirname(path), "p")
+  local f = assert(io.open(path, "wb"))
+  f:write("x\n")
+  f:close()
+end
+
+-- A name that is read as syntax leaves this folder behind in the cwd.
+local MARK = work .. "/marker"
+---@return boolean
+local function marked()
+  local there = vim.uv.fs_stat(MARK) ~= nil
+  if there then vim.uv.fs_rmdir(MARK) end
+  return there
+end
+
+---@type string[]  names every system accepts
+local names = {
+  "`mkdir marker`",
+  "plain",
+  "with space",
+  "ümläut",
+  "a~b",
+  "it's",
+  "$(mkdir marker)",
+  "$HOME",
+  "a%b",
+  "#",
+  "[1]",
+  "{a,b}",
+  "a,b",
+  "-rf",
+  "+x",
+}
+if not windows then vim.list_extend(names, { 'q"q', "*", "a?b", "line\nbreak", "back\\slash" }) end
+
+-- What a name would match when it was read as a pattern.
+touch(work .. "/roots/1/other.rockspec")
+touch(work .. "/roots/a/other.rockspec")
+
+-- ── project_root ──────────────────────────────────────────────────────────────
+do
+  local project_root = require("filetree.features.infra.project_root")
+  for _, name in ipairs(names) do
+    local dir = work .. "/roots/" .. name
+    vim.fn.mkdir(dir .. "/sub", "p")
+    marked()
+    touch(dir .. "/file.lua")
+    eq("project_root: nothing is found in " .. name, project_root.has_root(dir .. "/sub"), false)
+    eq("project_root: the name does nothing: " .. name, marked(), false)
+    touch(dir .. "/x-1.0-1.rockspec")
+    project_root.clear_cache()
+    eq("project_root: the glob marker is found in " .. name, project_root.find(dir .. "/sub"), dir)
+    project_root.clear_cache()
+  end
+
+  local base = work .. "/markers"
+  touch(base .. "/hidden/.x.rockspec")
+  touch(base .. "/deep/src/a.sln")
+  touch(base .. "/case/A.ROCKSPEC")
+  local icase = vim.o.fileignorecase
+  vim.o.fileignorecase = false
+  eq(
+    "project_root: * does not match a hidden file",
+    project_root.has_root(base .. "/hidden"),
+    false
+  )
+  eq("project_root: case counts", project_root.has_root(base .. "/case"), false)
+  project_root.clear_cache()
+  vim.o.fileignorecase = true
+  eq("project_root: 'fileignorecase' counts too", project_root.has_root(base .. "/case"), true)
+  vim.o.fileignorecase = icase
+  project_root.add_markers({ "src/*.sln" })
+  eq(
+    "project_root: a glob marker below a folder",
+    project_root.find(base .. "/deep"),
+    base .. "/deep"
+  )
+end
+
+-- ── find_files (builtin) ──────────────────────────────────────────────────────
+do
+  local shown ---@type string[]?
+  local choose ---@type fun(item: string, idx: integer)?
+  package.loaded["filetree.util.select"] = function(items, _, on_choice)
+    shown, choose = items, on_choice
+  end
+  local find_files = require("filetree.features.search.find_files")
+  ---@param hidden boolean
+  local function setup(hidden)
+    find_files.setup(
+      { enabled = true, prefer = "builtin", hidden = hidden, reveal_on_open = false },
+      { name = "stub", get_current_node = function() end }
+    )
+  end
+  setup(false)
+  touch(work .. "/find/1/wrong.txt")
+  for _, name in ipairs(names) do
+    local dir = work .. "/find/" .. name
+    touch(dir .. "/b.txt")
+    touch(dir .. "/sub/a.txt")
+    touch(dir .. "/.hid")
+    marked()
+    shown = nil
+    find_files.find(dir)
+    eq("find_files: the files of " .. name, shown, { "b.txt", "sub/a.txt" })
+    eq("find_files: the name does nothing: " .. name, marked(), false)
+  end
+  if choose then choose("b.txt", 1) end
+  eq(
+    "find_files: the chosen file is opened",
+    vim.fs.basename(vim.api.nvim_buf_get_name(0)),
+    "b.txt"
+  )
+  setup(true)
+  touch(work .. "/find/plain/.dir/inner.txt")
+  find_files.find(work .. "/find/plain")
+  eq("find_files: hidden = true lists hidden files", shown, { ".hid", "b.txt", "sub/a.txt" })
+  if vim.uv.fs_symlink(work .. "/find/1", work .. "/find/plain/link", { dir = true }) then
+    setup(false)
+    find_files.find(work .. "/find/plain")
+    eq("find_files: a linked folder is searched", shown, { "b.txt", "link/wrong.txt", "sub/a.txt" })
+  end
+end
+
+vim.api.nvim_set_current_dir(root)
+vim.fn.delete(work, "rf")
+print(("\n%d passed, %d failed"):format(passed, failed))
+if failed > 0 then vim.cmd("cq") end
+vim.cmd("qa!")
