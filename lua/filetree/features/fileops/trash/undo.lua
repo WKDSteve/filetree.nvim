@@ -419,9 +419,7 @@ local function find_mac(entry)
   -- by its own name first: that needs no listing, which macOS may refuse for this folder
   local same = dir .. "/" .. vim.fn.fnamemodify(entry.original_path, ":t")
   if is_it(same) then return same end
-  local ok, iter, state, first = pcall(vim.fs.dir, dir)
-  if not ok then return nil end
-  for name in iter, state, first do
+  for name in path_util.entries(dir) do
     if is_it(dir .. "/" .. name) then return dir .. "/" .. name end
   end
   return nil

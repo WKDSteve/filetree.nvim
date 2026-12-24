@@ -3,7 +3,6 @@
 
 local notify = require("filetree.util.notify").create("[filetree.safety.backup]")
 local path = require("filetree.util.path")
-local globbable = require("lib.nvim.fs.globbable")
 
 local M = {}
 
@@ -62,7 +61,7 @@ end
 local function own_backups(src)
   local tail = source_id(src) .. "_" .. label(src)
   local out = {}
-  for name in vim.fs.dir(_dir) do
+  for name in path.entries(_dir) do
     local ts, rest = name:match("^(%d%d%d%d%d%d%d%d_%d%d%d%d%d%d)_(.*)$")
     if ts and rest:sub(1, #tail) == tail then
       local suffix = rest:sub(#tail + 1)
@@ -204,8 +203,10 @@ end
 ---List all backups (sorted oldest→newest).
 ---@return string[]
 function M.list()
-  local ok, files = pcall(vim.fn.glob, globbable(_dir) .. "/*", false, true)
-  if not ok or not files then return {} end
+  local files = {}
+  for name in path.entries(_dir) do
+    if name:sub(1, 1) ~= "." then files[#files + 1] = _dir .. "/" .. name end
+  end
   table.sort(files)
   return files
 end

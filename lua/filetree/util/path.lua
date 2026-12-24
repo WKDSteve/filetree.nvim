@@ -27,6 +27,38 @@ function M.literal(p)
   return vim.fn.fnamemodify(p, ":p")
 end
 
+---The nearest entry called one of `names` in `dir` or a folder above it; in one folder the first name wins.
+---(`vim.fs.find` replaces a `$NAME` in the folder it starts from.)
+---@param names string[]
+---@param dir string  A real, absolute path.
+---@param kind string?  Only an entry of this type (`uv.fs_stat`), a link counting as what it leads to.
+---@return string?
+function M.find_up(names, dir, kind)
+  local cur = M.slashify(dir)
+  while true do
+    for _, name in ipairs(names) do
+      local file = vim.fs.joinpath(cur, name)
+      local stat = vim.uv.fs_stat(file)
+      if stat and (not kind or stat.type == kind) then return file end
+    end
+    local up = vim.fs.dirname(cur)
+    if not up or up == cur then return nil end
+    cur = up
+  end
+end
+
+---The entries of the folder `dir` as `name, type`; none when it cannot be read.
+---(`vim.fs.dir` replaces a `$NAME` in the path.)
+---@param dir string  A real path.
+---@return fun(): string?, string?
+function M.entries(dir)
+  local handle = vim.uv.fs_scandir(dir)
+  return function()
+    if not handle then return nil end
+    return vim.uv.fs_scandir_next(handle)
+  end
+end
+
 ---The path a person left in a prompt that was filled in with a file in `dir`: `$NAME` and `~` are expanded,
 ---once, in what they typed. `dir` is a real folder and stays as it is while it still stands in front.
 ---@param input string

@@ -171,6 +171,83 @@ typed = "$FT_ROOT/$FT_LITERAL-none"
 link.create()
 t.eq("... the rest is expanded", t.said[#t.said]:find(LIT .. "/val-none", 1, true) ~= nil, true)
 
+-- ── a folder that is only read ────────────────────────────────────────────────
+for _, dir in ipairs({ LIT, "val" }) do
+  t.put(dir .. "/.git/HEAD", { "" })
+  t.put(dir .. "/sub/in_" .. (dir == LIT and "literal" or "other") .. "/x", { "" })
+end
+t.eq(
+  "the repository of a file",
+  require("filetree.native.source.git").repo_of(t.path(LIT .. "/sub")),
+  t.path(LIT)
+)
+t.eq(
+  "the folders to pick from",
+  (require("filetree.features.search.find_files").collect_dirs(t.path(LIT .. "/sub"), false, 10)),
+  { "in_literal" }
+)
+
+local backup = require("filetree.features.infra.safety.backup")
+backup.init({ enabled = true, backup_dir = "$FT_OUTER/backups", max_backups = 1 })
+t.put("doc", { "" })
+backup.create(t.path("doc"))
+vim.uv.sleep(5)
+local kept = backup.create(t.path("doc"))
+t.eq("the backups: listed where they are, the older one removed", backup.list(), { kept })
+
+local real_data, real_home, real_has = vim.env.XDG_DATA_HOME, vim.env.HOME, vim.fn.has
+vim.env.XDG_DATA_HOME = t.path(LIT .. "/data")
+local xdg = require("filetree.features.fileops.trash.xdg")
+local item = xdg.reserve(t.path("doc"))
+t.put(LIT .. "/data/Trash/files/doc", { "" })
+t.eq("the trash: an item is found by its record", xdg.find({ t.path("doc") }), item)
+vim.env.XDG_DATA_HOME = t.path("no-data")
+vim.env.HOME = t.path(LIT .. "/home")
+vim.fn.has = function(what)
+  return what == "mac" and 1 or real_has(what)
+end
+local undo = require("filetree.features.fileops.trash.undo")
+undo._run = function(argv, cb)
+  cb(vim.uv.fs_rename(argv[2], argv[3]) == true, "", 0)
+end
+local before = undo.before(t.path("doc"))
+vim.fn.mkdir(vim.env.HOME .. "/.Trash", "p")
+assert(vim.uv.fs_rename(t.path("doc"), vim.env.HOME .. "/.Trash/doc 2"))
+undo.record(t.path("doc"), before)
+undo.last().platform = "mac"
+undo.restore_last()
+t.eq("... on macOS by the file itself", t.cat("doc"), "")
+vim.env.XDG_DATA_HOME, vim.env.HOME, vim.fn.has = real_data, real_home, real_has
+
+local real_stdpath = vim.fn.stdpath
+vim.fn.stdpath = function(what)
+  return what == "data" and t.path("store") or real_stdpath(what)
+end
+local session = require("filetree.features.org.session")
+local shown = t.path("val")
+t.adapter.get_root_path = function()
+  return shown
+end
+t.adapter.set_root = function(dir)
+  shown = dir
+end
+session.setup({ enabled = true, auto_save = false, auto_restore = false }, t.adapter)
+vim.cmd("enew")
+assert(vim.uv.chdir(t.path(LIT)))
+session.save()
+local store = vim.json.decode(t.cat("store/filetree/sessions.json"))
+t.eq("a session: the other folder is not a root of this project", store[t.path(LIT)].root, nil)
+store[t.path(LIT)].root = t.path("val")
+t.put("store/filetree/sessions.json", { vim.json.encode(store) })
+session.setup({ enabled = true, auto_save = false, auto_restore = false }, t.adapter)
+shown = "untouched"
+session.restore()
+vim.wait(300)
+t.eq("... nor is it restored when the store says so", shown, "untouched")
+session.teardown()
+vim.fn.stdpath = real_stdpath
+assert(vim.uv.chdir(t.work))
+
 vim.env.FT_LITERAL, vim.env.FT_OUTER = nil, nil
 vim.fn.executable, vim.system = real_executable, real_system
 vim.cmd.cd("/")

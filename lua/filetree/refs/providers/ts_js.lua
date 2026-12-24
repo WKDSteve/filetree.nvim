@@ -78,18 +78,7 @@ end
 ---@param dir string
 ---@return string|nil
 local function find_config(dir)
-  -- not `vim.fs.find`: it replaces `$NAME` in the folder it starts from
-  local cur = (dir:gsub("\\", "/"))
-  while true do
-    for _, name in ipairs({ "tsconfig.json", "jsconfig.json" }) do
-      local file = vim.fs.joinpath(cur, name)
-      local stat = vim.uv.fs_stat(file)
-      if stat and stat.type == "file" then return file end
-    end
-    local up = vim.fs.dirname(cur)
-    if not up or up == cur then return nil end
-    cur = up
-  end
+  return ftpath.find_up({ "tsconfig.json", "jsconfig.json" }, dir, "file")
 end
 
 ---@internal

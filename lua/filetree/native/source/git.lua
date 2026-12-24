@@ -18,6 +18,7 @@
 --- `lib.nvim.git`); with gitsuite.nvim installed, `gd` shows its diff against HEAD and `gB` its blame.
 
 local list = require("filetree.native.fs.list")
+local path_util = require("filetree.util.path")
 local shared = require("filetree.util.git_status")
 
 local api = vim.api
@@ -77,7 +78,7 @@ end
 ---@param dir string
 ---@return string|nil
 function M.repo_of(dir)
-  local found = vim.fs.find(".git", { upward = true, path = dir, limit = 1 })[1]
+  local found = path_util.find_up({ ".git" }, dir)
   return found and list.norm(vim.fs.dirname(found)) or nil
 end
 
