@@ -237,8 +237,9 @@ or many, also on a Windows drive seen from WSL:
   the question, and when it is not clear what became of it the second link
   stays and the message names it.
 
-One gap remains: a folder on a USB hard disk,
-which Windows reports as fixed.
+A USB hard disk is such a fixed drive to Windows, with a Recycle Bin of its own,
+so `d` works there as on the built-in disk. A USB stick is a removable drive: it
+has none, and the question comes.
 
 What stays is then listed in one question, "Delete for good?", with "Cancel"
 focused. The other button only opens a line in which `delete` has to be typed, so
