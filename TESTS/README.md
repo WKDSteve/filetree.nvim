@@ -62,7 +62,7 @@ Everything CI runs, plus the manual pass it cannot.
 | [`exact_buffer_spec.lua`](exact_buffer_spec.lua) | unit: "the buffer of this file" is that one, not one whose name contains it |
 | [`safety_backup_spec.lua`](safety_backup_spec.lua) | unit: the backups before a destructive operation: two of one name in one second, `max_backups` per file, the line of `:checkhealth` |
 | [`trash_nested_spec.lua`](trash_nested_spec.lua) | unit: a folder and a file in it, both marked and deleted at once, and the undo |
-| [`trash_undo_taken_spec.lua`](trash_undo_taken_spec.lua) | unit: `U` when the old place is taken again: it asks, without a yes nothing is lost, with one what lies there goes to the trash |
+| [`trash_undo_taken_spec.lua`](trash_undo_taken_spec.lua) | unit: `U` when the old place is taken again: it asks, without a yes nothing is lost, with one what lies there goes to the trash once the item is back, or stays beside it, also when the trash program deletes for good |
 | [`line_break_name_spec.lua`](line_break_name_spec.lua) | unit: a file name with a line break does not keep a list from opening |
 | [`literal_names_spec.lua`](literal_names_spec.lua) | unit: a folder named `$NAME` while that variable is set: references, links and the saved file list stay in it; typed text still expands, once |
 | [`git_status_folder_spec.lua`](git_status_folder_spec.lua) | unit: an untracked folder has its badge on every tree plugin |

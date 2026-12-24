@@ -77,7 +77,8 @@ end
 ---                    that caller passes `is_dir` explicitly instead.
 ---@param cb fun(result: TrashResult)
 ---@param is_dir boolean?  Defaults to `vim.fn.isdirectory(path) == 1`.
-local function trash_windows(path, cb, is_dir)
+---@param timeout_ms integer?
+local function trash_windows(path, cb, is_dir, timeout_ms)
   -- Paths need native backslash separators for the .NET APIs below, and
   -- PowerShell single-quoted strings escape an embedded quote by doubling it
   -- ('' not \'), and treat U+2018..U+201B as quotes too, so a path containing
@@ -114,7 +115,8 @@ local function trash_windows(path, cb, is_dir)
   run(
     { platform.powershell_exe(), "-NoProfile", "-NonInteractive", "-Command", script },
     "PowerShell trash failed",
-    cb
+    cb,
+    timeout_ms
   )
 end
 
@@ -509,10 +511,11 @@ end
 ---Asynchronous: the result arrives through `cb`, never as a return value.
 ---@param path string  Absolute path.
 ---@param cb fun(result: TrashResult)
+---@param timeout_ms integer?  Windows only: end the program after this long.
 ---@return nil
-function M.send(path, cb)
+function M.send(path, cb, timeout_ms)
   if platform.is_wsl() then return trash_wsl(path, cb) end
-  if platform.is_windows() then return trash_windows(path, cb) end
+  if platform.is_windows() then return trash_windows(path, cb, nil, timeout_ms) end
   if platform.is_mac() then return trash_mac(path, cb) end
   return trash_linux(path, cb)
 end
@@ -556,23 +559,6 @@ function M.send_batch(paths, cb)
     end)
   end
   step()
-end
-
----Whether `M.send` has a trash to put `path` in. Not `M.available`, which asks for a trash program: Linux
----has a trash without one (`_xdg_batch`), and Windows has none for a network path -- what is sent to the
----Recycle Bin there is deleted for good.
----@param path string
----@return boolean
-function M.has_trash(path)
-  local function can(name)
-    return vim.fn.executable(name) == 1
-  end
-  if platform.is_wsl() and M.wsl_windows_side(path) then
-    return can("wslpath") and can(platform.powershell_exe())
-  end
-  if platform.is_windows() then return path:match("^[/\\][/\\]") == nil end
-  if platform.is_mac() then return can("trash") or can("osascript") end
-  return can("gio") or can("trash-put") or can("mv")
 end
 
 ---Return true when a trash CLI is available on the current platform.
