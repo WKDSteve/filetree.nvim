@@ -66,10 +66,36 @@ local _adapter = nil
 -- ── Open helpers ──────────────────────────────────────────────────────────────
 
 ---@internal
+---Whether cmd.exe would read `path` as more than a name. On Windows everything but an `.exe` (`code` is `code.cmd`)
+---runs through cmd.exe, which reads the command line again; no quoting is right for every batch file.
+---@param cmd string
+---@param path string
+---@return boolean
+local function read_by_cmd(cmd, path)
+  if vim.fn.has("win32") ~= 1 then return false end
+  -- a bracket counts only in a name without a space: with one the name is quoted
+  if not path:find('[%c%^%%!&|<>"]') and (path:find(" ", 1, true) or not path:find("[()]")) then
+    return false
+  end
+  local exe = vim.fn.exepath(cmd)
+  exe = (exe ~= "" and exe or cmd):lower()
+  return not (exe:find("%.exe$") or exe:find("%.com$")) or exe:match("[^/\\]*$") == "cmd.exe"
+end
+
+---@internal
 ---Run a configured app on `path` (detached; a non-zero exit is reported).
 ---@param cmd_parts string[]
 ---@param path string
+---@return boolean started
 local function open_with_cmd(cmd_parts, path)
+  if read_by_cmd(cmd_parts[1], path) then
+    notify.error(
+      ("Not opened: %s runs through cmd.exe, which does not take every character of this name literally. "):format(
+        cmd_parts[1]
+      ) .. "Configure its .exe instead."
+    )
+    return false
+  end
   local full_cmd = vim.deepcopy(cmd_parts)
   full_cmd[#full_cmd + 1] = path
   vim.system(full_cmd, { detach = true }, function(result)
@@ -82,6 +108,7 @@ local function open_with_cmd(cmd_parts, path)
       end)
     end
   end)
+  return true
 end
 
 ---@internal
@@ -138,7 +165,7 @@ function M.open_app(app_name)
       for _, a in ipairs(app.args or {}) do
         cmd[#cmd + 1] = a
       end
-      open_with_cmd(cmd, path)
+      if not open_with_cmd(cmd, path) then return end
       notify.info(string.format("Opening with %s: %s", app.name, vim.fn.fnamemodify(path, ":t")))
       return
     end
@@ -171,7 +198,7 @@ function M.pick()
       for _, a in ipairs(app.args or {}) do
         cmd[#cmd + 1] = a
       end
-      open_with_cmd(cmd, path)
+      if not open_with_cmd(cmd, path) then return end
     end
     notify.info(string.format("Opening with %s: %s", app.name, vim.fn.fnamemodify(path, ":t")))
   end)
