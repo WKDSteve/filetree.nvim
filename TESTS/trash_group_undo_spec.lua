@@ -365,6 +365,17 @@ t.eq("the history says what belongs together", {
 }, { true, true })
 drain()
 
+-- ── the document first, whatever was recorded first ───────────────────────────
+local mixed = undo.new_group()
+for _, item in ipairs({ { "order/a.png", "asset" }, { "order/doc.md", "primary" } }) do
+  t.put(item[1], { "x" })
+  local before = undo.before(t.path(item[1]))
+  into_trash(t.path(item[1]))
+  undo.record(t.path(item[1]), before, { group = mixed, role = item[2] })
+end
+press()
+t.eq("the document comes back first", moved, { "order/doc.md", "order/a.png" })
+
 -- ── `max_history` cuts no group ───────────────────────────────────────────────
 local cap = 2
 require("filetree.config").get = function()
