@@ -97,10 +97,13 @@ local function write_zip(tool, out, sources, done)
     { cwd = cwd, text = true },
     function(res)
       vim.schedule(function()
-        if res.code == 0 and vim.uv.fs_stat(out) then return done(nil) end
+        -- a process a signal ended is `code = 0, signal = N`
+        local killed = (res.signal or 0) ~= 0
+        if res.code == 0 and not killed and vim.uv.fs_stat(out) then return done(nil) end
         os.remove(out) -- a half-written archive is worse than none
         local first = vim.split(vim.trim(res.stderr or ""), "\n")[1]
-        done(first ~= "" and first or ("exit code " .. tostring(res.code)))
+        local how = killed and "killed by signal " .. res.signal or "exit code " .. res.code
+        done(first ~= "" and first or how)
       end)
     end
   )

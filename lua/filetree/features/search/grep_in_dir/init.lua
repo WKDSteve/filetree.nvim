@@ -277,6 +277,12 @@ local function run_builtin_search(dir, pattern)
     -- all need the main loop.
     vim.schedule(function()
       builtin_search_done(dir, pattern, output, result.code, prog)
+      -- a process a signal ended is `code = 0, signal = N`, with the output up to that point
+      if (result.signal or 0) ~= 0 then
+        notify.warn(
+          string.format("The search was stopped by signal %d: matches are missing", result.signal)
+        )
+      end
     end)
   end)
   live[obj] = true
