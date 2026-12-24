@@ -270,6 +270,77 @@ function M.delete_paths(paths)
   trash.delete_current({ paths = paths })
 end
 
+---@internal
+---What lies at `path`, links not followed, to be compared later.
+---@param path string
+---@return { type: string, dev: integer, ino: integer, size: integer, mtime: table }?
+local function identity(path)
+  local stat = vim.uv.fs_lstat(path)
+  return stat
+    and {
+      type = stat.type,
+      dev = stat.dev,
+      ino = stat.ino,
+      size = stat.size,
+      mtime = stat.mtime,
+    }
+end
+
+---@internal
+---Hand to the trash what was chosen from the list of unused files. The last check before it, whatever picker the
+---choice came from and whether or not the trash feature asks: only files of that list, only as they were when it was
+---made, and only those that nothing references now either.
+---@param chosen table[]  Entries of the picker
+---@param shown table<string, table>  file of the list → its `identity` at that time
+---@param root string  The search root the list was made with
+local function trash_chosen(chosen, shown, root)
+  local left_out = {}
+  ---@param file string?
+  ---@param why string
+  local function leave(file, why)
+    left_out[#left_out + 1] = ("%s (%s)"):format(file and ftpath.relative(file, root) or "?", why)
+  end
+  local function report_left_out()
+    if #left_out == 0 then return end
+    notify.warn("Not sent to the trash: " .. table.concat(left_out, ", "))
+  end
+
+  local files, seen = {}, {}
+  for _, entry in ipairs(chosen) do
+    local file = entry.file
+    if not file or not shown[file] then
+      leave(file, "not in the list")
+    elseif not seen[file] then
+      seen[file] = true
+      files[#files + 1] = file
+    end
+  end
+  if #files == 0 then return report_left_out() end
+
+  -- the list may have been open for as long as it likes
+  usage.count(files, { root = root }, function(by_path, meta)
+    if meta.cancelled or meta.incomplete or #meta.providers == 0 then
+      notify.warn("Could not check again whether the files are still unused -- nothing was deleted")
+      return
+    end
+    local paths = {}
+    for _, file in ipairs(files) do
+      local now = identity(file)
+      if not now then
+        leave(file, "no longer there")
+      elseif not vim.deep_equal(now, shown[file]) then
+        leave(file, "changed since it was listed")
+      elseif by_path[file].count > 0 then
+        leave(file, "referenced by now")
+      else
+        paths[#paths + 1] = file
+      end
+    end
+    report_left_out()
+    if #paths > 0 then M.delete_paths(paths) end
+  end)
+end
+
 ---`:Filetree refs unused [dir] [--all] [--picker|--popup]` -- list the files
 ---under a folder that no scanned file references, and offer to trash a
 ---selection of them.
@@ -356,9 +427,10 @@ function M.unused(arg, opts)
       return
     end
 
-    local entries = {}
+    local entries, shown = {}, {}
     for _, f in ipairs(files) do
       if by_path[f] and by_path[f].count == 0 then
+        shown[f] = identity(f)
         local stat = vim.uv.fs_stat(f)
         local rel = ftpath.relative(f, root)
         entries[#entries + 1] = {
@@ -388,11 +460,7 @@ function M.unused(arg, opts)
       qf_hint = "Unused files in the quickfix list. Delete lines (e.g. `dd`) for files you "
         .. "want to KEEP, then run `:Filetree mdrefs confirm` to move the rest to the trash.",
     }, function(selected)
-      local paths = {}
-      for _, entry in ipairs(selected) do
-        paths[#paths + 1] = entry.file
-      end
-      if #paths > 0 then M.delete_paths(paths) end
+      trash_chosen(selected, shown, root)
     end, function() end)
   end)
 end

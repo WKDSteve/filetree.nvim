@@ -400,6 +400,9 @@ local function run_report()
 
   -- confirming hands exactly the selection to the trash
   picked.on_confirm({ picked.entries[1] })
+  wait_for(function()
+    return trashed ~= nil
+  end)
   check(
     "unused: confirming trashes only the selected file",
     trashed and #trashed == 1 and trashed[1] == picked.entries[1].file
