@@ -335,6 +335,21 @@ t.eq("... the one too large is not sent again", #scripts, 2)
 t.answer = "Cancel"
 t.eq("nothing of the kind: no such button", { delete({ "h/big" }).asked, asked[1].instead }, { 1 })
 
+-- it takes long
+trash.SLOW_MS = 20
+wait_for = function(done)
+  vim.defer_fn(done, 150)
+end
+t.put("h/slow", { "" })
+delete({ "h/slow" })
+t.eq("a slow one: it is said", t.heard("still deleting slow"), true)
+wait_for = nil
+t.put("h/quick", { "" })
+delete({ "h/quick" })
+vim.wait(100)
+t.eq("a quick one: not", t.heard("still deleting"), false)
+trash.SLOW_MS = 2000
+
 -- a file system without hard links: a file is no safer than a folder
 local real_link = vim.uv.fs_link
 vim.uv.fs_link = function()

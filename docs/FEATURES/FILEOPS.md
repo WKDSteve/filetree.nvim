@@ -228,8 +228,9 @@ or many, also on a Windows drive seen from WSL (lib.nvim's
   reports it) whose bin is not switched off and is large enough for the item.
   When that cannot be found out it stays where it is.
 - The files in a folder are added up for that, up to the size of the bin, by the
-  PowerShell that deletes it: a folder with very many files takes some seconds
-  longer. A linked folder in it is not followed. A file that cannot be read means
+  PowerShell that deletes it. A folder of 50 000 files takes about 20 s with that
+  (measured on Windows, 2026-12-24); after 2 s a message says that it still runs.
+  A linked folder in it is not followed. A file that cannot be read means
   "too large".
 - What counts is the size of the bin, not what is free in it: Windows makes room
   by throwing out the oldest items.
