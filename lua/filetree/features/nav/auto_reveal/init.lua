@@ -344,8 +344,10 @@ end
 ---The editor-driven reveal: something entered a buffer, follow it in the tree.
 ---@internal
 ---@param path string
-local function do_reveal(path)
+---@param tab integer?  the tab the file was entered in; the tree of another tab has another project
+local function do_reveal(path, tab)
   if not _adapter then return end
+  if tab and tab ~= vim.api.nvim_get_current_tabpage() then return end
   if is_paused() or tree_paused() then return end
   if cursor_in_tree() then return end
   if _cfg.only_if_open and not tree_is_open() then return end
@@ -355,7 +357,7 @@ end
 ---@internal
 ---@param path string
 local function schedule_reveal(path)
-  if _debounce then _debounce.call(path) end
+  if _debounce then _debounce.call(path, vim.api.nvim_get_current_tabpage()) end
 end
 
 ---The file the user was looking at before stepping into the tree. Prefers the

@@ -67,6 +67,22 @@ eq(
   dir .. "/site/about.md"
 )
 
+-- a file entered in tab 2, and the tab left for tab 1 before the reveal was due
+api.nvim_set_current_tabpage(api.nvim_win_get_tabpage(view2.win))
+for _, win in ipairs(api.nvim_tabpage_list_wins(0)) do
+  if win ~= view2.win then api.nvim_set_current_win(win) end
+end
+T.settle(700)
+api.nvim_set_current_tabpage(tab1)
+vim.cmd("wincmd p")
+vim.cmd("enew") -- a window without a file: coming back to it starts no reveal of its own
+T.settle(700)
+api.nvim_set_current_tabpage(api.nvim_win_get_tabpage(view2.win))
+vim.cmd("doautocmd BufEnter")
+api.nvim_set_current_tabpage(tab1)
+T.settle(300)
+eq("a reveal still waiting when the tab was left does not reach the next tab", view1.root, dir)
+
 vim.cmd("tabonly")
 vim.fn.delete(blog, "rf")
 eq("nothing at warning level in the whole run", T.loud(), {})
