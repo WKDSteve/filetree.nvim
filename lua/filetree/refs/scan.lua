@@ -417,23 +417,19 @@ function git_listing(root, timeout, depth, deadline)
   depth = depth or 0
   deadline = deadline or (M.clock() + timeout * 1e6)
   if vim.fn.isdirectory(root) ~= 1 or vim.fn.executable("git") == 0 then return nil end
+  -- through lib.nvim: the repository's own configuration then starts no program (`core.fsmonitor`)
   local ok, res = pcall(function()
-    return vim
-      .system({
-        "git",
-        "-C",
-        root,
-        "ls-files",
-        "-z",
-        "--stage",
-        "--cached",
-        "--others",
-        "--exclude-standard",
-      }, { text = true, timeout = timeout })
-      :wait()
+    return require("lib.nvim.git").run({
+      "ls-files",
+      "-z",
+      "--stage",
+      "--cached",
+      "--others",
+      "--exclude-standard",
+    }, { dir = root, timeout_ms = timeout })
   end)
-  -- a git a signal ended has `code` 0 and listed a part of the files
-  if not ok or not res or res.code ~= 0 or (res.signal or 0) ~= 0 then return nil end
+  -- not `ok` as well for a git a signal ended, which listed a part of the files
+  if not ok or not res.ok then return nil end
   local base = ftpath.slashify(root):gsub("/+$", "")
   local out, seen = {}, {}
   for entry in (res.stdout or ""):gmatch("[^%z]+") do

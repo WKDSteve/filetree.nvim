@@ -116,5 +116,21 @@ check(
   budget_used["sub/hidden.txt"] == true
 )
 
+-- The repository names a program for its status questions; lib.nvim.git keeps it from running.
+if vim.fn.has("win32") == 1 or not pcall(require, "lib.nvim.git.safe") then
+  print("n/a  core.fsmonitor: needs a shell and lib.nvim.git.safe")
+else
+  local marker = scratch .. "/.git/ran"
+  local monitor = scratch .. "/.git/monitor.sh"
+  vim.fn.writefile({ "#!/bin/sh", ": > '" .. marker .. "'" }, monitor)
+  assert(vim.uv.fs_chmod(monitor, 448)) -- 0700
+  git(scratch, "config", "core.fsmonitor", monitor)
+  git(scratch, "ls-files", "--cached", "--others")
+  check("core.fsmonitor: a plain git runs it", vim.uv.fs_stat(marker) ~= nil)
+  vim.fn.delete(marker)
+  check("core.fsmonitor: the files are listed", listing(2)["top.txt"] == true)
+  check("core.fsmonitor: the program does not run", vim.uv.fs_stat(marker) == nil)
+end
+
 vim.fn.delete(scratch, "rf")
 finish()
