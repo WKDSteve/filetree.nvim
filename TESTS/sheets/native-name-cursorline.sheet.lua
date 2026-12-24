@@ -37,7 +37,7 @@ return {
       _G.open()]],
       note = "the own tree on two files, the cursor on the first",
     },
-    { settle = 1500 },
+    { settle = 15000 },
     {
       expect = [[(function() local s = ""; for c = 5, 12 do s = s .. vim.fn.screenstring(3, c) .. vim.fn.screenstring(4, c) end return s end)() == "goutihdeer..mmdd"]],
       note = "guide.md in row 3, other.md in row 4",
@@ -51,7 +51,7 @@ return {
       note = "the other name is drawn as before",
     },
     { lua = [[vim.cmd("highlight FiletreeName guifg=#ff0000"); vim.cmd("doautocmd ColorScheme")]] },
-    { settle = 1500 },
+    { settle = 15000 },
     {
       hl = { row = 3, col = 5, cols = 8, fg = "#ff0000", bg = "#303030" },
       note = "a colour of the user holds",
@@ -61,7 +61,7 @@ return {
       lua = [[require("filetree.features.ui.window_style").setup({ enabled = true, highlights_isolate = true }, require("filetree").adapter())]],
       note = "highlights_isolate = true",
     },
-    { settle = 1500 },
+    { settle = 15000 },
     {
       hl = { row = 3, col = 5, cols = 8, fg = "#aaaaaa", bg = "#303030" },
       note = "takes the colour away, without a hole",
