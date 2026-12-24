@@ -95,8 +95,20 @@
 ---whether it qualifies as a deletable asset.
 ---@class FiletreeAssetCandidate : FiletreeOutgoingLink
 ---@field is_asset         boolean   Resolves under a configured assets root AND its extension is allowed.
----@field still_referenced boolean   Some file OTHER than the one being deleted still links to it. Only ever computed (and meaningful) when `is_asset` is true.
----@field referenced_by    string[]  Absolute paths of those other files, when `still_referenced`.
+---@field still_referenced boolean   Not safe to delete: some file OTHER than the one being deleted still links to it, or that could not be ruled out (`keep_reason`). Only ever computed (and meaningful) when `is_asset` is true.
+---@field referenced_by    string[]  Absolute paths of those other files; empty when `keep_reason` is set.
+---@field keep_reason?     string    Why the asset is kept although no referrer was found (search incomplete, link leading outside the assets folder, …).
+---@field identity?        FiletreeAssetIdentity  What lay at `resolved` when it was classified; `filetree.refs.assets.unchanged` compares against it before a delete.
+
+---What `lstat` and `realpath` said about an asset.
+---@class FiletreeAssetIdentity
+---@field type      string
+---@field dev       integer
+---@field ino       integer
+---@field size      integer
+---@field mtime     { sec: integer, nsec: integer }
+---@field birthtime { sec: integer, nsec: integer }
+---@field real      string  Where the path leads, every link followed.
 
 ---Result of a scan: the refs themselves plus the plans that produced them
 ---(kept so the resolve step can call the right `retarget`).

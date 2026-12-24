@@ -30,6 +30,9 @@
 --- deleted points at, under a configured assets folder — offered for
 --- cascade-deletion when nothing else still references them). Neither exists for a
 --- multi-item "delete all at once" batch, same as before this feature.
+--- An asset that is not a proven orphan (the search was cut short, a file or folder could not be read, a link leads
+--- outside the assets folder) is kept and named with the reason, in "auto" mode too; one that changed after it was
+--- checked is left where it is.
 ---
 --- That makes a delete two mutations, so `U` undoes two: the incoming-ref
 --- rewrite's undo token is handed to the trash history entry this delete
@@ -298,13 +301,19 @@ end
 ---@param paths string[]
 ---@param cb fun(results: Filetree.Trash.Sent[])  One per path, same order.
 ---@param require_symlink boolean|nil  see `symlink_still_ok`'s doc comment
-local function send(paths, cb, require_symlink)
+---@param still_ok (fun(): boolean)?  Asked right before anything is done to the (single) path; false means leave it,
+---  and whoever answers says why.
+local function send(paths, cb, require_symlink, still_ok)
   ---@param how fun(paths: string[], cb: fun(results: TrashResult[]))
   ---@param which string[]
   ---@param done fun(results: TrashResult[])
   local function released(how, which, done)
     local count, resume = release.paths(which)
     local function spawn()
+      if still_ok and not still_ok() then
+        resume()
+        return done({ { ok = false, skipped = true } })
+      end
       how(which, function(results)
         resume() -- the own tree watches again whatever is still there
         done(results)
@@ -346,6 +355,8 @@ local function send(paths, cb, require_symlink)
               answer({ ok = false, err = "no longer a symlink" })
             elseif not asked_about[n] or not vim.deep_equal(identity(path), asked_about[n]) then
               answer({ ok = false, err = "it is not what the question was about any more" })
+            elseif still_ok and not still_ok() then
+              answer({ ok = false, err = "it changed after it was checked" })
             elseif why[n].no_trash == "unsure" then
               trash_platform.send(path, answer) -- maybe there is a bin after all
             else
@@ -369,7 +380,8 @@ local function send(paths, cb, require_symlink)
 end
 
 ---@class Filetree.Trash.Sent : TrashResult
----@field gone boolean?  Deleted without a trash, as the user agreed to.
+---@field gone boolean?     Deleted without a trash, as the user agreed to.
+---@field skipped boolean?  Left alone because `still_ok` said so.
 
 ---Actually delete one path — NO confirmation (the caller has already handled
 ---that, at whatever granularity). Force-closes any open buffer for the file
@@ -383,8 +395,9 @@ end
 ---@param path string
 ---@param cb fun(ok: boolean, gone: boolean?)  invoked on the main loop once the delete attempt settled; `gone`: see `send`
 ---@param require_symlink boolean|nil  see `symlink_still_ok`'s doc comment
+---@param still_ok (fun(): boolean)?  see `send`
 ---@return nil
-local function do_trash_impl(path, cb, require_symlink)
+local function do_trash_impl(path, cb, require_symlink, still_ok)
   if not symlink_still_ok(path, require_symlink) then
     cb(false)
     return
@@ -419,6 +432,10 @@ local function do_trash_impl(path, cb, require_symlink)
   end
 
   if is_permanent() then
+    if still_ok and not still_ok() then
+      cb(false)
+      return
+    end
     if not conflict.remove_existing(path) then
       notify.error("Delete failed: " .. path)
       cb(false)
@@ -433,14 +450,16 @@ local function do_trash_impl(path, cb, require_symlink)
   send({ path }, function(results)
     local result = results[1]
     if not result.ok then
-      notify.error("Trash failed: " .. (result.err or "unknown error"))
+      if not result.skipped then
+        notify.error("Trash failed: " .. (result.err or "unknown error"))
+      end
       cb(false)
       return
     end
     if not result.gone then undo.record(path, before) end
     buffer.close_for_path(path) -- close any buffer(s) for the now-deleted file
     cb(true, result.gone)
-  end, require_symlink)
+  end, require_symlink, still_ok)
 end
 
 ---@internal
@@ -449,14 +468,15 @@ end
 ---@param path string
 ---@param cb fun(ok: boolean, gone: boolean?)
 ---@param require_symlink boolean|nil
+---@param still_ok (fun(): boolean)?  see `send`
 ---@return nil
-local function do_trash(path, cb, require_symlink)
+local function do_trash(path, cb, require_symlink, still_ok)
   if _cfg.dry_run then return do_trash_impl(path, cb, require_symlink) end
   hooks.emit("before_delete", { path = path })
   do_trash_impl(path, function(ok, gone)
     hooks.emit("after_delete", { path = path, ok = ok })
     cb(ok, gone)
-  end, require_symlink)
+  end, require_symlink, still_ok)
 end
 
 ---Metadata lines for the confirm popup — reuses node_info's formatter so the
@@ -485,6 +505,8 @@ end
 ---candidates are independent), but it must not be silently swallowed either
 ---— `done` still fires so the caller isn't left hanging, and the failure is
 ---surfaced via a single summary notify.
+---Each asset is looked at again right before it goes: one that was rewritten, replaced or turned into
+---a link since it was classified is left in place and named.
 ---@param candidates FiletreeAssetCandidate[]
 ---@param done fun()
 local function delete_assets(candidates, done)
@@ -495,12 +517,61 @@ local function delete_assets(candidates, done)
       if failed > 0 then notify.warn(string.format("%d asset(s) could not be trashed", failed)) end
       return done()
     end
-    do_trash(candidates[i].resolved, function(ok)
-      if not ok then failed = failed + 1 end
-      step()
-    end)
+    local candidate = candidates[i]
+    do_trash(
+      candidate.resolved,
+      function(ok)
+        if not ok then failed = failed + 1 end
+        step()
+      end,
+      nil,
+      function()
+        local same, why = refs.assets.unchanged(candidate)
+        if not same then
+          notify.warn(string.format("Asset left in place, %s: %s", why, candidate.resolved))
+        end
+        return same
+      end
+    )
   end
   step()
+end
+
+---Name the assets that are not offered, and why: linked from elsewhere, or not provably an orphan.
+---@param kept FiletreeAssetCandidate[]
+local function report_kept(kept)
+  local referenced, reasons, by_reason = {}, {}, {}
+  for _, c in ipairs(kept) do
+    local why = c.keep_reason
+    if not why then
+      referenced[#referenced + 1] = c
+    else
+      if not by_reason[why] then
+        reasons[#reasons + 1] = why
+        by_reason[why] = {}
+      end
+      table.insert(by_reason[why], c)
+    end
+  end
+  if #referenced > 0 then
+    notify.info(
+      string.format(
+        "%d asset(s) still referenced elsewhere, left alone: %s",
+        #referenced,
+        table.concat(refs.assets.basenames(referenced), ", ")
+      )
+    )
+  end
+  for _, why in ipairs(reasons) do
+    notify.warn(
+      string.format(
+        "%d asset(s) kept, %s: %s",
+        #by_reason[why],
+        why,
+        table.concat(refs.assets.basenames(by_reason[why]), ", ")
+      )
+    )
+  end
 end
 
 ---Show the nice info+yes/no popup for a single path, THEN (once the user
@@ -540,18 +611,10 @@ local function confirm_popup(path, cb, require_symlink)
     if pending > 0 or not incoming_refs or not deletable_assets then return end
 
     -- An asset that qualifies (right root, right extension) but is still
-    -- linked from some OTHER surviving file is never offered — but the user
-    -- should still learn why an apparent orphan wasn't offered, rather than
-    -- silently seeing nothing.
-    if #kept_assets > 0 then
-      notify.info(
-        string.format(
-          "%d asset(s) still referenced elsewhere, left alone: %s",
-          #kept_assets,
-          table.concat(refs.assets.basenames(kept_assets), ", ")
-        )
-      )
-    end
+    -- linked from some OTHER surviving file, or could not be proven an orphan,
+    -- is never offered — but the user should still learn why an apparent orphan
+    -- wasn't offered, rather than silently seeing nothing.
+    report_kept(kept_assets)
 
     vim.uv.update_time()
     local late = vim.uv.now() - pressed > LATE_MS
