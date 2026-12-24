@@ -6,6 +6,9 @@
 --- the file is gone. Undoing the delete therefore has to undo both halves, so
 --- each history entry can carry the refs undo token of its own rewrite
 --- (`M.attach_refs`), which `M.restore` reverts once the file is back.
+---
+--- A document and the assets deleted along with it in one dialog are one delete: their entries share a
+--- `group` (`M.new_group`), and one `U` brings back what is left of it, the document first.
 
 local notify = require("filetree.util.notify").create("[filetree.trash.undo]")
 local confirm_choice = require("filetree.util.confirm_choice")
@@ -21,7 +24,7 @@ local kit = require("ui.kit")
 local one_line = require("filetree.util.one_line")
 local M = {}
 
----How many trash operations stay undoable.
+---How many trashed items stay undoable (`trim`).
 ---
 ---A preference, not a safety limit: the history is a small JSON file, and
 ---"how far back do I want to reach" is the user's call. `features.trash.
@@ -47,6 +50,12 @@ end
 ---@field ino           integer? Its inode: a move within a file system keeps it.
 ---@field refs_undo_id  integer? Undo token of the `REF!` rewrite this delete triggered (see `M.attach_refs`).
 ---@field refs_count    integer? How many references that rewrite touched.
+---@field group         integer? Shared by the items deleted together (a document and its assets).
+---@field role          "primary"|"asset"|nil  What the item was in its group.
+
+---@class Filetree.TrashUndo.Tag
+---@field group integer
+---@field role "primary"|"asset"
 
 ---@type TrashEntry[]
 local _history = {}
@@ -67,6 +76,35 @@ local _pending = {}
 ---@field since integer
 ---@field dev integer?
 ---@field ino integer?
+
+local _last_group = 0
+---Per group, what of it was deleted for good: there is no entry for that, the restore of the rest names it.
+---@type table<integer, string[]>
+local _lost = {}
+---The groups a restore has started on: nothing more of them is to be deleted.
+---@type table<integer, true>
+local _taken_back = {}
+
+---A new id for items that are deleted together.
+---@return integer
+function M.new_group()
+  _last_group = _last_group + 1
+  return _last_group
+end
+
+---@param group integer
+---@param path string  Deleted for good as part of `group`.
+function M.note_lost(group, path)
+  _lost[group] = _lost[group] or {}
+  table.insert(_lost[group], path)
+end
+
+---Whether `U` has started to bring `group` back.
+---@param group integer
+---@return boolean
+function M.taken_back(group)
+  return _taken_back[group] == true
+end
 
 ---What can only be known before an item goes to the trash, for `M.record`: when that began, and which file it is.
 ---The restore needs it to tell the item from others of its name.
@@ -104,15 +142,55 @@ local function forget(entry)
   end
 end
 
+---Drop the oldest deletes until `max_history` is met. A group leaves as a whole, and the one of the newest
+---entry stays even when it alone is larger than that.
+local function trim()
+  local cap = max_history()
+  while cap > 0 and #_history > cap do
+    local newest = _history[1]
+    local oldest
+    for i = #_history, 2, -1 do
+      if not (newest.group and _history[i].group == newest.group) then
+        oldest = i
+        break
+      end
+    end
+    if not oldest then return end
+    local group = _history[oldest].group
+    if group then
+      for i = #_history, 1, -1 do
+        if _history[i].group == group then table.remove(_history, i) end
+      end
+      _lost[group] = nil
+    else
+      table.remove(_history, oldest)
+    end
+  end
+end
+
+---The entries of `group` in the order to bring them back: the document first, then its assets as they went.
+---@param group integer
+---@return TrashEntry[]
+local function members_of(group)
+  local out = {}
+  for i = #_history, 1, -1 do
+    local e = _history[i]
+    if e.group == group then table.insert(out, e.role == "primary" and 1 or #out + 1, e) end
+  end
+  return out
+end
+
 ---Record a successful trash operation.
 ---@param original_path string
 ---@param before Filetree.TrashUndo.Before?  `M.before(original_path)`, taken before the delete.
-function M.record(original_path, before)
-  table.insert(_history, 1, new_entry(original_path, before))
-  local cap = max_history()
-  while cap > 0 and #_history > cap do
-    table.remove(_history)
+---@param tag Filetree.TrashUndo.Tag?  When it was deleted together with other items.
+function M.record(original_path, before, tag)
+  local entry = new_entry(original_path, before)
+  if tag then
+    entry.group, entry.role = tag.group, tag.role
   end
+  table.insert(_history, 1, entry)
+  trim()
 end
 
 ---Mark that `original_path`'s incoming-reference rewrite has started, so a
@@ -476,7 +554,8 @@ local function restore_linux_mac(entry, done)
   by_mv()
 end
 
----@alias Filetree.TrashUndo.Done fun(ok: boolean, err: string?, entry: TrashEntry?)
+---`restored` is given for a group (the items that came back, also when `ok` is false for the others).
+---@alias Filetree.TrashUndo.Done fun(ok: boolean, err: string?, entry: TrashEntry?, restored: TrashEntry[]?)
 
 ---Restores waiting for the one in flight: `U` pressed again while PowerShell still runs. Each is a
 ---function that starts its restore; they run one after the other, in the order they were asked for.
@@ -508,9 +587,9 @@ end
 
 ---Hand `cb` its answer without letting a raising caller take the queue down with it.
 ---@param cb Filetree.TrashUndo.Done?
-local function answer(cb, ok, err, entry)
+local function answer(cb, ok, err, entry, restored)
   if not cb then return end
-  local fine, raised = pcall(cb, ok, err, entry)
+  local fine, raised = pcall(cb, ok, err, entry, restored)
   if not fine then notify.error("after the restore: " .. tostring(raised)) end
 end
 
@@ -529,7 +608,8 @@ end
 ---@param older TrashEntry?  The one "Skip" goes on with.
 ---@param cb fun(accepted: boolean, skip: boolean?)
 ---@param late boolean  It had to wait for the restore before it: other keys are being pressed by now.
-local function ask_replace(entry, older, cb, late)
+---@param of integer?  How many items the delete of `entry` has left to bring back.
+local function ask_replace(entry, older, cb, late, of)
   local target = entry.original_path
   local what = vim.fn.isdirectory(target) == 1 and "folder" or "file"
   local fate = "What is there now stays beside it under a new name: there is no trash for it."
@@ -541,12 +621,23 @@ local function ask_replace(entry, older, cb, late)
   local question = ("A %s of this name is there again. Replace it with the one from the trash? "):format(
     what
   ) .. fate
+  local together = (of or 1) > 1
+  if together then
+    question = question
+      .. (' It is one of %d items deleted together: "No" leaves only this one in the trash.'):format(
+        of
+      )
+  end
   local shown = one_line(path_util.relative(target))
   if M.confirm then return M.confirm(shown .. "\n" .. question, "replace it", cb) end
   if #vim.api.nvim_list_uis() == 0 then return cb(false) end
   if older then
-    local skip = "Skip undoes the delete before it: "
-      .. one_line(path_util.relative(older.original_path))
+    -- a delete of several items goes by its document
+    if older.group then older = members_of(older.group)[1] or older end
+    local skip = (
+      together and ("Skip leaves all %d and undoes the delete before them: "):format(of)
+      or "Skip undoes the delete before it: "
+    ) .. one_line(path_util.relative(older.original_path))
     return confirm_choice(
       table.concat({ shown, question, skip }, "\n"),
       { "No", "Yes", "Skip" }, -- the first is focused
@@ -565,23 +656,169 @@ local function ask_replace(entry, older, cb, late)
   })
 end
 
+local SHOWN = 5 -- names a summary lists of what came back
+
+---@param path string
+---@return string
+local function label(path)
+  return one_line(path_util.relative(path))
+end
+
+---@param paths string[]
+---@return string
+local function labels(paths)
+  return table.concat(vim.tbl_map(label, paths), ", ")
+end
+
+---@class Filetree.TrashUndo.GroupCtx
+---@field older fun(place: string): TrashEntry?  What "Skip" would go on with when the question is about `place`.
+---@field skip fun(places: string[])            Leave the group for later.
+---@field late boolean
+
+---Bring back what is left of a group, the document first, and report it as one operation. Every taken place is asked
+---about before anything is touched: "No" leaves that one item in the trash, "Skip" the whole group. A failure does
+---not stop the others; it is reported with its path, and the entry stays in the history.
+---@param group integer
+---@param ctx Filetree.TrashUndo.GroupCtx
+---@param done fun(ok: boolean, err: string?, first: TrashEntry, restored: TrashEntry[])
+local function restore_group(group, ctx, done)
+  local members = members_of(group)
+  local open = {} ---@type table<TrashEntry, string>  why it stays in the history
+  local replace = {} ---@type table<TrashEntry, true>
+  local restored = {} ---@type TrashEntry[]
+
+  local function report()
+    local back = vim.tbl_map(function(e)
+      return e.original_path
+    end, restored)
+    local left = {}
+    for _, e in ipairs(members) do
+      if open[e] then
+        left[#left + 1] = ("%s (%s)"):format(label(e.original_path), one_line(open[e]))
+      end
+    end
+    local lost = _lost[group]
+    local msg
+    if #left > 0 then
+      msg = ("Restored %d of %d, open: %s. Still in the trash history"):format(
+        #restored,
+        #members,
+        table.concat(left, ", ")
+      )
+    elseif #members == 1 then
+      msg = "Restored: " .. back[1]
+    else
+      local names = labels(vim.list_slice(back, 1, SHOWN))
+      if #back > SHOWN then names = ("%s and %d more"):format(names, #back - SHOWN) end
+      msg = ("Restored %d items deleted together: %s"):format(#back, names)
+    end
+    if lost then
+      msg = ("%s. Deleted for good, cannot be brought back: %s"):format(msg, labels(lost))
+    end
+    if #members_of(group) == 0 then _lost[group] = nil end
+    if #left > 0 or lost then
+      notify.warn(msg)
+    else
+      notify.info(msg)
+    end
+    local first = members[1]
+    done(#left == 0, #left > 0 and msg or nil, first, restored)
+  end
+
+  local i = 0
+  local function bring()
+    i = i + 1
+    local entry = members[i]
+    if not entry then return report() end
+    if open[entry] then return bring() end
+    local answered = false
+    local function settled(ok, err)
+      if answered then return end
+      answered = true
+      if ok then
+        forget(entry)
+        restored[#restored + 1] = entry
+      else
+        open[entry] = err or "unknown error"
+      end
+      bring()
+    end
+    local started, raised = pcall(M.restore, entry, settled, replace[entry], true)
+    if not started then settled(false, tostring(raised)) end
+  end
+
+  local taken = vim.tbl_filter(function(e)
+    return conflict.exists(e.original_path)
+  end, members)
+
+  local n = 0
+  local function ask()
+    n = n + 1
+    local entry = taken[n]
+    if not entry then
+      _taken_back[group] = true
+      return bring()
+    end
+    local answered = false
+    local function answered_with(accepted, skip)
+      if answered then return end
+      answered = true
+      if skip then
+        return ctx.skip(vim.tbl_map(function(e)
+          return e.original_path
+        end, taken))
+      end
+      if accepted then
+        replace[entry] = true
+      else
+        open[entry] = "the original place is taken"
+      end
+      ask()
+    end
+    local older = ctx.older(entry.original_path)
+    local started, raised =
+      pcall(ask_replace, entry, older, answered_with, ctx.late or n > 1, #members)
+    if not started then
+      notify.error("Restore failed: " .. tostring(raised))
+      answered_with(false)
+    end
+  end
+  ask()
+end
+
 ---Restore the last trashed item, in the background: returns at once, `cb(ok, err, entry)` follows
 ---once the system's program is done. When its old place is taken meanwhile the person is asked first
 ---(`ask_replace`); without a yes nothing is touched and the entry stays for the next `U`. "Skip" goes on
 ---with the entry before it; the skipped one keeps its place, so the next `U` comes to it first. Called again
 ---before that, the next one waits for it, so a row of `U` undoes the history newest first, exactly as
 ---one press after the other would.
+---
+---Items that were deleted together (`TrashEntry.group`) are one step: all that is left of them comes back
+---(`restore_group`), and "Skip" passes over all of them.
 ---@param cb? Filetree.TrashUndo.Done
 function M.restore_last(cb)
   -- by place, not by entry: an earlier delete from the same place finds it taken just the same
   local skipped = {} ---@type table<string, true>
-  ---The newest entry that was not skipped, those from the place of `but` left out.
-  ---@param but TrashEntry?
+  local skipped_groups = {} ---@type table<integer, true>
+  ---The newest entry that was not skipped. `but_place` and `but_group` count as skipped for this look.
+  ---@param but_place string?
+  ---@param but_group integer?
   ---@return TrashEntry?
-  local function newest(but)
+  local function newest(but_place, but_group)
+    -- a group is passed over as a whole: when skipped, or when every place it came from is
+    local alive = {} ---@type table<integer, true>
+    local function free(place)
+      return not skipped[place] and place ~= but_place
+    end
     for _, e in ipairs(_history) do
-      local place = e.original_path
-      if not skipped[place] and not (but and but.original_path == place) then return e end
+      if e.group and free(e.original_path) then alive[e.group] = true end
+    end
+    for _, e in ipairs(_history) do
+      if e.group then
+        if alive[e.group] and not skipped_groups[e.group] and e.group ~= but_group then return e end
+      elseif free(e.original_path) then
+        return e
+      end
     end
     return nil
   end
@@ -611,8 +848,28 @@ function M.restore_last(cb)
       answer(cb, false, why, entry)
       release()
     end
+    local group = entry.group
+    if group then
+      return guarded(restore_group, group, {
+        late = late,
+        older = function(place)
+          return newest(place, group)
+        end,
+        skip = function(places)
+          skipped_groups[group] = true
+          for _, place in ipairs(places) do
+            skipped[place] = true
+          end
+          notify.info("Skipped, still in the history: " .. labels(places))
+          job(release)
+        end,
+      }, function(ok, err, first, restored)
+        answer(cb, ok, err, first, restored)
+        release()
+      end)
+    end
     if not conflict.exists(entry.original_path) then return guarded(M.restore, entry, finished) end
-    guarded(ask_replace, entry, newest(entry), function(accepted, skip)
+    guarded(ask_replace, entry, newest(entry.original_path), function(accepted, skip)
       if skip then
         skipped[entry.original_path] = true
         notify.info("Skipped, still in the history: " .. entry.original_path)
@@ -877,16 +1134,17 @@ end
 ---@param cb? Filetree.TrashUndo.Done
 ---@param replace? boolean  The person agreed to replace what lies there now: it goes to the trash or stays
 ---  beside the item (`swap`). With `mode = "permanent"` it is deleted once the item is back.
-function M.restore(entry, cb, replace)
+---@param quiet? boolean  Say nothing about the outcome: the caller reports it with others.
+function M.restore(entry, cb, replace, quiet)
   local function done(ok, err)
     if ok then
-      notify.info("Restored: " .. entry.original_path)
+      if not quiet then notify.info("Restored: " .. entry.original_path) end
       -- Only once the file is actually back: reference cleanup follows the file,
       -- never the other way round (a failed restore must not un-break links to
       -- something that is still deleted).
       local fine, raised = pcall(restore_refs, entry)
       if not fine then notify.error("Restoring the references failed: " .. tostring(raised)) end
-    else
+    elseif not quiet then
       notify.error("Restore failed: " .. (err or "unknown error"))
     end
     answer(cb, ok, err, entry)
@@ -930,8 +1188,13 @@ function M.show_history()
 
   local lines = { "Trash History (newest first)", string.rep("─", 50) }
   for i, e in ipairs(_history) do
-    lines[#lines + 1] = string.format("[%02d] %s  (%s)", i, one_line(e.name), e.trashed_at)
+    local name = one_line(e.name) .. (e.role == "asset" and " [asset]" or "")
+    lines[#lines + 1] = string.format("[%02d] %s  (%s)", i, name, e.trashed_at)
     lines[#lines + 1] = "      " .. one_line(e.original_path)
+    local together = e.group and #members_of(e.group) or 0
+    if together > 1 then
+      lines[#lines + 1] = string.format("      one delete of %d items: undone together", together)
+    end
     if (e.refs_count or 0) > 0 then
       lines[#lines + 1] = string.format("      + %d reference(s) marked REF!", e.refs_count)
     end
