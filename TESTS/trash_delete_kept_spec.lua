@@ -70,10 +70,11 @@ vim.system = function(argv, _, on_exit)
   return {}
 end
 
-local asked = {} ---@type { question: string, choices: string[] }[]
-package.loaded["filetree.util.confirm_choice"] = function(question, choices, cb)
-  asked[#asked + 1] = { question = question, choices = choices }
-  cb(t.answer)
+-- the real question: trash_question_keys_spec.lua
+local asked = {} ---@type { question: string, word: string }[]
+package.loaded["filetree.util.confirm_typed"] = function(question, word, cb)
+  asked[#asked + 1] = { question = question, word = word }
+  cb(t.answer == "Delete for good")
 end
 local someone = true
 vim.api.nvim_list_uis = function()
@@ -132,11 +133,9 @@ t.eq(
 t.eq("... whole", t.cat("a/x"), "X")
 only("a", { "x" })
 t.eq("... it is said why", t.heard("there is no trash for it"), true)
-t.eq("... Cancel comes first", asked[1].choices, { "Cancel", "Delete for good" })
+t.eq("... the word to type", asked[1].word, "delete")
 t.eq("... the question names the file", asked[1].question:find("a/x", 1, true) ~= nil, true)
 
-t.answer = nil
-t.eq("the dialog closed: a no", delete({ "a/x" }).left, { "a/x" })
 someone = false
 t.answer = "Delete for good"
 t.eq("nobody to ask: refused", delete({ "a/x" }), { asked = 0, left = { "a/x" }, undo = 0 })

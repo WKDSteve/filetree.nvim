@@ -54,6 +54,7 @@ local buffer = require("filetree.util.buffer")
 local conflict = require("filetree.util.conflict")
 local symlink_util = require("filetree.util.symlink")
 local confirm_choice = require("filetree.util.confirm_choice")
+local confirm_typed = require("filetree.util.confirm_typed")
 local ui_confirm = require("filetree.util.confirm")
 local refs_picker = require("filetree.util.refs_picker")
 -- References that would dangle once the file is gone (markdown links only —
@@ -260,11 +261,8 @@ local function ask_no_trash(paths, results, cb)
     )
   end
   lines[#lines + 1] = "Delete for good? U cannot bring it back."
-  local yes = "Delete for good"
-  -- the first is focused
-  confirm_choice(table.concat(lines, "\n"), { "Cancel", yes }, function(choice)
-    cb(choice == yes)
-  end)
+  -- it comes when the trash program is done: whoever presses `d` for the next file must not answer it
+  confirm_typed(table.concat(lines, "\n"), "delete", cb)
 end
 
 ---@internal
