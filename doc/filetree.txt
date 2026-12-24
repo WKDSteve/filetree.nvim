@@ -3038,7 +3038,9 @@ of rendering raw bytes as text; `<PageUp>`/`<PageDown>` page a long preview
 without leaving the tree. With images.nvim installed, `<CR>` on an image opens
 the image viewer below; `<Tab>` keeps the inline view. Files whose extension
 is in `features.preview.system_exts` (default `msg`, `eml`, `oft`, i.e.
-Outlook mails) go to the OS default app instead; `{}` turns that off.
+Outlook mails) go to the OS default app instead; `{}` turns that off. A `.msg`
+or `.oft` that is text (a ROS message file) opens in the editor: only a file
+with the header Outlook writes is a mail.
 
 In the editor-window mode a binary file, or a file larger than
 `features.preview.max_bytes` (default 1 MiB, `0` = no limit), is not loaded:

@@ -4038,7 +4038,13 @@ do
     end
 
     local mail_file = tmp .. "/mail.MSG"
-    vim.fn.writefile({ "x" }, mail_file)
+    local OLE = "\208\207\017\224\161\177\026\225"
+    local function write(path, bytes)
+      local fd = assert(io.open(path, "wb"))
+      fd:write(bytes)
+      fd:close()
+    end
+    write(mail_file, OLE .. "x")
     local mail_dir = tmp .. "/folder.msg"
     vim.fn.mkdir(mail_dir, "p")
     local mail_fallback_called = false
@@ -4098,6 +4104,44 @@ do
     check(
       "system_exts = { '.MSG' }: .eml is no longer in the list",
       mail_fallback_called and #jobs == 3
+    )
+
+    -- A .msg/.oft without the header Outlook writes is text (a ROS message file) and stays in the editor.
+    preview.setup({ enabled = true, mode = "buffer" }, stub)
+    for name, case in pairs({
+      ["Pose.msg"] = { "float64 x\n", false },
+      ["empty.msg"] = { "", false },
+      ["short.msg"] = { OLE:sub(1, 7), false },
+      ["text.oft"] = { "text\n", false },
+      ["-über 100%.oft"] = { OLE .. "x", true },
+      ["text.eml"] = { "Subject: x\n", true }, -- a mail is text there
+    }) do
+      write(tmp .. "/" .. name, case[1])
+      cur_node = { path = tmp .. "/" .. name, type = "file" }
+      mail_fallback_called = false
+      local before = #jobs
+      preview.open_or_fallback(fallback)
+      eq("system_exts <CR> " .. name .. ": handed to the OS", #jobs - before, case[2] and 1 or 0)
+      eq("system_exts <CR> " .. name .. ": goes to the tree", mail_fallback_called, not case[2])
+    end
+
+    -- The content of a file is read only for these extensions.
+    local real_open, read = io.open, {}
+    ---@diagnostic disable-next-line: duplicate-set-field
+    io.open = function(path, ...)
+      read[#read + 1] = path
+      return real_open(path, ...)
+    end
+    cur_node = { path = tmp .. "/text.eml", type = "file" }
+    preview.open_or_fallback(fallback)
+    cur_node = { path = tmp .. "/plain.txt", type = "file" }
+    preview.open_or_fallback(fallback)
+    io.open = real_open
+    check(
+      "system_exts <CR>: no file is read to decide on .eml or .txt",
+      not vim.tbl_contains(read, tmp .. "/text.eml")
+        and not vim.tbl_contains(read, tmp .. "/plain.txt"),
+      vim.inspect(read)
     )
 
     platform.is_windows = orig_is_windows
