@@ -29,28 +29,58 @@ function M.symlink(src, dst)
   return fsops.symlink(target, dst, vim.fn.isdirectory(src) == 1)
 end
 
----Recursively copy the directory `src` to `dst` (shell-agnostic: works identically whether &shell
----is cmd.exe, PowerShell, or a POSIX shell). Symlinks inside are recreated, not followed.
+---@internal
+---`M.dir` without the top folder itself: `root` is the `fs_stat` of that one, which lies below the
+---source when a folder is copied into itself. It must not be copied into itself again: each round
+---would find the folder the last one made, until the path is too long.
 ---@param src string
 ---@param dst string
+---@param root table?
 ---@return boolean ok
----@return string? err  libuv-style failure reason of whichever entry failed first
-function M.dir(src, dst)
-  if vim.fn.mkdir(dst, "p") == 0 then return false, "could not create directory: " .. dst end
-  for _, name in ipairs(vim.fn.readdir(src)) do
+---@return string? err
+local function copy_dir(src, dst, root)
+  local uv = vim.uv or vim.loop
+  -- both raise instead of reporting: no right to write here, or to list there
+  local made, why = pcall(vim.fn.mkdir, dst, "p")
+  if not made then return false, tostring(why) end
+  root = root or uv.fs_stat(dst)
+  local listed, names = pcall(vim.fn.readdir, src)
+  if not listed then return false, tostring(names) end
+  for _, name in ipairs(names) do
     local s = src .. "/" .. name
     local d = dst .. "/" .. name
     local ok, err
     if symlink.is_link(s) then
       ok, err = M.symlink(s, d)
     elseif vim.fn.isdirectory(s) == 1 then
-      ok, err = M.dir(s, d)
+      local stat = uv.fs_stat(s)
+      local is_root = stat
+        and root
+        and stat.ino ~= 0
+        and stat.ino == root.ino
+        and stat.dev == root.dev
+      if is_root then
+        ok = true
+      else
+        ok, err = copy_dir(s, d, root)
+      end
     else
       ok, err = fsops.copy_file(s, d)
     end
     if not ok then return false, err end
   end
   return true, nil
+end
+
+---Recursively copy the directory `src` to `dst` (shell-agnostic: works identically whether &shell
+---is cmd.exe, PowerShell, or a POSIX shell). Symlinks inside are recreated, not followed. `dst` may
+---lie inside `src`: the copy then holds everything but itself.
+---@param src string
+---@param dst string
+---@return boolean ok
+---@return string? err  libuv-style failure reason of whichever entry failed first
+function M.dir(src, dst)
+  return copy_dir(src, dst, nil)
 end
 
 ---Copy `src` (a file, a symlink or a directory) to `dst`. No collision handling: the caller has
