@@ -76,6 +76,20 @@ t.eq(
 )
 t.eq("... and the file is renamed", vim.uv.fs_stat(t.path("neu.ts")) ~= nil, true)
 
+-- "no version" is `null` (vim.NIL, as above) or left out: Neovim 0.11 raises on the one, 0.12 on the other
+t.put("one.ts", { "old" })
+clients = { server("utf-16", "two.ts", 0, 3, "neo") }
+local request = clients[1].request
+clients[1].request = function(self, method, params, handler)
+  return request(self, method, params, function(err, result)
+    result.documentChanges[1].textDocument.version = nil
+    handler(err, result)
+  end)
+end
+rename("neu.ts", "neo.ts")
+t.eq("an edit without a version arrives", line_of("two.ts"), "neo")
+rename("neo.ts", "neu.ts")
+
 -- ── servers that do not answer ────────────────────────────────────────────────
 
 local function there(rel)

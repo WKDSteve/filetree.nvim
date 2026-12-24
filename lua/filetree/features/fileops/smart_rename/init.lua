@@ -36,6 +36,7 @@ local case_clash = require("filetree.util.case_clash")
 local conflict = require("filetree.util.conflict")
 local hooks = require("filetree.util.hooks")
 local path = require("filetree.util.path")
+local workspace_edit = require("filetree.util.workspace_edit")
 local buffer = require("filetree.util.buffer")
 -- Cross-file references (markdown links, require()/import statements) are the
 -- reference engine's job, not this feature's: it owns the scan, the chooser
@@ -206,7 +207,9 @@ local function do_rename(old_path, new_path, scan_result, overwrite)
 
     -- Apply workspace edit from LSP (reference updates) before the move
     for _, e in ipairs(edits) do
-      pcall(vim.lsp.util.apply_workspace_edit, e.edit, e.encoding)
+      pcall(function()
+        vim.lsp.util.apply_workspace_edit(workspace_edit.normalized(e.edit), e.encoding)
+      end)
     end
 
     -- Synchronous rather than an async uv.fs_rename callback: we are already on
