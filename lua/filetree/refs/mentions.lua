@@ -115,6 +115,21 @@ end
 
 local ENTITIES = { amp = "&", quot = '"', apos = "'", lt = "<", gt = ">" }
 
+-- and the letters of Latin-1, code 192 (`Agrave`) to 255 (`yuml`), in that order
+do
+  local code = 192
+  for name in
+    ([[Agrave Aacute Acirc Atilde Auml Aring AElig Ccedil Egrave Eacute Ecirc Euml Igrave Iacute Icirc
+    Iuml ETH Ntilde Ograve Oacute Ocirc Otilde Ouml times Oslash Ugrave Uacute Ucirc Uuml Yacute THORN
+    szlig agrave aacute acirc atilde auml aring aelig ccedil egrave eacute ecirc euml igrave iacute icirc
+    iuml eth ntilde ograve oacute ocirc otilde ouml divide oslash ugrave uacute ucirc uuml yacute thorn
+    yuml]]):gmatch("%a+")
+  do
+    ENTITIES[name] = string.char(195, code - 64)
+    code = code + 1
+  end
+end
+
 ---The character the entity `&<body>;` stands for.
 ---@param body string
 ---@return string?
@@ -126,7 +141,27 @@ local function entity(body)
   return vim.fn.nr2char(code, true)
 end
 
----`s` with the other ways to write a character undone: `%C3%BC`, `foo\_bar`, `a&amp;b`.
+---The character the JSON or JavaScript escape at `s:sub(i)` stands for (`\u00fc`, two of them for a
+---surrogate pair), and the last column of it.
+---@param s string
+---@param i integer  the column of its backslash
+---@return string?
+---@return integer?
+local function escape_at(s, i)
+  local hex = s:match("^u(%x%x%x%x)", i + 1)
+  local code = hex and tonumber(hex, 16)
+  if not code or code == 0 then return nil end
+  local last = i + 5
+  if code >= 0xD800 and code <= 0xDFFF then
+    local low = code < 0xDC00 and s:match("^\\u([dD][c-fC-F]%x%x)", last + 1)
+    if not low then return nil end
+    code = 0x10000 + (code - 0xD800) * 0x400 + tonumber(low, 16) - 0xDC00
+    last = last + 6
+  end
+  return vim.fn.nr2char(code, true), last
+end
+
+---`s` with the other ways to write a character undone: `%C3%BC`, `foo\_bar`, `a&amp;b`, `gr\u00fcn`.
 ---`from` and `to` give for a column of the result the first and the last column of `s` it stands for.
 ---Only the places that change are noted, so a line of megabytes costs no more than a short one.
 ---@param s string
@@ -147,7 +182,14 @@ function M.plain(s)
       end
     elseif char == "\\" then
       text = s:match("^%p", i + 1)
-      if text then last = i + 1 end
+      if text then
+        last = i + 1
+      else
+        local escaped_char, upto = escape_at(s, i)
+        if escaped_char then
+          text, last = escaped_char, upto
+        end
+      end
     else
       local body, semicolon = s:match("^(#?%w+)();", i + 1)
       text = body and entity(body)
@@ -317,32 +359,39 @@ local function chain(parts, gaps, braces)
     return inside ~= nil and #(inside:match("^(.-)%s*$")) <= braces[2]
   end
 
-  ---Whether the parts from `i` on follow the one that ends at `at`.
-  ---@param low string
-  ---@param i integer
-  ---@param at integer
-  local function follows(low, i, at)
-    if i > #parts then return not braces or closed(low, at) end
-    -- only as far as the part may start, not to the end of a long line
-    local window = low:sub(at + 1, at + gaps[i - 1] + #parts[i])
-    local s, e = window:find(parts[i], 1, true)
-    while s do
-      if follows(low, i + 1, at + e) then return true end
-      s, e = window:find(parts[i], s + 1, true)
-    end
-    return false
-  end
-
+  ---Part by part, every place a match so far can end, each once: trying one choice after the other
+  ---costs a factor per part for a name like `a_a_a.png` on a long line of letters.
   ---@param low string
   local function has(low)
     -- the cheap answer for almost every line
     for i = #parts, 1, -1 do
       if not low:find(parts[i], 1, true) then return false end
     end
+    local ends = {} -- ascending
     local s, e = low:find(parts[1], 1, true)
     while s do
-      if (not braces or opened(low, s)) and follows(low, 2, e) then return true end
+      if not braces or opened(low, s) then ends[#ends + 1] = e end
       s, e = low:find(parts[1], s + 1, true)
+    end
+    for i = 2, #parts do
+      local reach, last = {}, 0
+      for _, at in ipairs(ends) do
+        -- only as far as the part may start, not to the end of a long line; and past what is known
+        local window = low:sub(at + 1, at + gaps[i - 1] + #parts[i])
+        s, e = window:find(parts[i], math.max(1, last - at - #parts[i] + 2), true)
+        while s do
+          if at + e > last then
+            last = at + e
+            reach[#reach + 1] = last
+          end
+          s, e = window:find(parts[i], s + 1, true)
+        end
+      end
+      ends = reach
+    end
+    if not braces then return ends[1] ~= nil end
+    for _, at in ipairs(ends) do
+      if closed(low, at) then return true end
     end
     return false
   end
@@ -401,13 +450,21 @@ end
 ---@return FiletreeRefsPiece
 local function after_foreign(ext)
   local tail = "." .. ext
+  -- any high byte, so a page that is not UTF-8 counts too
+  local spelled = "(?-u:[\\x80-\\xFF])|%[0-9a-f]{2}|&#x?[0-9a-f]+;|&[a-z]+;|\\\\u[0-9a-f]{4}"
   return {
-    rx = "(?:[^\\x00-\\x7F]|%[0-9a-f]{2}|&#x?[0-9a-f]+;)\\\\?" .. escaped(tail),
+    rx = "(?:" .. spelled .. ")\\\\?" .. escaped(tail),
     has = function(low)
       local s = low:find(tail, 1, true)
       while s do
         local before = low:sub(math.max(1, s - 10), s - 1):gsub("\\$", "")
-        if before:find("[\128-\255]$") or before:find("%%%x%x$") or before:find("&#x?%x+;$") then
+        if
+          before:find("[\128-\255]$")
+          or before:find("%%%x%x$")
+          or before:find("&#x?%x+;$")
+          or before:find("&%a+;$")
+          or before:find("\\u%x%x%x%x$")
+        then
           return true
         end
         s = low:find(tail, s + 1, true)
@@ -436,7 +493,7 @@ local function pieces_of(asset)
     local parts, gaps, _, rest = runs_of(folded_stem or folded)
     if parts[1] then
       if ext then
-        gaps[#parts] = rest
+        gaps[#parts] = rest + 1 -- and a backslash before the dot
         parts[#parts + 1] = "." .. ext
       end
       out[#out + 1] = chain(parts, gaps)
@@ -764,7 +821,7 @@ local function forms_of(line, low, folded)
     local text, from, to = M.plain(line)
     if text ~= line then out[2] = { text = lower(text), from = from, to = to } end
   end
-  if folded and line:find("[\128-\255%%&]") then
+  if folded and line:find("[\128-\255%%&\\]") then
     for i = 1, #out do
       local text, from, to = fold(out[i].text, out[i].from, out[i].to)
       out[#out + 1] = { text = text, from = from, to = to, folded = true }
@@ -840,8 +897,8 @@ local function look(lines, file, label, assets, roots, cfg)
           end)
         end
 
-        -- LaTeX leaves the extension out: `\includegraphics{figures/shot}`
-        if tex and stem then
+        -- LaTeX leaves the extension out: `\includegraphics{figures/shot}`, in Markdown too
+        if stem and (tex or low:find("\\includegraphics", 1, true)) then
           each_hit(form.text, stem, function(s, e)
             if in_braces(form.text, s, e) then asset.named[label] = true end
           end)
