@@ -1737,6 +1737,10 @@ healthy tree, costs one pass over the subtree being replaced, and the crash it
 prevents is not recoverable without re-opening the tree. Disabling it is a
 one-liner if a future nui release fixes this upstream.
 
+`:checkhealth filetree` lists under "adapter gaps" every enabled feature (or
+part of one) that does nothing on the active adapter, with the adapter method
+it lacks.
+
 Config: `opts.features.tree_integrity` — `enabled` (default true), `silent`
         (true — set false to get a debug note whenever a corrupt subtree is
         healed)
