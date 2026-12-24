@@ -21,7 +21,8 @@
 --- prunes unwanted entries themselves (normal buffer editing, e.g. `dd`) and
 --- confirms via `M.qf_confirm()` / backs out via `M.qf_cancel()`, exposed as
 --- commands (wired to `:Filetree mdrefs confirm|cancel` by the caller).
---- Closing the quickfix window backs out as well. Both call `on_cancel`.
+--- Closing the quickfix window backs out as well, and so does another pick
+--- started meanwhile. Each calls `on_cancel`.
 
 local au = require("filetree.util.autocmd")
 local path = require("filetree.util.path")
@@ -264,6 +265,9 @@ end
 ---@param on_cancel fun()  Called when the user backs out without confirming.
 function M.pick(refs, opts, on_confirm, on_cancel)
   opts = opts or {}
+  -- a pick still open in the quickfix list ends here: its caller is told before this one can be confirmed
+  local replaced = qf_take()
+  if replaced then replaced.on_cancel() end
   local title = opts.title or "References"
   local prefer = opts.prefer or "auto"
 
