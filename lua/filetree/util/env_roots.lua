@@ -286,6 +286,16 @@ function M.expand(s)
   return root .. rest
 end
 
+---The root a leading reference of `s` names, among those `expand` knows, and the rest behind it; nil when it
+---names none. For a caller that has the rest still to expand, but not the root: that is a real path.
+---@param s string
+---@return string|nil root
+---@return string|nil rest
+function M.split(s)
+  local _, root, rest = M.match(s, roots_opts())
+  return root, rest
+end
+
 ---Candidates for an absolute path that was recorded on ANOTHER machine,
 ---re-anchored under this machine's roots (the registry's `remap`): the root's
 ---own folder name is the anchor, so the part of `E:/repos/casedesk.nvim/x.md`

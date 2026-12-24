@@ -41,7 +41,7 @@ end
 ---@param arg string?
 ---@return string? path  Absolute, forward slashes.
 function M.resolve_target(arg)
-  if arg and arg ~= "" then return ftpath.slashify(ftpath.to_absolute(vim.fn.expand(arg))) end
+  if arg and arg ~= "" then return ftpath.slashify(ftpath.literal(vim.fn.expand(arg))) end
   local ad = adapter()
   if ad and buffer.is_tree_buffer() then
     local node = ad.get_current_node()

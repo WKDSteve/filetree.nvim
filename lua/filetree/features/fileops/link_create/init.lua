@@ -129,7 +129,11 @@ local function to_target(raw)
   -- `$REPOS_DIR/x` / `$NVIM_CONFIG_DIR/x` / user-defined roots first: they
   -- need no real environment variable, which `to_absolute`'s generic `$VAR`
   -- expansion does.
-  local target = path.slashify(path.to_absolute(path.slashify(env_roots.expand(raw))))
+  raw = path.slashify(raw)
+  local root, rest = env_roots.split(raw)
+  -- the root is a real path: only the rest is still text to expand
+  local target = root and path.from_prompt(root .. (rest or ""), root)
+    or path.slashify(path.to_absolute(raw))
   if #target > 1 and target:sub(-1) == "/" then target = target:sub(1, -2) end
   return target
 end
