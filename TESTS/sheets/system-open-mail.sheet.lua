@@ -10,8 +10,15 @@ return {
   feature = "filetree.system-open",
   engine = "rpc",
   sizes = { { rows = 16, cols = 100 } },
-  fakes = { "explorer", "xdg-open", "open" },
+  fakes = { "rundll32", "explorer", "xdg-open", "open" },
   steps = {
+    {
+      lua = [[if vim.fn.has("win32") == 1 or vim.fn.has("wsl") == 1 then
+        local path = vim.fn.getcwd() .. "/TESTS/sheets/fixtures/windows_stand_in_argv.lua"
+        assert(load(table.concat(vim.fn.readfile(path), "\n"), "=windows stand-in argv"))({ "rundll32", "explorer" })
+      end]],
+      note = "Windows and WSL: the programs of Windows reach their stand-in, or do not start",
+    },
     {
       lua = [[vim.opt.shortmess:append("IAF"); vim.o.laststatus = 0; vim.o.ruler = false; vim.o.swapfile = false; vim.g.have_nerd_font = false
       _G.work = vim.fs.normalize(vim.uv.fs_realpath(vim.fs.dirname(vim.fn.tempname()))) .. "/mail_" .. vim.uv.hrtime()
@@ -60,7 +67,7 @@ return {
     { keys = "<CR>" },
     { wait = "#calls() == 1", timeout = 5000, note = "<CR>: one opener is started" },
     {
-      expect = [[vim.fs.basename(vim.fs.normalize(calls()[1].argv[1], { expand_env = false })) == "-Angebot für 100%.msg"]],
+      expect = [[vim.fs.basename(vim.fs.normalize(calls()[1].argv[#calls()[1].argv], { expand_env = false })) == "-Angebot für 100%.msg"]],
       note = "with the mail",
     },
     { keys = "<Tab>" },
