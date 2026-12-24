@@ -25,6 +25,7 @@ return function(opts)
   local this = debug.getinfo(1, "S").source:sub(2)
   local root = vim.fn.fnamemodify(this, ":p:h:h")
   vim.opt.rtp:prepend(root)
+  dofile(root .. "/TESTS/fake_clipboard.lua")
   for _, dep in ipairs({ "lib.nvim", "ui.nvim" }) do
     for _, candidate in ipairs({
       vim.env[dep:upper():gsub("%.", "_") .. "_DIR"] or "",

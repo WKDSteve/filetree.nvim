@@ -8,6 +8,9 @@
 --
 --   nvim --clean --headless -u NONE -l TESTS/cwd_symlink_relative_spec.lua
 
+-- never the clipboard of the machine, also when started directly (TESTS/fake_clipboard.lua)
+dofile(vim.fn.fnamemodify(debug.getinfo(1, "S").source:sub(2), ":p:h") .. "/fake_clipboard.lua")
+
 local this = debug.getinfo(1, "S").source:sub(2)
 local root = vim.fn.fnamemodify(this, ":p:h:h")
 vim.opt.rtp:prepend(root)
