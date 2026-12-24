@@ -188,14 +188,26 @@ function M.find_by_path(target)
   for _, bufnr in ipairs(vim.api.nvim_list_bufs()) do
     if key(vim.api.nvim_buf_get_name(bufnr)) == want then return bufnr end
   end
-  -- macOS folds case on most volumes, not on all of them: the filesystem has the last word
-  if platform.is_mac() then
-    local case_clash = require("filetree.util.case_clash")
-    for _, bufnr in ipairs(vim.api.nvim_list_bufs()) do
-      local name = vim.api.nvim_buf_get_name(bufnr)
-      if vim.fn.tolower(name) == vim.fn.tolower(want) and case_clash.same_file(name, target) then
-        return bufnr
-      end
+  -- The same file by another way: through a linked folder (`/var` is a link on macOS, and Neovim resolves
+  -- it in a buffer's name) or, where the filesystem folds case, in another spelling. The folder is
+  -- resolved and not the file, which may be deleted by now.
+  local case_clash = require("filetree.util.case_clash")
+  local function parts(p)
+    local dir, base = path.slashify(p):match("^(.*)/([^/]+)$")
+    return dir, base
+  end
+  local function resolved(dir)
+    return key(vim.uv.fs_realpath(dir ~= "" and dir or "/") or dir)
+  end
+  local dir, base = parts(target)
+  if not dir then return -1 end
+  local real_dir = resolved(dir)
+  for _, bufnr in ipairs(vim.api.nvim_list_bufs()) do
+    local name = vim.api.nvim_buf_get_name(bufnr)
+    local buf_dir, buf_base = parts(name)
+    if buf_dir and vim.fn.tolower(buf_base) == vim.fn.tolower(base) then
+      if key(buf_base) == key(base) and resolved(buf_dir) == real_dir then return bufnr end
+      if case_clash.same_file(name, target) then return bufnr end
     end
   end
   return -1

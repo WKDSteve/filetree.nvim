@@ -34,6 +34,22 @@ t.at("save/notes.md.bak")
 buffer_save.save_node()
 t.eq("the file itself is", t.cat("save/notes.md.bak"), "unfinished")
 vim.api.nvim_buf_delete(bak, { force = true })
+-- one folder by two ways: Neovim resolves a linked folder in the name of a buffer, the tree may not
+local find = require("filetree.util.buffer").find_by_path
+t.put("real/f.md", { "F" })
+assert(vim.uv.fs_symlink(t.path("real"), t.path("linked"), { junction = true }))
+local through = vim.fn.bufadd(t.path("linked/f.md"))
+vim.fn.bufload(through)
+t.eq("a file opened through a linked folder", find(t.path("real/f.md")), through)
+t.eq("... asked for through it", find(t.path("linked/f.md")), through)
+vim.fn.delete(t.path("real/f.md"))
+t.eq("... also when the file is deleted", {
+  find(t.path("real/f.md")),
+  find(t.path("linked/f.md")),
+}, { through, through })
+t.eq("a file of that name elsewhere is another one", find(t.path("save/f.md")), -1)
+vim.api.nvim_buf_delete(through, { force = true })
+
 -- one file under two spellings, where the file system folds case (Windows, most macOS volumes)
 if vim.uv.fs_stat(t.path("save/NOTES.md")) then
   local other = change("save/NOTES.md", "typed")
