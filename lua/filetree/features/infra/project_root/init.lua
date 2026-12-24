@@ -139,7 +139,9 @@ local function list(dir, walk)
     vim.wait(math.ceil(walk.left / 1e6), function()
       return request.done == true
     end, 1, true)
-    walk.left = walk.left - (uv.hrtime() - started)
+    -- Unanswered, the walk stops waiting: the budget is spent, or Ctrl-C ended the wait, which
+    -- vim.wait() swallows.
+    walk.left = request.done and walk.left - (uv.hrtime() - started) or 0
   end
 
   if not request.done then
