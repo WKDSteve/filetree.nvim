@@ -5,7 +5,6 @@
 
 local t =
   dofile(vim.fn.fnamemodify(debug.getinfo(1, "S").source:sub(2), ":p:h") .. "/fake_tree.lua")
-vim.o.columns, vim.o.lines = 120, 40
 require("filetree").setup({ adapter = "native" })
 local native = require("filetree.native")
 local list = require("filetree.native.fs.list")
