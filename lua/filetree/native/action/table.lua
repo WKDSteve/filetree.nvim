@@ -33,6 +33,7 @@ local M = {}
 ---@field when? fun(node: table, ctx: Filetree.Action.Ctx): boolean
 ---@field priority? integer  Among actions on the same key (default 0).
 ---@field mutates? boolean  It changes files.
+---@field on_hidden? boolean  It also makes sense on an entry a sparse checkout leaves out (there is no file, and the node has no `path`). Without it such an entry is refused.
 ---@field menu? boolean  false keeps it out of the context menu (the tree's own folding keys).
 ---@field run fun(nodes: table[], ctx: Filetree.Action.Ctx, args?: table<string, string>)
 ---@field origin? Filetree.Action.Origin  Set by `add`.
@@ -219,8 +220,12 @@ function M.check(action, node, ctx)
     if #needs > 0 or action.when then return false, "no entry under the cursor" end
     return true, nil
   end
+  local hidden = node.kind == "hidden"
+  if hidden and not action.on_hidden then return false, "not checked out (sparse checkout)" end
   for _, need in ipairs(needs) do
     local ok, reason = holds(need, node, ctx)
+    -- a tree action that needs an entry, not its file
+    if hidden and need == "path" then ok = true end
     if not ok then return false, reason end
   end
   if action.when then

@@ -243,7 +243,8 @@ function M.find_editor_win(exclude_win)
     if not vim.api.nvim_win_is_valid(win) then return false end
     if vim.api.nvim_win_get_config(win).relative ~= "" then return false end -- float
     local buf = vim.api.nvim_win_get_buf(win)
-    if vim.bo[buf].buftype ~= "" then return false end
+    -- a file the own tree shows from HEAD is a special buffer in an ordinary editor window
+    if vim.bo[buf].buftype ~= "" and not vim.b[buf].filetree_hidden then return false end
     return not M.TREE_FT[vim.bo[buf].filetype]
   end
 
