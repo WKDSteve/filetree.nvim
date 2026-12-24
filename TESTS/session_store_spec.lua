@@ -133,6 +133,65 @@ do
   check("clear_all: every entry goes", next(read_store(store)) == nil)
 end
 
+-- An editor that never showed the tree does not replace what is saved ------------------------
+do
+  local project = function()
+    return select(2, next(read_store(store)))
+  end
+  vim.cmd("new")
+  vim.api.nvim_buf_set_lines(0, 0, -1, false, { "1", "2", "3" })
+  vim.api.nvim_win_set_cursor(0, { 3, 0 })
+  local win = vim.api.nvim_get_current_win()
+  local get_winid = adapter.get_winid
+  adapter.get_winid = function()
+    return win
+  end
+  expanded = { "a", "b" }
+  session.save()
+  check("a shown tree is saved", project().cursor == 3 and #project().expanded == 2)
+
+  adapter.get_winid = get_winid
+  expanded = nil
+  session.save()
+  check(
+    "no tree in this session: folders, cursor and view stay as they were saved",
+    project().cursor == 3 and #project().expanded == 2,
+    vim.inspect(project())
+  )
+  local get_expanded_paths = adapter.get_expanded_paths
+  adapter.get_expanded_paths = nil
+  session.save()
+  check("... also with an adapter that cannot tell the folders", project().cursor == 3)
+  adapter.get_expanded_paths = get_expanded_paths
+
+  expanded = {}
+  session.save()
+  check(
+    "a closed tree without an open folder: that is saved, the cursor stays",
+    #project().expanded == 0 and project().cursor == 3,
+    vim.inspect(project())
+  )
+  adapter.get_winid = function()
+    return win
+  end
+  expanded = { "c" }
+  session.save()
+  expanded = nil
+  session.save()
+  check(
+    "a shown tree of which the folders are not known keeps the saved list",
+    vim.deep_equal(project().expanded, { "c" }),
+    vim.inspect(project())
+  )
+  adapter.get_winid = get_winid
+  adapter.name = "other"
+  session.save()
+  check("the state of another tree is replaced", project().adapter == "other")
+  adapter.name = "stub"
+  session.clear_all()
+  vim.cmd("bwipeout!")
+end
+
 -- A restore somebody else took over is called off --------------------------------------------
 do
   expanded = { "a" }
