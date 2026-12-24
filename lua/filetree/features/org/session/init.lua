@@ -305,6 +305,8 @@ function M.save()
   if _known_key and is_subpath(normkey(path), _known_key, { realpath = false }) then
     return store(_known_key, snap)
   end
+  -- Neovim ends: nothing that comes later is written, and asking on would only hold it up.
+  if vim.v.exiting ~= vim.NIL then return end
   with_key(path, function(late)
     if not _adapter then return end
     if not late then return notify.warn("Session not saved: the folder does not answer") end

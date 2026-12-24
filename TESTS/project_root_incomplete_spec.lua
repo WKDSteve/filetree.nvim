@@ -257,6 +257,43 @@ t.eq(
 t.eq("... under its project, not the stand-in", vim.fs.basename((next(stored()))), "elsewhere")
 vim.fn.stdpath = real_stdpath
 
+-- leaving Neovim: one short wait at most, no further folder is asked for the save
+project("leave")
+t.put("leave.lua", {
+  ("vim.opt.rtp = %q"):format(vim.o.rtp),
+  "local asked, real = 0, vim.uv.fs_scandir",
+  "vim.uv.fs_scandir = function(dir, cb)",
+  "  if not cb then return real(dir) end",
+  "  asked = asked + 1",
+  "  return true",
+  "end",
+  ("vim.fn.stdpath = function() return %q end"):format(t.path("leave-data")),
+  'require("filetree.features.infra.project_root").LISTING_BUDGET_MS = 20',
+  ("vim.cmd.edit(vim.fn.fnameescape(%q))"):format(t.path("leave/docs/x.md")),
+  'local session = require("filetree.features.org.session")',
+  'session.setup({ enabled = true, auto_save = true, auto_restore = false }, { name = "stub",',
+  "  get_expanded_paths = function() return {} end })",
+  'vim.api.nvim_create_autocmd("VimLeavePre", { callback = function()',
+  ("  vim.fn.writefile({ tostring(asked) }, %q)"):format(t.path("asked")),
+  "end })",
+  "vim.cmd.qall()",
+})
+local left = vim
+  .system({
+    vim.v.progpath,
+    "-n",
+    "-i",
+    "NONE",
+    "--clean",
+    "--headless",
+    "-u",
+    "NONE",
+    "-S",
+    t.path("leave.lua"),
+  })
+  :wait(60000)
+t.eq("leaving asks one folder and no other", { left.code, t.cat("asked") }, { 0, "1" })
+
 -- ── rename and move: links from the whole project ─────────────────────────────
 
 local refs = require("filetree.refs")
@@ -388,6 +425,24 @@ t.eq(
   true
 )
 t.eq("... and nothing was touched", t.ls("gone/docs"), { "moved.md" })
+
+-- pasted twice while the folder is slow
+project("twice")
+vim.fn.mkdir(t.path("twice/to"), "p")
+slow()
+t.at("twice/docs/x.md")
+copy_move.stage("cut")
+t.at("twice/to")
+copy_move.paste()
+copy_move.paste()
+t.said = {}
+answer()
+soon(function()
+  return t.heard("gone in the meantime")
+end)
+t.eq("pasted twice: moved once", { t.ls("twice/to"), t.ls("twice/docs") }, { { "x.md" }, {} })
+t.eq("... and the second one is called off", t.heard("gone in the meantime"), true)
+t.eq("... without an attempt that fails", t.heard("Failed"), false)
 
 -- ── the links in a moved file itself ──────────────────────────────────────────
 

@@ -59,6 +59,15 @@ function M.prefetch(paths, opts)
     end
   end
 
+  ---@return string? why  nil: every one of `paths` is still what it was.
+  local function gone()
+    for i, path in ipairs(paths) do
+      if kind(path) ~= kinds[i] then
+        return "Cancelled, nothing was changed: gone in the meantime: " .. ftpath.relative(path)
+      end
+    end
+  end
+
   local function start()
     asking = true
     M.run(paths, function(known)
@@ -68,18 +77,21 @@ function M.prefetch(paths, opts)
           "Cancelled, nothing was changed: a folder of this project does not answer. Try again later"
         )
       end
-      for i, path in ipairs(paths) do
-        if #waiters > 0 and kind(path) ~= kinds[i] then
-          return cancel(
-            "Cancelled, nothing was changed: gone in the meantime: " .. ftpath.relative(path)
-          )
-        end
+      if #waiters > 0 then
+        local why = gone()
+        if why then return cancel(why) end
       end
       handle = refs.prefetch(paths, opts)
       local all = waiters
       waiters = {}
       for _, waiter in ipairs(all) do
-        handle.await(waiter.cb)
+        handle.await(function(result)
+          -- asked twice while it waited: the first one has moved the files by now
+          local why = gone()
+          if not why then return waiter.cb(result) end
+          notify.warn(why)
+          if waiter.cancelled then waiter.cancelled(why) end
+        end)
       end
     end)
   end
