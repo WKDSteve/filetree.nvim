@@ -47,15 +47,29 @@ local function norm(p)
   return (p:gsub("\\", "/"):gsub("/+$", ""))
 end
 
----`a` and `b` currently name the same filesystem object.
+---Where the directory entry `p` really is: its folder resolved, a link itself not followed.
+---@param p string
+---@param stat table  `fs_lstat` of `p`
+---@return string
+local function entry_of(p, stat)
+  if stat.type ~= "link" then return norm(uv.fs_realpath(p) or p) end
+  local dir, name = norm(p):match("^(.*)/([^/]*)$")
+  if not dir then return norm(p) end
+  return norm(uv.fs_realpath(dir ~= "" and dir or "/") or dir) .. "/" .. name
+end
+
+---`a` and `b` are the same directory entry, whichever way each is spelled. A link and the file it
+---points to are two entries, and so are `README` and `readme` where the filesystem tells them
+---apart: taking either pair for one would let a rename or a paste replace the other file unasked.
 ---@param a string
 ---@param b string
 ---@return boolean
 function M.same_file(a, b)
-  local ra, rb = uv.fs_realpath(a), uv.fs_realpath(b)
-  if ra and rb then return norm(ra):lower() == norm(rb):lower() end
-  local sa, sb = uv.fs_stat(a), uv.fs_stat(b)
-  return sa ~= nil and sb ~= nil and sa.ino ~= 0 and sa.ino == sb.ino and sa.dev == sb.dev
+  local sa, sb = uv.fs_lstat(a), uv.fs_lstat(b)
+  if not sa or not sb or sa.type ~= sb.type then return false end
+  -- 0: a filesystem without inode numbers, the paths have to do
+  if sa.ino ~= 0 and sb.ino ~= 0 and (sa.ino ~= sb.ino or sa.dev ~= sb.dev) then return false end
+  return entry_of(a, sa):lower() == entry_of(b, sb):lower()
 end
 
 ---True when `dst` is a *different spelling* of `src` that the filesystem folds
