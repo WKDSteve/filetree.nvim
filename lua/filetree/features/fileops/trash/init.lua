@@ -269,6 +269,20 @@ local function ask_no_trash(paths, results, cb)
 end
 
 ---@internal
+---What lies at `path`, to be compared later: something else may take its place while a question is open.
+---@param path string
+---@return { type: string, dev: integer, ino: integer, size: integer?, mtime: table? }?
+local function identity(path)
+  local stat = vim.uv.fs_lstat(path)
+  if not stat then return nil end
+  local id = { type = stat.type, dev = stat.dev, ino = stat.ino }
+  if stat.type ~= "directory" then
+    id.size, id.mtime = stat.size, stat.mtime
+  end
+  return id
+end
+
+---@internal
 ---Send `paths` to the trash, with the directory watchers on them released meanwhile. What has no trash is asked
 ---about; with a yes it is deleted, and its result has `gone` set: there is nothing `U` could bring back.
 ---
@@ -304,13 +318,16 @@ local function send(paths, cb, require_symlink)
   end
 
   released(guard.send, paths, function(results)
-    local index, left, why = {}, {}, {}
+    local index, left, why, asked_about = {}, {}, {}, {}
     for i, path in ipairs(paths) do
       if results[i] and results[i].no_trash then
         index[#index + 1], left[#left + 1], why[#why + 1] = i, path, results[i]
       end
     end
     if #left == 0 then return cb(results) end
+    for n, path in ipairs(left) do
+      asked_about[n] = identity(path)
+    end
     ask_no_trash(left, why, function(yes)
       if not yes then return cb(results) end
       released(
@@ -327,11 +344,14 @@ local function send(paths, cb, require_symlink)
             -- the question can stay open for as long as it likes
             if not symlink_still_ok(path, require_symlink) then
               answer({ ok = false, err = "no longer a symlink" })
+            elseif not asked_about[n] or not vim.deep_equal(identity(path), asked_about[n]) then
+              answer({ ok = false, err = "it is not what the question was about any more" })
             elseif why[n].no_trash == "unsure" then
               trash_platform.send(path, answer) -- maybe there is a bin after all
             else
-              local ok = conflict.remove_existing(path)
-              answer({ ok = ok, err = not ok and "could not be deleted" or nil })
+              -- a file (see trash.guard): not the call that would take a folder with all that is in it
+              local ok, err = vim.uv.fs_unlink(path)
+              answer({ ok = ok == true, err = not ok and tostring(err) or nil })
             end
           end
           step()
