@@ -1,5 +1,5 @@
 -- Feature sheet: entries of the context menu of the own tree, chosen with the keyboard after a right click.
--- Automated, in a child editor with a UI attached, on Linux (a trash of its own): the menu opens on the clicked entry,
+-- Automated, in a child editor with a UI attached, with the trash of `B.own_trash`: the menu opens on the clicked entry,
 -- `<Esc>` does nothing, "Create file / dir", "Rename", "Copy", "Paste" and "Trash" do what their keys do, to the
 -- clicked entry, on the disk and in the rows of the tree; "No" to the question of "Trash" deletes nothing.
 return {
@@ -10,12 +10,6 @@ return {
   engine = "rpc",
   minit = "TESTS/minimal_init_sheet_files.lua",
   sizes = { { rows = 40, cols = 100 } },
-  requires = {
-    {
-      lua = [[vim.fn.has("linux") == 1 and vim.fn.has("wsl") == 0]],
-      reason = "a trash of its own exists on Linux",
-    },
-  },
   steps = {
     {
       lua = [[B.own_trash()

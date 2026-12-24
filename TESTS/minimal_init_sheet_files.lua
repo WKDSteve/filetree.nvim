@@ -5,7 +5,7 @@
 --
 -- Nothing of the machine is reached: the clipboard is a table, the programs that would open something outside the
 -- editor are recorded, and what goes to the trash goes to a folder of the sheet (`XDG_DATA_HOME`, the way without `gio`
--- and `trash-put`). Everything lies in the sandbox of the child.
+-- and `trash-put`, on every system). Everything lies in the sandbox of the child.
 
 local base = dofile(
   vim.fs.dirname(vim.fn.fnamemodify(debug.getinfo(1, "S").source:sub(2), ":p"))
@@ -251,11 +251,14 @@ end
 
 -- ── a trash of its own ────────────────────────────────────────────────────────
 
----Linux only (`requires` of the sheet). Neither `gio` nor `trash-put` is found, so filetree moves into the trash below
----`XDG_DATA_HOME` itself, which is a folder of this sheet. `trash` is said to be there: that turns the feature on, and
----on Linux it is never run.
+---Before `B.start`, on every system: a trash that is a folder of this sheet, never the one of the machine. It is the
+---trash filetree uses on Linux without `gio` and `trash-put`, below `XDG_DATA_HOME`: records and items as the
+---specification has them. Elsewhere the modules of the trash, and no other, are told they are on Linux. What is asked,
+---deleted and put back is the same code; PowerShell, Finder and the real bins are not in it (the sheets
+---`filetree.trash` and `filetree.trash-real`).
 function B.own_trash()
   local executable = vim.fn.executable
+  -- `trash` is said to be there: that turns the feature on, and on Linux it is never run
   vim.fn.executable = function(name)
     if name == "gio" or name == "trash-put" then return 0 end
     if name == "trash" then return 1 end
@@ -264,6 +267,72 @@ function B.own_trash()
   B.data = vim.fs.normalize(vim.fn.tempname()) .. "_data"
   vim.fn.mkdir(B.data, "p")
   vim.env.XDG_DATA_HOME = B.data
+
+  local system = "filetree.util.platform"
+  local real = require(system)
+  if real.current() == "linux" then return end
+  local parts = {}
+  for _, name in ipairs({ "platform", "guard", "recycle", "undo" }) do
+    parts[#parts + 1] = "filetree.features.fileops.trash." .. name
+    require(parts[#parts]) -- once as it is, so that all they need is loaded with the real answer
+  end
+  for _, name in ipairs(parts) do
+    package.loaded[name] = nil
+  end
+  local function no()
+    return false
+  end
+  package.loaded[system] = setmetatable({
+    is_windows = no,
+    is_wsl = no,
+    is_mac = no,
+    is_linux = function()
+      return true
+    end,
+    current = function()
+      return "linux"
+    end,
+  }, { __index = real })
+  for _, name in ipairs(parts) do
+    require(name)
+  end
+  package.loaded[system] = real
+  if not real.is_windows() then return end
+
+  -- Windows has no `mv`
+  local spawn = vim.system
+  vim.system = function(cmd, opts, on_exit) ---@diagnostic disable-line: duplicate-set-field
+    if type(cmd) ~= "table" or cmd[1] ~= "mv" then return spawn(cmd, opts, on_exit) end
+    local to, code, why = cmd[#cmd], 0, ""
+    for i = 2, #cmd - 1 do
+      local into = vim.fn.isdirectory(to) == 1 and to .. "/" .. vim.fs.basename(cmd[i]) or to
+      local ok, err = vim.uv.fs_rename(cmd[i], into)
+      if not ok then
+        code, why = 1, tostring(err)
+      end
+    end
+    local result = { code = code, signal = 0, stdout = "", stderr = why }
+    if on_exit then vim.defer_fn(function()
+      on_exit(result)
+    end, 20) end
+    return {
+      pid = 0,
+      wait = function()
+        return result
+      end,
+      kill = function() end,
+      is_closing = function()
+        return true
+      end,
+    }
+  end
+end
+---Whether `name` is what `U` brings back next. An item lies in the trash a moment before its delete is over.
+---@param name string
+---@return boolean
+function B.undoes(name)
+  local last = require("filetree.features.fileops.trash.undo").last()
+  return last ~= nil and last.name == name
 end
 ---@return string  The names in it, sorted.
 function B.trash()

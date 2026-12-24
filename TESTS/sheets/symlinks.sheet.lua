@@ -1,8 +1,8 @@
 -- Feature sheet: symbolic links from the tree (`:Filetree symlink ...`).
--- Automated, in a child editor with a UI attached, not on Windows (a link needs a right there): a typed target becomes a
+-- Automated, in a child editor with a UI attached, on Windows with the right to make links only: a typed target becomes a
 -- link after the question which kind, `<Esc>` makes none and a taken name is not replaced; `mark` and `paste` do it
 -- without a question; `check` and `checkall` say what is broken; `repair` offers a target and relinks, or leaves it;
--- `delete` takes links only. The trash is a folder of the sheet, and no disk is searched.
+-- `delete` takes links only. The trash is that of `B.own_trash`, and no disk is searched.
 return {
   id = "filetree.symlinks",
   title = "filetree.nvim: make, check, repair and delete symbolic links from the tree",
@@ -13,8 +13,14 @@ return {
   sizes = { { rows = 24, cols = 90 } },
   requires = {
     {
-      lua = [[vim.fn.has("linux") == 1 and vim.fn.has("wsl") == 0]],
-      reason = "links and a trash of its own: Linux",
+      lua = [[(function()
+        if vim.fn.has("win32") == 0 then return true end
+        local at = vim.fn.tempname()
+        local made = vim.uv.fs_symlink(at .. "_target", at)
+        if made then vim.uv.fs_unlink(at) end
+        return made == true
+      end)()]],
+      reason = "no right to make symbolic links (Windows without Developer Mode)",
     },
   },
   steps = {
@@ -23,7 +29,15 @@ return {
       package.preload["gopath.resolvers.common.tailsearch"] = function() error("not here") end
       B.start({ files = { "real/one.txt", "real/two.txt", "links/", "repos/moved.txt" }, open = { "links" } })
       vim.env.REPOS_DIR = B.path("repos")
-      function B.link(rel) return vim.uv.fs_readlink(B.path(rel)) end]],
+      function B.link(rel)
+        local to = vim.uv.fs_readlink(B.path(rel))
+        return to and (to:gsub("\\", "/"))
+      end
+      -- on Windows `paste` makes a hard link of a file, that needs no right
+      function B.pasted(rel)
+        if vim.fn.has("win32") == 1 then return vim.uv.fs_lstat(B.path(rel)) ~= nil and vim.uv.fs_lstat(B.path(rel)).nlink == 2 end
+        return B.link(rel) ~= nil
+      end]],
       note = "a folder with two files, one for the links",
     },
     { wait = [[B.ready() and B.shows("links/ real/ repos/")]] },
@@ -66,8 +80,15 @@ return {
     { lua = [[B.at("links")]] },
     { keys = ":Filetree symlink paste<CR>", note = ":Filetree symlink paste" },
     {
-      wait = [[B.link("links/two.txt") ~= nil and B.cat("links/two.txt") == "real/two.txt"]],
+      wait = [[B.pasted("links/two.txt") and B.cat("links/two.txt") == "real/two.txt"]],
       timeout = 10000,
+    },
+    {
+      lua = [[if vim.fn.has("win32") == 1 then
+        vim.uv.fs_unlink(B.path("links/two.txt"))
+        assert(vim.uv.fs_symlink(B.path("real/two.txt"), B.path("links/two.txt")))
+      end]],
+      note = "from here on a symbolic link on Windows, too",
     },
 
     -- broken ones

@@ -1,6 +1,6 @@
 -- Feature sheet: delete and undo (`d`, `U`, `<leader>th`, `:Filetree trash ...`, `:Filetree safety ...`).
--- Automated, in a child editor with a UI attached, on Linux: the trash is a folder of the sheet (`B.own_trash`), never
--- the one of the machine. `d` asks and names the file; "No", `<Esc>` and Enter delete nothing. After "Yes" the file is
+-- Automated, in a child editor with a UI attached: the trash is a folder of the sheet (`B.own_trash`), never the one of
+-- the machine. `d` asks and names the file; "No", `<Esc>` and Enter delete nothing. After "Yes" the file is
 -- gone from the disk and from the rows of the tree and lies in the trash with its text; `U` brings it back. Marked
 -- entries go together after one question. `U` where the name is taken again asks, and "No" leaves the new file alone.
 return {
@@ -11,12 +11,6 @@ return {
   engine = "rpc",
   minit = "TESTS/minimal_init_sheet_files.lua",
   sizes = { { rows = 24, cols = 90 } },
-  requires = {
-    {
-      lua = [[vim.fn.has("linux") == 1 and vim.fn.has("wsl") == 0]],
-      reason = "a trash of its own exists on Linux",
-    },
-  },
   steps = {
     {
       lua = [[B.own_trash()
@@ -54,7 +48,7 @@ return {
     { wait = [[B.ripe("[ Yes ]")]] },
     { input = "y", note = "yes" },
     {
-      wait = [[B.trash() == "a.log" and B.disk() == "old/ old/b.log old/c.log old/d.log top.txt"]],
+      wait = [[B.trash() == "a.log" and B.undoes("a.log") and B.disk() == "old/ old/b.log old/c.log old/d.log top.txt"]],
       timeout = 10000,
       note = "gone from the folder, in the trash",
     },
@@ -91,7 +85,7 @@ return {
     { wait = [[B.ripe("2 items to trash")]] },
     { input = "1", note = "Delete all at once" },
     {
-      wait = [[B.trash() == "a.log b.log" and B.disk() == "old/ old/c.log old/d.log top.txt"]],
+      wait = [[B.trash() == "a.log b.log" and (B.undoes("a.log") or B.undoes("b.log")) and B.disk() == "old/ old/c.log old/d.log top.txt"]],
       timeout = 10000,
       note = "both are in the trash, the others are not",
     },
@@ -119,7 +113,7 @@ return {
     { input = "n" },
     { wait = [[B.ripe("d.log") and B.see("[ Yes ]")]] },
     { input = "y" },
-    { wait = [[B.trash() == "d.log"]], timeout = 10000 },
+    { wait = [[B.trash() == "d.log" and B.undoes("d.log")]], timeout = 10000 },
     {
       expect = [[B.cat("old/c.log") == "old/c.log" and B.cat("old/d.log") == nil]],
       note = "only the one with a yes",

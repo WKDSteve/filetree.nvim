@@ -33,6 +33,7 @@ return {
       -- the row of the screen an entry is in, counted from 0
       function B.row(rel) return vim.fn.screenpos(B.tree(), B.adapter.get_node_line(B.path(rel)), 1).row - 1 end]],
       note = "a repository, b.txt and z.txt changed",
+      timeout = 40000, -- three starts of git, and the hooks of the machine at the commit
     },
     { wait = [[B.ready() and B.shows("a.txt b.txt z.txt")]] },
 

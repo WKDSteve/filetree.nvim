@@ -1,6 +1,6 @@
 -- Feature sheet: the references to a file (rename and delete with links in other files, `:Filetree refs ...`,
 -- `:Filetree references`, `:Filetree mdrefs ...`).
--- Automated, in a child editor with a UI attached, on Linux (a trash of its own): after a rename the question about the
+-- Automated, in a child editor with a UI attached, with the trash of `B.own_trash`: after a rename the question about the
 -- links comes, "no" leaves the other files as they are, "yes" writes the new name into them and `refs undo` takes it
 -- back. `references` lists the places and Enter goes there. `unused` lists the picture nobody shows; cancelled it
 -- stays, confirmed only it goes to the trash.
@@ -12,12 +12,6 @@ return {
   engine = "rpc",
   minit = "TESTS/minimal_init_sheet_files.lua",
   sizes = { { rows = 24, cols = 90 } },
-  requires = {
-    {
-      lua = [[vim.fn.has("linux") == 1 and vim.fn.has("wsl") == 0]],
-      reason = "a trash of its own exists on Linux",
-    },
-  },
   steps = {
     {
       lua = [[B.own_trash()
@@ -139,7 +133,10 @@ return {
     },
     { lua = [[B.focus()]] },
     { keys = "U", note = "U: both back" },
-    { wait = [[B.cat("guide.md") ~= nil and B.trash() == ""]], timeout = 10000 },
+    {
+      wait = [[B.cat("guide.md") ~= nil and B.trash() == "" and B.cat("index.md") == B.text]],
+      timeout = 10000,
+    },
 
     -- another pick while the list of the first is open
     { keys = "R" },
