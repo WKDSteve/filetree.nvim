@@ -52,35 +52,29 @@ touch(slow .. "/project/P-1.0-1.rockspec")
 vim.fn.mkdir(slow .. "/project/sub", "p")
 
 local SLOW_MS = 1500
-local requests = 0 -- listings asked of the slow folder
-local answered = false
+local delays = { [slow] = SLOW_MS } -- folder -> how long its listing takes
+local asked = {} -- folder -> listings asked of it
+local pending = 0 -- slow listings that have not been answered yet
 
 local real_scandir = uv.fs_scandir
 ---@diagnostic disable-next-line: duplicate-set-field
 uv.fs_scandir = function(dir, callback)
+  asked[dir] = (asked[dir] or 0) + 1
   -- Folders above the test's own are left unlisted, so their size does not matter here.
   local ours = dir:sub(1, #work) == work
-  if dir ~= slow then
-    local handle = ours and real_scandir(dir) or nil
-    if not callback then return handle end
-    local timer = assert(uv.new_timer())
-    timer:start(0, 0, function()
-      timer:close()
-      callback(nil, handle)
-    end)
-    return
-  end
-  requests = requests + 1
+  local delay = delays[dir]
   if not callback then
-    uv.sleep(SLOW_MS)
-    return real_scandir(dir)
+    if delay then uv.sleep(delay) end
+    return ours and real_scandir(dir) or nil
   end
+  if delay then pending = pending + 1 end
   local timer = assert(uv.new_timer())
-  timer:start(SLOW_MS, 0, function()
+  timer:start(delay or 0, 0, function()
     timer:close()
-    callback(nil, real_scandir(dir))
-    answered = true
+    callback(nil, ours and real_scandir(dir) or nil)
+    if delay then pending = pending - 1 end
   end)
+  return true -- libuv took the request
 end
 
 local project_root = require("filetree.features.infra.project_root")
@@ -100,7 +94,7 @@ eq("... and the folder itself stands in", found, opened)
 
 ms = select(2, timed_find(opened))
 eq("asking again does not wait again", ms < 150, true)
-eq("... and does not ask the folder again", requests, 1)
+eq("... and does not ask the folder again", asked[slow], 1)
 
 found = timed_find(slow .. "/project/sub")
 eq("a glob marker below the slow folder is found", found, slow .. "/project")
@@ -108,16 +102,47 @@ eq("a glob marker below the slow folder is found", found, slow .. "/project")
 eq(
   "the listing arrives",
   vim.wait(5000, function()
-    return answered
+    return pending == 0
   end),
   true
 )
 found, ms = timed_find(opened)
 eq("the late answer is used", found, slow)
 eq("... without waiting", ms < 1000, true)
-eq("... and without a second listing", requests, 1)
+eq("... and without a second listing", asked[slow], 1)
 local again = timed_find(opened)
-eq("... and the complete answer is cached", { again, requests }, { slow, 1 })
+eq("... and the complete answer is cached", { again, asked[slow] }, { slow, 1 })
+
+-- ── two slow folders on one walk: each walk gets one of them, none is listed twice ──
+
+local two = work .. "/two"
+local upper = two .. "/upper"
+local lower = upper .. "/lower"
+vim.fn.mkdir(lower, "p")
+touch(two .. "/T-1.0-1.rockspec")
+delays[upper], delays[lower] = 600, 600
+
+local lookups = 0
+repeat
+  lookups = lookups + 1
+  found = timed_find(lower)
+  vim.wait(5000, function()
+    return pending == 0
+  end)
+until found == two or lookups == 6
+eq("two slow folders: the root above them is found", { found, lookups <= 3 }, { two, true })
+eq("... and neither was listed twice", { asked[upper], asked[lower] }, { 1, 1 })
+
+-- ── a listing is kept only until a walk has seen every folder ──
+
+project_root.setup({ enabled = true, cache = false }, {})
+local fresh = work .. "/fresh"
+local below = fresh .. "/below"
+vim.fn.mkdir(below, "p")
+touch(fresh .. "/F-1.0-1.rockspec")
+eq("without a cache: the root", timed_find(below), fresh)
+touch(below .. "/B-1.0-1.rockspec")
+eq("... and a marker added since is seen", timed_find(below), below)
 
 uv.fs_scandir = real_scandir
 print(("%d passed, %d failed"):format(passed, failed))
