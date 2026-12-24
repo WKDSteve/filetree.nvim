@@ -92,20 +92,26 @@ end
 local NO_BIN = 3
 
 ---@internal
----PowerShell: `Test-Bin 'C'`, whether what is deleted on that drive goes to a Recycle Bin. Only a fixed drive has one,
----unless it is switched off, for the drive ("Don't move files to the Recycle Bin") or by a policy. A setting that
----cannot be read counts as not set. No double quote in here: the script is one argument of a command line.
+---PowerShell: `Test-Bin 'C'`, whether what is deleted on that drive is sure to go to a Recycle Bin. Only a fixed drive
+---has one, unless it is switched off, for the drive ("Don't move files to the Recycle Bin") or by a policy. A key or a
+---value that is not there is Windows' own default, the bin is on; whatever cannot be found out or read means no.
+---`OpenSubKey` tells the two apart: nothing for a missing key, an exception for one that may not be read.
+---No double quote in here: the script is one argument of a command line.
 local TEST_BIN = table.concat({
-  "function Test-Bin($l) {",
-  "try { if ((New-Object IO.DriveInfo $l).DriveType -ne 'Fixed') { return $false } } catch { return $false };",
-  "try { $e = 'Software\\Microsoft\\Windows\\CurrentVersion';",
-  "foreach ($h in 'HKCU:\\','HKLM:\\') {",
-  "if ((Get-ItemProperty ($h + $e + '\\Policies\\Explorer') -ErrorAction SilentlyContinue).NoRecycleFiles)",
-  "{ return $false } };",
-  "$v = [regex]::Match((mountvol ($l + ':\\') /L | Out-String), '\\{[^}]+\\}').Value;",
-  "if ($v -and (Get-ItemProperty ('HKCU:\\' + $e + '\\Explorer\\BitBucket\\Volume\\' + $v)",
-  "-ErrorAction SilentlyContinue).NukeOnDelete) { return $false } } catch {};",
-  "return $true }; ",
+  [[function Read-Setting($hive, $path, $name) {]],
+  [[$key = $hive.OpenSubKey($path); if ($null -eq $key) { return 0 };]],
+  [[$value = $key.GetValue($name); if ($null -eq $value) { return 0 }; return [int64]$value };]],
+  [[function Test-Bin($l) { $ErrorActionPreference = 'Stop'; try {]],
+  [[if ((New-Object IO.DriveInfo $l).DriveType -ne 'Fixed') { return $false };]],
+  [[$user = [Microsoft.Win32.Registry]::CurrentUser; $all = [Microsoft.Win32.Registry]::LocalMachine;]],
+  [[$base = 'Software\Microsoft\Windows\CurrentVersion';]],
+  [[foreach ($hive in $user, $all) {]],
+  [[if ((Read-Setting $hive ($base + '\Policies\Explorer') 'NoRecycleFiles') -ne 0) { return $false } };]],
+  [[$volume = (mountvol.exe ($l + ':\') /L | Out-String).Trim();]],
+  [[if ($LASTEXITCODE -ne 0 -or $volume -notmatch '^\\\\\?\\Volume(\{[0-9a-fA-F-]+\})\\$') { return $false };]],
+  [[$path = $base + '\Explorer\BitBucket\Volume\' + $Matches[1];]],
+  [[if ((Read-Setting $user $path 'NukeOnDelete') -ne 0) { return $false };]],
+  [[return $true } catch { return $false } }; ]],
 }, " ")
 
 ---@param path string  Absolute path. For the WSL caller below this is
