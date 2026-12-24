@@ -81,7 +81,12 @@ local function via_telescope(refs, title, on_confirm, on_cancel)
               chosen[#chosen + 1] = e.value
             end
           else
-            local cur = action_state.get_selected_entry()
+            -- Not action_state.get_selected_entry(): one global for all pickers, it still names the entry of the
+            -- last one until this list is there.
+            local cur = picker:get_selection()
+            -- `refs` is never empty: nothing selected with nothing typed means the list is still to come. Confirming
+            -- "none of them" is for a filter that matches nothing.
+            if not cur and picker:_get_prompt() == "" then return end
             if cur then chosen[1] = cur.value end
           end
           actions.close(prompt_bufnr)
