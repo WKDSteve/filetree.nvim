@@ -318,7 +318,9 @@ local function reveal_to(path, by_hand)
   -- never a conflict to avoid).
   if _cfg.follow_root == false or not (_cfg.follow_root or by_hand) then return end
   local cwd_sync = require("filetree.features").require("cwd_sync")
-  if cwd_sync and cwd_sync.reveal_active() then return end
+  -- (it leaves the tree alone for a file outside when `follow_root` is unset: asked for by hand, it is up to us)
+  local ours = by_hand and _cfg.follow_root == nil
+  if cwd_sync and cwd_sync.reveal_active() and not ours then return end
 
   local decision = policy_decision(path)
   if decision and decision.reveal == false then return end

@@ -46,6 +46,10 @@ handling the reveal for that switch, since both resolve the same directory.
 `:Filetree reveal` is asked for by hand and re-roots for such a file too.
 `follow_root = false` never re-roots, not even then.
 
+`cwd_sync` heeds the same option, also with `auto_reveal` disabled: while
+`follow_root` is unset, a file of another project moves the cwd but not the tree.
+With `true` or `false` it re-roots the tree along with the cwd.
+
 A root provider (`filetree.roots`, e.g. a plugin that manages case folders) also
 counts for a file INSIDE the current root: when it gives a narrower root (a
 case folder inside the repository the tree shows), the tree re-roots there,

@@ -27,6 +27,7 @@ local T = dofile(here .. "/native_drive.lua")({
   features = {
     file_watcher = { enabled = false },
     cwd_sync = { enabled = true, debounce_ms = 10 },
+    auto_reveal = { follow_root = true }, -- the tree goes along into another project
     cwd_mode = { enabled = true, persist = false, indicator = { enabled = false } },
     safety = { enabled = true, backup_dir = backups },
     trash = { enabled = true, mode = "permanent", confirm = false, use_safety = true },
