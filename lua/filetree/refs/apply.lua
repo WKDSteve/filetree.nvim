@@ -26,6 +26,9 @@ local scan = require("filetree.refs.scan")
 -- file — buffer patch or readfile/writefile per file. Over a large project
 -- that is a multi-second freeze with no feedback. No-op without lib.nvim.
 local progress = require("filetree.util.progress")
+local notify = require("filetree.util.notify").create("[filetree.refs]")
+-- Through a temp file and a rename: a crash or a full disk leaves the old file, not half of it.
+local write_atomic = require("lib.nvim.fs.write.atomic")
 
 local M = {}
 
@@ -137,6 +140,54 @@ local function group(refs)
   return by_file
 end
 
+-- ── Files on disk ─────────────────────────────────────────────────────────────
+
+local BOM = "\239\187\191"
+
+---@internal
+---The lines of a file that is in no buffer, as the scan saw them (no CR, no byte order mark), plus
+---what `write_file` needs to give back every byte no reference stands in. Plain
+---`readfile`/`writefile` would turn CRLF into LF, drop the mark and add a line break at the end.
+---@param file string
+---@return string[]? lines
+---@return { cr: table<integer, boolean>, bom: boolean }? form
+local function read_file(file)
+  local ok, lines = pcall(vim.fn.readfile, file, "b")
+  if not ok or type(lines) ~= "table" then return nil, nil end
+  local form = { cr = {}, bom = false }
+  if lines[1] and lines[1]:sub(1, 3) == BOM then
+    form.bom = true
+    lines[1] = lines[1]:sub(4)
+  end
+  for i, line in ipairs(lines) do
+    if line:sub(-1) == "\r" then
+      form.cr[i] = true
+      lines[i] = line:sub(1, -2)
+    end
+  end
+  return lines, form
+end
+
+---@internal
+---@param file string
+---@param lines string[]
+---@param form { cr: table<integer, boolean>, bom: boolean }
+---@return boolean ok
+local function write_file(file, lines, form)
+  local out = {}
+  for i, line in ipairs(lines) do
+    -- `readfile` hands a NUL over as a line break
+    out[i] = line:gsub("\n", "\0") .. (form.cr[i] and "\r" or "")
+  end
+  local ok, err = false, "it is read-only"
+  -- the rename would get past the write protection of the file itself
+  if vim.uv.fs_access(file, "W") then
+    ok, err = write_atomic(file, (form.bom and BOM or "") .. table.concat(out, "\n"))
+  end
+  if not ok then notify.warn(("Could not update %s: %s"):format(file, tostring(err))) end
+  return ok
+end
+
 -- ── Public API ────────────────────────────────────────────────────────────────
 
 ---@internal
@@ -178,8 +229,8 @@ local function apply_file(file, by_line)
       end)
     end
   else
-    local ok, lines = pcall(vim.fn.readfile, file)
-    if ok and type(lines) == "table" then
+    local lines, form = read_file(file)
+    if lines and form then
       for lineno, line_refs in pairs(by_line) do
         local line = lines[lineno]
         if line then
@@ -192,7 +243,7 @@ local function apply_file(file, by_line)
           end
         end
       end
-      if file_applied > 0 then pcall(vim.fn.writefile, lines, file) end
+      if file_applied > 0 and not write_file(file, lines, form) then return 0, {}, {} end
     end
   end
 
@@ -371,15 +422,15 @@ local function undo_file(entry)
       end)
     end
   else
-    local ok, lines = pcall(vim.fn.readfile, entry.file)
-    if ok and type(lines) == "table" then
+    local lines, form = read_file(entry.file)
+    if lines and form then
       for lineno, old_line in pairs(entry.lines) do
         if lines[lineno] ~= nil and lines[lineno] == written[lineno] then
           lines[lineno] = old_line
           file_restored = file_restored + 1
         end
       end
-      if file_restored > 0 then pcall(vim.fn.writefile, lines, entry.file) end
+      if file_restored > 0 and not write_file(entry.file, lines, form) then return 0 end
     end
   end
 
