@@ -217,12 +217,14 @@ local function candidates_rg(root, needles, exts, cfg, cb)
     cmd[#cmd + 1] = "-g"
     cmd[#cmd + 1] = "*." .. e
   end
-  -- `**/dir/**`, not `dir/*`: a glob with a slash is anchored at the search
+  -- `**/dir/`, not `dir/*`: a glob with a slash is anchored at the search
   -- root, so `dir/*` left a nested `pkg/vendor/` searched while the walk
-  -- prunes that folder at any depth.
+  -- prunes that folder at any depth. And not `**/dir/**`: that still lists
+  -- `dir` itself, and one that cannot be listed made the whole search count
+  -- as incomplete.
   for dir in pairs(PRUNE_DIRS) do
     cmd[#cmd + 1] = "-g"
-    cmd[#cmd + 1] = "!**/" .. dir .. "/**"
+    cmd[#cmd + 1] = "!**/" .. dir .. "/"
   end
   -- A sweep over a whole folder (`filetree.refs.usage`) hands over one needle
   -- per file; hundreds of `-e` arguments would blow Windows' command-line
@@ -256,7 +258,7 @@ local function candidates_rg(root, needles, exts, cfg, cb)
     cmd,
     -- `cwd = root`: rg matches `-g` globs against the path relative to its
     -- process cwd, not to the search root. From any other cwd the unanchored
-    -- `!**/build/**` also matched a pruned name in an *ancestor* of the root
+    -- `!**/build/` also matched a pruned name in an *ancestor* of the root
     -- (a project under `.../build/proj`) and dropped every file.
     { text = true, timeout = timeout, stdin = stdin, cwd = root },
     function(result)
@@ -454,8 +456,12 @@ function git_listing(root, timeout, depth, deadline)
   if not ok or not res.ok then return nil end
   local base = ftpath.slashify(root):gsub("/+$", "")
   local out, seen = {}, {}
-  -- git names a folder it may not list and goes on, with exit code 0
-  local blind = (res.stderr or ""):find("could not open directory", 1, true) ~= nil
+  -- git names a folder it may not list and goes on, with exit code 0; one that is left out anyway
+  -- hides nothing
+  local blind = false
+  for dir in (res.stderr or ""):gmatch("could not open directory '(.-)'") do
+    if not pruned(dir) then blind = true end
+  end
   for entry in (res.stdout or ""):gmatch("[^%z]+") do
     -- `--stage` prefixes tracked entries with "<mode> <object> <stage><TAB>";
     -- untracked ones (`--others`) come bare.
