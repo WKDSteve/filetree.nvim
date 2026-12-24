@@ -3795,7 +3795,15 @@ do
     vim.notify = orig_notify
   end
 
-  -- ── system-open: the argv explorer.exe is started with ───────────────────
+  -- ── system-open: the argv the opener is started with (explorer.exe, or rundll32.exe with a newer lib.nvim) ──
+  ---Is `argv` one of the two ways lib.nvim opens a path on Windows, with one argument for the path?
+  ---@param argv string[]
+  ---@return boolean
+  local function is_opener(argv)
+    if argv[1] == "explorer.exe" then return #argv == 2 end
+    return argv[1] == "rundll32.exe" and argv[2] == "url.dll,FileProtocolHandler" and #argv == 3
+  end
+
   -- Regression: `{ "explorer.exe", path:gsub("/", "\\") }` -- gsub returns the
   -- replacement count as a second value and the last expression of a table
   -- constructor keeps all of them, so explorer.exe got the count ("2") as an
@@ -3850,14 +3858,13 @@ do
     local argv = jobs[1] or {}
     eq("preview system-open [windows]: one process is started", #jobs, 1)
     check(
-      "preview system-open [windows]: the argv is exactly { explorer.exe, path }",
-      #argv == 2,
+      "preview system-open [windows]: the argv is exactly { opener, path }",
+      is_opener(argv),
       vim.inspect(argv)
     )
-    eq("preview system-open [windows]: the program is explorer.exe", argv[1], "explorer.exe")
     eq(
       "preview system-open [windows]: the path has backslashes and nothing else follows",
-      argv[2],
+      argv[#argv],
       (image_file:gsub("/", "\\"))
     )
     check(
@@ -4036,13 +4043,17 @@ do
     cur_node = { path = mail_file, type = "file" }
     preview.toggle_or_open()
     eq("system_exts <Tab>: a .msg file is handed to the OS, one process", #jobs, 1)
-    eq("system_exts <Tab>: the program is explorer.exe", (jobs[1] or {})[1], "explorer.exe")
+    local mail_argv = jobs[1] or {}
+    check(
+      "system_exts <Tab>: the argv is exactly { opener, path }",
+      is_opener(mail_argv),
+      vim.inspect(mail_argv)
+    )
     eq(
       "system_exts <Tab>: the path has backslashes and nothing else follows",
-      (jobs[1] or {})[2],
+      mail_argv[#mail_argv],
       (mail_file:gsub("/", "\\"))
     )
-    check("system_exts <Tab>: nothing else follows the path", #(jobs[1] or {}) == 2)
 
     preview.open_or_fallback(fallback)
     eq("system_exts <CR>: a .msg file is handed to the OS too", #jobs, 2)
