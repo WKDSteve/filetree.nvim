@@ -88,7 +88,9 @@ local function snapshot_nodes()
   local nodes = _adapter.get_visible_nodes and _adapter.get_visible_nodes() or {}
   local entries = {}
   for _, node in ipairs(nodes) do
-    if node.type == "file" or node.type == "directory" then
+    -- one line per name: a name with a line break in it cannot be shown in one, it is left out
+    local one_line = not node.path:match("[^/]*$"):find("\n", 1, true)
+    if one_line and (node.type == "file" or node.type == "directory") then
       local abs_dir = vim.fn.fnamemodify(node.path, ":h")
       local old_name = vim.fn.fnamemodify(node.path, ":t")
       entries[#entries + 1] = {
@@ -289,7 +291,23 @@ end
 
 -- ── Scratch buffer ────────────────────────────────────────────────────────────
 
+local BUFFER_NAME = "filetree://rename"
+
 function M.open()
+  -- One at a time: a second buffer of this name cannot be made, and the first may hold edits.
+  for _, buf in ipairs(vim.api.nvim_list_bufs()) do
+    if vim.api.nvim_buf_get_name(buf) == BUFFER_NAME then
+      local win = vim.fn.win_findbuf(buf)[1]
+      if win then
+        vim.api.nvim_set_current_win(win)
+      else
+        vim.cmd("sbuffer " .. buf)
+      end
+      notify.info("A batch rename is already open: :w to apply it, :bd! to drop it")
+      return
+    end
+  end
+
   local entries = snapshot_nodes()
   if #entries == 0 then
     notify.warn("No visible nodes in tree")
@@ -312,7 +330,7 @@ function M.open()
   -- Open horizontal split with scratch buffer
   vim.cmd("new")
   local bufnr = vim.api.nvim_get_current_buf()
-  vim.api.nvim_buf_set_name(bufnr, "filetree://rename")
+  vim.api.nvim_buf_set_name(bufnr, BUFFER_NAME)
   vim.api.nvim_buf_set_lines(bufnr, 0, -1, false, lines)
   vim.api.nvim_set_option_value("buftype", "acwrite", { buf = bufnr })
   vim.api.nvim_set_option_value("bufhidden", "wipe", { buf = bufnr })
@@ -336,7 +354,8 @@ function M.open()
         new_names[#new_names + 1] = all_lines[i]
       end
       execute_renames(entries, new_names, function(ok)
-        if ok then
+        -- the references are asked about before this: the buffer may be gone by now
+        if ok and vim.api.nvim_buf_is_valid(bufnr) then
           vim.api.nvim_set_option_value("modified", false, { buf = bufnr })
           -- Close the scratch window
           pcall(vim.api.nvim_buf_delete, bufnr, { force = true })
