@@ -112,6 +112,28 @@ t.eq("... the open one is shown, with its edits", {
 t.eq("... and no window is left behind", #vim.api.nvim_list_wins(), wins)
 vim.api.nvim_buf_delete(first, { force = true })
 
+-- `confirm = true`: asked from the `BufWriteCmd` of `:w`, after which Neovim goes back to the buffer's window
+rename_batch.setup(
+  { enabled = true, use_safety = false, keymap = false, confirm = true },
+  t.adapter
+)
+t.put("ask/one", { "1" })
+local asked = open({ "ask/one" })
+vim.api.nvim_buf_set_lines(asked, 2, -1, false, { "two" })
+vim.cmd("silent write")
+local question
+vim.wait(2000, function()
+  for _, win in ipairs(vim.api.nvim_list_wins()) do
+    if vim.api.nvim_win_get_config(win).relative ~= "" then question = win end
+  end
+  return question ~= nil
+end, 5)
+t.eq("confirm: the question has the focus", vim.api.nvim_get_current_win(), question)
+t.eq("... and nothing is renamed before the answer", t.ls("ask"), { "one" })
+if question then vim.api.nvim_win_close(question, true) end
+if vim.api.nvim_buf_is_valid(asked) then vim.api.nvim_buf_delete(asked, { force = true }) end
+rename_batch.setup({ enabled = true, use_safety = false, keymap = false }, t.adapter)
+
 if vim.fn.has("win32") == 0 then
   t.put("nl/plain", { "" })
   t.put("nl/two\nlines", { "" })

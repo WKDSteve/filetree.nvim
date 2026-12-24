@@ -282,17 +282,21 @@ local function execute_renames(entries, new_names, on_done)
 
   -- Confirm
   if _cfg.confirm then
-    ui_confirm({
-      question = string.format("Rename %d item(s)?", #plan),
-      on_choice = function(yes)
-        if not yes then
-          notify.info("Cancelled")
-          on_done(false)
-          return
-        end
-        run_plan(plan, on_done)
-      end,
-    })
+    -- Deferred: this runs in the `BufWriteCmd` of `:w`, and Neovim goes back to the window of the buffer after it.
+    -- The question would stand there without the focus, and its keys would edit the names.
+    vim.schedule(function()
+      ui_confirm({
+        question = string.format("Rename %d item(s)?", #plan),
+        on_choice = function(yes)
+          if not yes then
+            notify.info("Cancelled")
+            on_done(false)
+            return
+          end
+          run_plan(plan, on_done)
+        end,
+      })
+    end)
     return
   end
 
