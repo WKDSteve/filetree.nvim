@@ -34,6 +34,14 @@ t.at("save/notes.md.bak")
 buffer_save.save_node()
 t.eq("the file itself is", t.cat("save/notes.md.bak"), "unfinished")
 vim.api.nvim_buf_delete(bak, { force = true })
+-- one file under two spellings, where the file system folds case (Windows, most macOS volumes)
+if vim.uv.fs_stat(t.path("save/NOTES.md")) then
+  local other = change("save/NOTES.md", "typed")
+  t.at("save/notes.md")
+  buffer_save.save_node()
+  t.eq("the buffer opened as NOTES.md is that of notes.md", t.cat("save/notes.md"), "typed")
+  vim.api.nvim_buf_delete(other, { force = true })
+end
 
 -- ── create a file ─────────────────────────────────────────────────────────────
 
