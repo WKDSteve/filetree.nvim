@@ -163,6 +163,46 @@ do
   end
 end
 
+-- ── breadcrumbs ───────────────────────────────────────────────────────────────
+do
+  local crumbs = require("filetree.features.ui.breadcrumbs")
+  local editor = vim.api.nvim_get_current_win()
+  vim.cmd("vsplit")
+  local tree_win = vim.api.nvim_get_current_win()
+  crumbs.setup({ enabled = true, mode = "winbar" }, {
+    get_winid = function()
+      return tree_win
+    end,
+    get_current_node = function() end,
+  })
+  touch(work .. "/crumbs/package.json")
+  vim.g.filetree_crumb = nil
+  for _, name in ipairs({ "plain.txt", "100%.txt", "%f", "%{execute('let g:filetree_crumb=1')}" }) do
+    local dir = work .. "/crumbs/" .. name
+    touch(dir .. "/" .. name)
+    crumbs.update(dir .. "/" .. name)
+    -- the winbar is written through vim.schedule
+    local written = false
+    vim.schedule(function()
+      written = true
+    end)
+    vim.wait(5000, function()
+      return written
+    end)
+    local bar = vim.api.nvim_eval_statusline(
+      vim.wo[editor].winbar,
+      { winid = editor, use_winbar = true, maxwidth = 500 }
+    ).str
+    eq("breadcrumbs: the winbar shows " .. name, vim.endswith(bar, name), true)
+    eq("breadcrumbs: ... twice, folder and file", select(2, bar:gsub(vim.pesc(name), "")), 2)
+    local line = vim.api.nvim_eval_statusline(crumbs.component(), { maxwidth = 500 }).str
+    eq("breadcrumbs: the statusline text shows " .. name, vim.endswith(line, name), true)
+  end
+  eq("breadcrumbs: no name is evaluated", vim.g.filetree_crumb, nil)
+  crumbs.teardown()
+  vim.api.nvim_win_close(tree_win, true)
+end
+
 vim.api.nvim_set_current_dir(root)
 vim.fn.delete(work, "rf")
 print(("\n%d passed, %d failed"):format(passed, failed))

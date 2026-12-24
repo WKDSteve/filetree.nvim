@@ -62,6 +62,14 @@ local _float_win = nil
 
 -- ── Path → breadcrumb ─────────────────────────────────────────────────────────
 
+---@internal
+---`text` for a winbar or statusline, where a single "%" starts an item.
+---@param text string
+---@return string
+local function escaped(text)
+  return (text:gsub("%%", "%%%%"))
+end
+
 ---@param path string  Absolute file or directory path.
 ---@return string plain, string highlighted
 local function build(path)
@@ -111,7 +119,7 @@ local function build(path)
   for i, p in ipairs(parts) do
     local is_last = (i == #parts)
     local hl = is_last and _cfg.hl_file or _cfg.hl_dir
-    hl_parts[#hl_parts + 1] = "%#" .. hl .. "#" .. p
+    hl_parts[#hl_parts + 1] = "%#" .. hl .. "#" .. escaped(p)
     if not is_last then hl_parts[#hl_parts + 1] = "%#" .. _cfg.hl_sep .. "#" .. _cfg.separator end
   end
   local highlighted = table.concat(hl_parts) .. "%#" .. _cfg.winbar_hl .. "#"
@@ -221,10 +229,10 @@ function M.update(path)
   -- "statusline" mode: consumers call M.component()
 end
 
----Return the current breadcrumb as a plain string (for statusline use).
+---Return the current breadcrumb without highlights, for use in a statusline: "%" is doubled.
 ---@return string
 function M.component()
-  return _current
+  return escaped(_current)
 end
 
 -- ── Setup ─────────────────────────────────────────────────────────────────────
