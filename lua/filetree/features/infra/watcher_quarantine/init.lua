@@ -51,6 +51,7 @@ local S = {
   until_ms = 0,
   suspended_paths = {},
   original_notify = nil,
+  wrapper = nil,
 }
 
 ---One lib.nvim.debounce handle, rebuilt whenever M.enter() is called with a
@@ -78,14 +79,18 @@ end
 
 local function restore_notify()
   if S.original_notify then
-    vim.notify = S.original_notify
-    S.original_notify = nil
+    -- somebody else replaced `vim.notify` meanwhile (a notification plugin that loads late): theirs stays
+    if vim.notify == S.wrapper then vim.notify = S.original_notify end
+    S.original_notify, S.wrapper = nil, nil
   end
 end
 
 local function patch_notify()
   if S.original_notify then return end -- already patched
-  S.original_notify = vim.notify
+  -- an upvalue, not `S.original_notify`: that is cleared at the end, and who kept a reference to the
+  -- wrapper (`local notify = vim.notify` in a module loaded meanwhile) still calls it
+  local original = vim.notify
+  S.original_notify = original
   -- Replacing `vim.notify` is what this module is: the original is kept above
   -- and restored in `unpatch_notify`, and the wrapper only drops the EPERM
   -- lines the watchers produce while a quarantine window is open.
@@ -93,8 +98,9 @@ local function patch_notify()
   vim.notify = function(msg, level, opts)
     -- Suppress EPERM noise from file watchers during quarantine
     if S.active and type(msg) == "string" and msg:find("EPERM") then return end
-    S.original_notify(msg, level, opts)
+    return original(msg, level, opts)
   end
+  S.wrapper = vim.notify
 end
 
 -- ── Neo-tree fs_watch patch (source-level EPERM suppression) ────────────────────
