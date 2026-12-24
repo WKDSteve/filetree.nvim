@@ -195,7 +195,8 @@ function M.apply_with_confirmation(refs, opts, done)
         else
           done(0) -- "Leave as-is" or dismissed
         end
-      end
+      end,
+      { unprompted = true, default = 4 } -- it comes when the search for references is done
     )
   end
 

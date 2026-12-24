@@ -373,6 +373,9 @@ rename, the `M` move, cut+paste, and trash.
   ▸ Leave as-is
 ```
 
+It opens when the scan is done, so "Leave as-is" is focused, and letters and
+digits are ignored for half a second.
+
 Every rewrite is content-verified at the exact byte range the scan
 recorded, so a line that changed in the meantime is skipped rather than
 corrupted; a file that is open in a buffer is patched **in that buffer**

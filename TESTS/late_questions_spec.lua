@@ -78,6 +78,16 @@ else
   print("  n/a  a broken link: no symlinks here")
 end
 
+-- ── references of what was moved ──────────────────────────────────────────────
+q = question(function()
+  require("filetree.refs.ui").apply_with_confirmation(
+    { { file = t.path("to/a"), lnum = 1, raw = "x", provider = "markdown" } },
+    { mode = "ask" }
+  )
+end)
+t.eq("update them: leave as-is is focused", { q.how, q.o.default }, { "ask", 4 })
+t.eq("... which is the last one", vim.endswith(q.o.choices:gsub("&", ""), "Leave as-is"), true)
+
 -- ── `d` ───────────────────────────────────────────────────────────────────────
 local refs = require("filetree.refs")
 local found, delay = {}, 0
