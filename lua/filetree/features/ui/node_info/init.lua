@@ -6,6 +6,7 @@ local ftpath = require("filetree.util.path")
 
 local notify = require("filetree.util.notify").create("[filetree]")
 local kit = require("ui.kit")
+local one_line = require("filetree.util.one_line")
 local bind = require("filetree.util.bind")
 local M = {}
 
@@ -120,7 +121,7 @@ end
 function M.info_lines(path)
   local uv = vim.uv or vim.loop
   local lst = uv.fs_lstat(path)
-  if not lst then return { "  No stat info for:", "  " .. path } end
+  if not lst then return { "  No stat info for:", "  " .. one_line(path) } end
 
   local is_link = lst.type == "link"
   -- Resolved target stat when the entry is a link; nil for a dangling one.
@@ -191,7 +192,8 @@ function M.info_lines(path)
     end
   end
 
-  return lines
+  -- the path and the target of a link may hold a line break
+  return vim.tbl_map(one_line, lines)
 end
 
 -- ── References section ────────────────────────────────────────────────────────

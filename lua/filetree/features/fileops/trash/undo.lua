@@ -11,6 +11,7 @@ local notify = require("filetree.util.notify").create("[filetree.trash.undo]")
 local platform = require("filetree.util.platform")
 
 local kit = require("ui.kit")
+local one_line = require("filetree.util.one_line")
 local M = {}
 
 ---How many trash operations stay undoable.
@@ -706,8 +707,8 @@ function M.show_history()
 
   local lines = { "Trash History (newest first)", string.rep("─", 50) }
   for i, e in ipairs(_history) do
-    lines[#lines + 1] = string.format("[%02d] %s  (%s)", i, e.name, e.trashed_at)
-    lines[#lines + 1] = "      " .. e.original_path
+    lines[#lines + 1] = string.format("[%02d] %s  (%s)", i, one_line(e.name), e.trashed_at)
+    lines[#lines + 1] = "      " .. one_line(e.original_path)
     if (e.refs_count or 0) > 0 then
       lines[#lines + 1] = string.format("      + %d reference(s) marked REF!", e.refs_count)
     end
