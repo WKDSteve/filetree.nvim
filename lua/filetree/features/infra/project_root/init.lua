@@ -130,7 +130,9 @@ local function list(dir, walk)
   local request = _listings[dir]
   if not request then
     -- A listing that is never read would only occupy one of libuv's few worker threads.
-    if walk.left <= 0 then
+    -- A walk that does not wait always asks for one: `settle` repeats it until nothing is missing, and
+    -- without a new question that would go round in circles.
+    if walk.left <= 0 and (walk.pending or not walk.no_wait) then
       walk.incomplete = true
       return nil
     end

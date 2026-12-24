@@ -68,6 +68,17 @@ function M.prefetch(paths, opts)
     end
   end
 
+  ---@param waiter { cb: fun(result: FiletreeRefScanResult), cancelled?: fun(why: string) }
+  local function await_scan(waiter)
+    handle.await(function(result)
+      -- asked twice while it waited: the first one has moved the files by now
+      local why = gone()
+      if not why then return waiter.cb(result) end
+      notify.warn(why)
+      if waiter.cancelled then waiter.cancelled(why) end
+    end)
+  end
+
   local function start()
     asking = true
     M.run(paths, function(known)
@@ -85,13 +96,7 @@ function M.prefetch(paths, opts)
       local all = waiters
       waiters = {}
       for _, waiter in ipairs(all) do
-        handle.await(function(result)
-          -- asked twice while it waited: the first one has moved the files by now
-          local why = gone()
-          if not why then return waiter.cb(result) end
-          notify.warn(why)
-          if waiter.cancelled then waiter.cancelled(why) end
-        end)
+        await_scan(waiter)
       end
     end)
   end
@@ -100,8 +105,9 @@ function M.prefetch(paths, opts)
 
   return {
     await = function(cb, cancelled)
-      if handle then return handle.await(cb) end
-      waiters[#waiters + 1] = { cb = cb, cancelled = cancelled }
+      local waiter = { cb = cb, cancelled = cancelled }
+      if handle then return await_scan(waiter) end
+      waiters[#waiters + 1] = waiter
       if not asking then start() end
       if not handle and #waiters == 1 then
         notify.info("A folder of this project answers slowly: it goes on once the project is known")

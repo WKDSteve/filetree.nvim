@@ -113,6 +113,32 @@ vim.wait(100)
 t.eq("... and the late answer does not call back again", got, nil)
 project_root.SETTLE_LIMIT_MS = 30000
 
+-- no time to wait at all; in a Neovim of its own, one that goes round in circles never comes back
+t.put("circle.lua", {
+  ("vim.opt.rtp = %q"):format(vim.o.rtp),
+  'local project_root = require("filetree.features.infra.project_root")',
+  "project_root.LISTING_BUDGET_MS = 0",
+  "local got",
+  ("project_root.settle({ %q }, function(known) got = known end)"):format(t.path("find/docs/x.md")),
+  "vim.wait(10000, function() return got ~= nil end, 5)",
+  'vim.cmd(got and "qall!" or "cquit 3")',
+})
+local circle = vim
+  .system({
+    vim.v.progpath,
+    "-n",
+    "-i",
+    "NONE",
+    "--clean",
+    "--headless",
+    "-u",
+    "NONE",
+    "-S",
+    t.path("circle.lua"),
+  })
+  :wait(20000)
+t.eq("settle asks on instead of going round in circles", circle.code, 0)
+
 -- ── session ───────────────────────────────────────────────────────────────────
 
 local real_stdpath = vim.fn.stdpath
@@ -443,6 +469,41 @@ end)
 t.eq("pasted twice: moved once", { t.ls("twice/to"), t.ls("twice/docs") }, { { "x.md" }, {} })
 t.eq("... and the second one is called off", t.heard("gone in the meantime"), true)
 t.eq("... without an attempt that fails", t.heard("Failed"), false)
+
+-- asked once more when the root is known, but the search still runs
+do
+  project("late")
+  slow()
+  local real_prefetch, searched, ran = refs.prefetch, {}, {}
+  refs.prefetch = function()
+    return {
+      await = function(cb)
+        searched[#searched + 1] = cb
+      end,
+    }
+  end
+  local file = t.path("late/docs/x.md")
+  local handle = require("filetree.refs.settled").prefetch({ file }, { op = "move" })
+  local function ask(name)
+    handle.await(function()
+      ran[#ran + 1] = name
+      os.remove(file)
+    end, function()
+      ran[#ran + 1] = name .. " called off"
+    end)
+  end
+  ask("first")
+  answer()
+  soon(function()
+    return #searched == 1
+  end)
+  ask("second")
+  for _, cb in ipairs(searched) do
+    cb({})
+  end
+  refs.prefetch = real_prefetch
+  t.eq("asked again during the search: runs once", ran, { "first", "second called off" })
+end
 
 -- ── the links in a moved file itself ──────────────────────────────────────────
 
