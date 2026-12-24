@@ -372,7 +372,7 @@
 ---@field confirm?             boolean  Ask before trashing (default true, unlike paste/rename_batch; see top-level `confirmations`).
 ---@field use_safety?          boolean  Create a backup before trashing (default false).
 ---@field dry_run?             boolean  Log without actually trashing (default false).
----@field max_history          integer? How many trash operations stay undoable (default 50; 0 = unlimited).
+---@field max_history          integer? How many trashed items stay undoable (default 50; 0 = unlimited). A document and its assets leave the history together.
 ---@field check_markdown_refs? boolean  **Deprecated** — migrated to `refs.on_delete` (`false` → `"off"`). See @types/refs.lua.
 ---@field refs_picker_prefer?  "auto"|"telescope"|"fzf-lua"|"quickfix"  **Deprecated** — migrated to `refs.picker`.
 ---@field keymap               string?  Trash current node / all marked (default "d").
