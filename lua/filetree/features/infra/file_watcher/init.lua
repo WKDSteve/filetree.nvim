@@ -100,8 +100,8 @@ local function watch(path)
   end
 
   local flags = { recursive = _cfg.watch_recursive }
-  local ok, err = pcall(function()
-    _handle:start(path, flags, function(err2, fname, events)
+  local ok, started, start_err = pcall(function()
+    return _handle:start(path, flags, function(err2, fname, events)
       if err2 then return end
       -- Skip ignored event types
       for _, ignored in ipairs(_cfg.ignore_events) do
@@ -111,9 +111,13 @@ local function watch(path)
     end)
   end)
 
-  if not ok then
-    notify.warn("Could not watch " .. path .. ": " .. tostring(err))
+  -- libuv does not raise: `nil` and the reason (no watches left, no permission)
+  if not ok or not started then
+    notify.warn(
+      "Could not watch " .. path .. ": " .. tostring(ok and start_err or started or "unknown error")
+    )
     stop_handle()
+    _watched = nil
   end
 end
 
@@ -133,7 +137,7 @@ function M.enter(path)
     path = path or vim.fn.getcwd()
   end
   watch(path)
-  notify.info("Watching: " .. path)
+  if M.is_active() then notify.info("Watching: " .. path) end
 end
 
 ---Stop the current watcher.
