@@ -86,6 +86,9 @@ local _adapter = nil
 ---@param root string?
 ---@param cb fun(root: string)
 local function with_root(root, cb)
+  local hidden = require("filetree.util.hidden_entry")
+  -- on an entry a sparse checkout leaves out there is no folder to search from
+  if not root and hidden.refuse(_adapter, { in_tree = true }) then return end
   local node = not root and _adapter and _adapter.get_current_node() or nil
   -- util.root asks cwd_mode's held root first: without that, a locked session searching from a
   -- buffer that belongs to another project would find files in that other project.

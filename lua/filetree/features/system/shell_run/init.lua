@@ -164,6 +164,7 @@ local _opts = {}
 function M.run()
   local adapter = _adapter
   if not adapter then return end
+  if require("filetree.util.hidden_entry").refuse(adapter) then return end
   local dir = resolve_dir(adapter)
   local asked = {
     tab = vim.api.nvim_get_current_tabpage(),
