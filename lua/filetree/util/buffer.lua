@@ -173,6 +173,24 @@ function M.find_named_buffer(exclude)
   return nil
 end
 
+---The buffer whose file is exactly `target`, or -1. Not `vim.fn.bufnr(path)`: that reads its argument
+---as a pattern and also answers with the one buffer whose name merely contains it -- `notes.md.bak`
+---for `notes.md`, any open file for the folder it lies in.
+---@param target string  absolute path
+---@return integer
+function M.find_by_path(target)
+  local platform = require("filetree.util.platform")
+  local function key(p)
+    p = path.slashify(p)
+    return platform.is_windows() and vim.fn.tolower(p) or p
+  end
+  local want = key(target)
+  for _, bufnr in ipairs(vim.api.nvim_list_bufs()) do
+    if key(vim.api.nvim_buf_get_name(bufnr)) == want then return bufnr end
+  end
+  return -1
+end
+
 ---Find the last window in the current tabpage that holds a valid file buffer.
 ---`exclude_win` is skipped (pass the tree's winid to exclude it).
 ---@param exclude_win integer|nil

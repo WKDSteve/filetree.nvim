@@ -125,7 +125,7 @@ end
 ---@return string|nil why  set when it was not written for another reason than the file existing
 local function create_with_content(filepath, lines)
   local existed = vim.uv.fs_stat(filepath) ~= nil
-  local old = vim.fn.bufnr(filepath)
+  local old = bufutil.find_by_path(filepath)
   local stale = not existed and old > 0 and vim.api.nvim_buf_is_loaded(old)
   if stale and vim.bo[old].modified then
     open_editor_window()
