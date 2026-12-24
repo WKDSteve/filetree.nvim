@@ -101,7 +101,7 @@ local function target_dir()
   return repo .. "/helper/target"
 end
 
----@alias Filetree.Fs.Helper.Run fun(argv: string[], done: fun(result: { code: integer, stderr?: string, stdout?: string }))
+---@alias Filetree.Fs.Helper.Run fun(argv: string[], done: fun(result: { code: integer, signal?: integer, stderr?: string, stdout?: string }))
 ---@alias Filetree.Fs.Helper.Done fun(ok: boolean, message: string)
 ---@alias Filetree.Fs.Helper.Download fun(url: string, dest: string, done: fun(ok: boolean, err?: string))
 
@@ -145,8 +145,13 @@ local function install(opts, run, download, say, done)
     local manifest = repo .. "/helper/Cargo.toml"
     say("cargo build --release (the first build takes minutes)")
     run({ "cargo", "build", "--release", "--manifest-path", manifest }, function(result)
-      if result.code ~= 0 then
-        return finish(false, "cargo build failed: " .. vim.trim(result.stderr or ""):sub(-400))
+      -- a program a signal ended (out of memory) is `code = 0, signal = N`: what lies in the target
+      -- folder is then the program of an earlier build
+      local signal = result.signal or 0
+      if result.code ~= 0 or signal ~= 0 then
+        local why = vim.trim(result.stderr or ""):sub(-400)
+        if signal ~= 0 then why = ("ended by signal %d %s"):format(signal, why) end
+        return finish(false, "cargo build failed: " .. vim.trim(why))
       end
       local built = target_dir() .. "/release/" .. M.binary_name()
       os.remove(target)
