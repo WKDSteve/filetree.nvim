@@ -164,7 +164,7 @@ make the default state explicit — you can drop it): >lua
       safety = {
         enabled     = false,  -- default: off
         backup_dir  = nil,    -- default: stdpath("data")/filetree/backups
-        max_backups = 5,      -- per file
+        max_backups = 5,      -- per file; 0 keeps none
         dry_run     = false,
       },
     },
@@ -716,6 +716,13 @@ the oldest one of that same file. Files of the same name in different folders
 are different files. Backups are named `<time>_<id of the path>_<name>`;
 anything else in the folder, such as the `<time>_<name>` backups of older
 versions, is never deleted by filetree.
+
+`max_backups = 0` keeps none: every backup is removed again right after it was
+made. To make no backups, leave the feature disabled instead.
+
+Nothing else is ever removed, so the folder grows with the number of files that
+were backed up. `:checkhealth filetree` says how many backups there are and how
+much they hold ("more than" when adding it up would have taken too long).
 
 ------------------------------------------------------------------------------
 5.7 AUTO REVEAL                                        *filetree-auto-reveal*

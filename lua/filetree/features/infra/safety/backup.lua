@@ -13,12 +13,19 @@ local _cfg = {}
 ---@type string  resolved backup directory
 local _dir = ""
 
+---The backup folder of `config`, whether it exists or not.
+---@param config? FiletreeSafetyConfig
+---@return string
+function M.dir_of(config)
+  local dir = config and config.backup_dir
+  return dir and path.to_absolute(dir) or (vim.fn.stdpath("data") .. "/filetree/backups")
+end
+
 ---Initialize and create the backup directory.
 ---@param config FiletreeSafetyConfig
 function M.init(config)
   _cfg = config
-  _dir = config.backup_dir and path.to_absolute(config.backup_dir)
-    or (vim.fn.stdpath("data") .. "/filetree/backups")
+  _dir = M.dir_of(config)
   if vim.fn.isdirectory(_dir) == 0 then vim.fn.mkdir(_dir, "p") end
 end
 
@@ -140,6 +147,58 @@ function M.prune(src, keep)
       excess = excess - 1
     end
   end
+end
+
+---@class Filetree.Safety.Usage
+---@field exists   boolean
+---@field count    integer  Entries of the folder: files and whole folders, one per backup.
+---@field bytes    integer  What they hold together, links not followed.
+---@field complete boolean  false: the time was over, `bytes` is what was added up until then.
+---@field errors   string[] What could not be read.
+
+---What the backup folder `dir` holds. The entries are always counted; adding up their sizes stops after
+---`budget_ms`, so that a folder with a million files does not hold up who asks.
+---@param dir string
+---@param budget_ms integer
+---@return Filetree.Safety.Usage
+function M.usage(dir, budget_ms)
+  local uv = vim.uv
+  local out = { exists = true, count = 0, bytes = 0, complete = true, errors = {} }
+  local deadline = uv.hrtime() + budget_ms * 1e6
+  local top, why, code = uv.fs_scandir(dir)
+  if not top then
+    out.exists = code ~= "ENOENT"
+    if out.exists then out.errors[1] = tostring(why) end
+    return out
+  end
+  local queue = {} ---@type string[]
+  for name in uv.fs_scandir_next, top do
+    out.count = out.count + 1
+    queue[out.count] = dir .. "/" .. name
+  end
+  while #queue > 0 do
+    if uv.hrtime() >= deadline then
+      out.complete = false
+      break
+    end
+    local file = table.remove(queue)
+    local stat, err = uv.fs_lstat(file)
+    if not stat then
+      out.errors[#out.errors + 1] = tostring(err)
+    elseif stat.type ~= "directory" then
+      out.bytes = out.bytes + stat.size
+    else
+      local inner, inner_err = uv.fs_scandir(file)
+      if inner then
+        for name in uv.fs_scandir_next, inner do
+          queue[#queue + 1] = file .. "/" .. name
+        end
+      else
+        out.errors[#out.errors + 1] = tostring(inner_err)
+      end
+    end
+  end
+  return out
 end
 
 ---List all backups (sorted oldest→newest).
