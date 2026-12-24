@@ -880,7 +880,7 @@ function M.open(dest_dir)
                 -- Opposite side of the tree, not wherever 'splitright' points.
                 win_u.open_editor_window(_adapter)
               end
-              vim.cmd("edit " .. vim.fn.fnameescape(dest))
+              require("filetree.util.open_literal").open(dest)
             end
           end
         end

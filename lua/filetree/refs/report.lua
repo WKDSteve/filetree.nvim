@@ -68,7 +68,7 @@ function M.jump(ref)
   local win = buffer.find_editor_win(ad and ad.get_winid and ad.get_winid() or nil)
   if not win then win = window.open_editor_window(ad) end
   if win and vim.api.nvim_win_is_valid(win) then vim.api.nvim_set_current_win(win) end
-  local ok, err = pcall(vim.cmd.edit, ftpath.fnameescape(ref.file))
+  local ok, err = pcall(require("filetree.util.open_literal").open, ref.file)
   if not ok then
     notify.warn("could not open " .. ref.file .. ": " .. tostring(err))
     return

@@ -133,7 +133,7 @@ local function create_with_content(filepath, lines)
     return false, "a buffer with unsaved changes is open for it — left as it is, not created"
   end
   open_editor_window()
-  vim.cmd("edit " .. vim.fn.fnameescape(filepath))
+  require("filetree.util.open_literal").open(filepath)
   if existed then return false end
   -- Opened read-only (the swap-file prompt's "Open Read-Only"): another
   -- Neovim is editing it, so it is not ours to write.

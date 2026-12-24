@@ -240,9 +240,7 @@ local function open_image(path)
       and type(snacks.image.supports) == "function"
       and snacks.image.supports(path)
     then
-      local call_ok = pcall(function()
-        vim.cmd("edit " .. vim.fn.fnameescape(path))
-      end)
+      local call_ok = pcall(require("filetree.util.open_literal").open, path)
       if call_ok then return true end
     end
     if backend == "snacks" then

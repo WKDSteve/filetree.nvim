@@ -57,10 +57,11 @@ local function open_diff(path_a, path_b)
   vim.cmd("diffoff!")
 
   local split = _cfg.split or "vsplit"
-  vim.cmd(split .. " " .. vim.fn.fnameescape(path_a))
+  local open_with = require("filetree.util.open_literal").open_with
+  open_with(split, path_a)
   vim.cmd("diffthis")
 
-  vim.cmd(split .. " " .. vim.fn.fnameescape(path_b))
+  open_with(split, path_b)
   vim.cmd("diffthis")
 
   vim.cmd("wincmd =") -- equalize window sizes

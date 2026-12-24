@@ -130,7 +130,7 @@ local function on_select(path)
     local win = buffer.find_editor_win(tree_win) or window.open_editor_window(_adapter)
     if win then vim.api.nvim_set_current_win(win) end
   end
-  vim.cmd("edit " .. vim.fn.fnameescape(path))
+  require("filetree.util.open_literal").open(path)
   reveal(path)
 end
 
