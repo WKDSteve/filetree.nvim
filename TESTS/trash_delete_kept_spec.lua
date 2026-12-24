@@ -70,10 +70,12 @@ vim.system = function(argv, _, on_exit)
   return {}
 end
 
+local meanwhile ---@type fun()?  while the question is open
 -- the real question: trash_question_keys_spec.lua
 local asked = {} ---@type { question: string, word: string }[]
 package.loaded["filetree.util.confirm_typed"] = function(question, word, cb)
   asked[#asked + 1] = { question = question, word = word }
+  if meanwhile then meanwhile() end
   cb(t.answer == "Delete for good")
 end
 local someone = true
@@ -269,8 +271,63 @@ t.eq("no hard links: the file stays", delete({ "c/x" }), { asked = 1, left = { "
 t.eq("... no program is started", #scripts, 0)
 vim.uv.fs_link = real_link
 
+-- ── something else lies there when the yes comes ──────────────────────────────
+drive, t.answer = "C", "Delete for good"
+---`change` happens to `f/x` while the question about it is open; the rest of `f/x` is `left`.
+local function changed(name, change, left)
+  vim.fn.delete(t.path("f"), "rf")
+  t.put("f/x", { "X" })
+  meanwhile = function()
+    meanwhile = nil
+    change()
+  end
+  t.eq(name .. ": not deleted", delete({ "f/x" }), { asked = 1, left = { "f/x" }, undo = 0 })
+  t.eq("... whole", left(), true)
+  t.eq("... it is said why", t.heard("not what the question was about"), true)
+end
+local x = t.path("f/x")
+changed("a folder", function()
+  assert(vim.uv.fs_unlink(x))
+  t.put("f/x/in", { "IN" })
+end, function()
+  return t.cat("f/x/in") == "IN"
+end)
+changed("another file", function()
+  t.put("f/y", { "X" })
+  assert(vim.uv.fs_rename(t.path("f/y"), x))
+end, function()
+  return t.cat("f/x") == "X"
+end)
+changed("the file, written to", function()
+  t.put("f/x", { "XY" })
+end, function()
+  return t.cat("f/x") == "XY"
+end)
+changed("the file, written to in the same length", function()
+  t.put("f/x", { "Y" })
+  assert(vim.uv.fs_utime(x, 1000, 1000))
+end, function()
+  return t.cat("f/x") == "Y"
+end)
+-- nobody knows the drive: a yes goes to the trash program once more
+drive = nil
+t.put("f/dir/in", { "IN" })
+meanwhile = function()
+  meanwhile = nil
+  assert(vim.uv.fs_rename(t.path("f/dir"), t.path("f/old")))
+  t.put("f/dir/in", { "NEW" })
+end
+t.eq("a folder, another one there", delete({ "f/dir" }).left, { "f/dir" })
+t.eq("... the program is not started", #scripts, 0)
+meanwhile = function()
+  meanwhile = nil
+  vim.fn.delete(t.path("f/dir"), "rf")
+end
+delete({ "f/dir" })
+t.eq("nothing there any more: the program is not started", #scripts, 0)
+
 -- ── from WSL ──────────────────────────────────────────────────────────────────
-system = "wsl"
+system, t.answer = "wsl", "Cancel"
 local platform = require("filetree.features.fileops.trash.platform")
 local real_side = platform.wsl_windows_side
 platform.wsl_windows_side = function()

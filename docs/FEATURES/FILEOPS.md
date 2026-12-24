@@ -231,7 +231,9 @@ or many, also on a Windows drive seen from WSL:
 What stays is then listed in one question, "Delete for good?", with "Cancel"
 focused. The other button only opens a line in which `delete` has to be typed, so
 no key pressed for the tree in the meantime can answer it. Without that word, or
-without a UI to ask in, it stays and the message says why. This question also
+without a UI to ask in, it stays and the message says why. The same when something
+else lies there by the time the word is typed (another file or folder, or the file
+was written to). This question also
 comes with `confirm = false`. What is deleted that way has no `U`.
 
 `U` only brings back the item of that very delete. The trash holds files of
