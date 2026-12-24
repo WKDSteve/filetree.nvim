@@ -77,7 +77,7 @@ return {
     { lua = [[B.click("two.txt")]] },
     { wait = [[B.asks("Create file / dir")]] },
     { lua = [[B.pick("Trash")]], note = "Trash" },
-    { wait = [[B.ripe("[ Yes ]") and B.see("two.txt")]], note = "it asks" },
+    { wait = [[B.ripe("[ Yes ]") and B.see("two.txt")]], timeout = 10000, note = "it asks" },
     { input = "n" },
     { wait = [[not B.see("[ Yes ]")]] },
     {
@@ -87,7 +87,7 @@ return {
     { lua = [[B.click("two.txt")]] },
     { wait = [[B.asks("Create file / dir")]] },
     { lua = [[B.pick("Trash")]] },
-    { wait = [[B.ripe("[ Yes ]")]] },
+    { wait = [[B.ripe("[ Yes ]")]], timeout = 10000 },
     { input = "y" },
     { wait = [[B.trash() == "two.txt" and B.cat("two.txt") == nil]], timeout = 10000 },
     { wait = [[B.shows("uno.txt", "two.txt")]] },

@@ -2,6 +2,8 @@
 -- RPC klicker in a child editor. Busted style on purpose: each sheet is its own case named
 -- `sheet:<id>`, the name `testing sheets report` finds the result by.
 -- @cache-inputs TESTS/sheets/ TESTS/__snapshots__/
+-- All sheets are one file: more than forty of them took 250 s on a busy machine, the longest one 45 s.
+-- @timeout case=120000 file=900000
 ---@diagnostic disable: undefined-global
 -- luacheck: read globals describe it
 

@@ -29,15 +29,19 @@ return {
     -- one: no, no, no, yes
     { lua = [[B.at("old/a.log")]] },
     { input = "d", note = "d" },
-    { wait = [[B.ripe("a.log") and B.see("[ Yes ]")]], note = "it asks and names the file" },
+    {
+      wait = [[B.ripe("a.log") and B.see("[ Yes ]")]],
+      timeout = 10000,
+      note = "it asks and names the file",
+    },
     { input = "n", note = "no" },
     { wait = [[B.back()]] },
     { input = "d" },
-    { wait = [[B.ripe("[ Yes ]")]] },
+    { wait = [[B.ripe("[ Yes ]")]], timeout = 10000 },
     { input = "<Esc>", note = "<Esc>" },
     { wait = [[B.back()]] },
     { input = "d" },
-    { wait = [[B.ripe("[ Yes ]")]] },
+    { wait = [[B.ripe("[ Yes ]")]], timeout = 10000 },
     { input = "<CR>", note = "Enter takes what is focused: No" },
     { wait = [[B.back()]] },
     {
@@ -45,7 +49,7 @@ return {
       note = "nothing was deleted",
     },
     { input = "d" },
-    { wait = [[B.ripe("[ Yes ]")]] },
+    { wait = [[B.ripe("[ Yes ]")]], timeout = 10000 },
     { input = "y", note = "yes" },
     {
       wait = [[B.trash() == "a.log" and B.undoes("a.log") and B.disk() == "old/ old/b.log old/c.log old/d.log top.txt"]],
@@ -74,7 +78,7 @@ return {
     { lua = [[B.at("old/b.log")]] },
     { keys = "m" },
     { input = "d", note = "d with two marked" },
-    { wait = [[B.ripe("2 items to trash")]], note = "one question for both" },
+    { wait = [[B.ripe("2 items to trash")]], timeout = 10000, note = "one question for both" },
     { input = "<Esc>" },
     { wait = [[B.back()]] },
     {
@@ -82,7 +86,7 @@ return {
       note = "nothing was deleted",
     },
     { input = "d" },
-    { wait = [[B.ripe("2 items to trash")]] },
+    { wait = [[B.ripe("2 items to trash")]], timeout = 10000 },
     { input = "1", note = "Delete all at once" },
     {
       wait = [[B.trash() == "a.log b.log" and (B.undoes("a.log") or B.undoes("b.log")) and B.disk() == "old/ old/c.log old/d.log top.txt"]],
@@ -107,11 +111,11 @@ return {
     { lua = [[B.at("old/d.log")]] },
     { keys = "m" },
     { input = "d" },
-    { wait = [[B.ripe("2 items to trash")]] },
+    { wait = [[B.ripe("2 items to trash")]], timeout = 10000 },
     { input = "2", note = "Confirm individually" },
-    { wait = [[B.ripe("[ Yes ]") and B.see("c.log")]] },
+    { wait = [[B.ripe("[ Yes ]") and B.see("c.log")]], timeout = 10000 },
     { input = "n" },
-    { wait = [[B.ripe("d.log") and B.see("[ Yes ]")]] },
+    { wait = [[B.ripe("d.log") and B.see("[ Yes ]")]], timeout = 10000 },
     { input = "y" },
     { wait = [[B.trash() == "d.log" and B.undoes("d.log")]], timeout = 10000 },
     {
@@ -123,7 +127,7 @@ return {
     -- the place is taken again
     { lua = [[B.put("old/d.log", "new") B.at("old/c.log")]], note = "a new file of the same name" },
     { input = "U" },
-    { wait = [[B.ripe("is there again")]], note = "it asks" },
+    { wait = [[B.ripe("is there again")]], timeout = 10000, note = "it asks" },
     { input = "n", note = "no" },
     { wait = [[B.back()]] },
     {
@@ -131,7 +135,7 @@ return {
       note = "both are where they were",
     },
     { input = "U" },
-    { wait = [[B.ripe("is there again")]] },
+    { wait = [[B.ripe("is there again")]], timeout = 10000 },
     { input = "y", note = "yes" },
     { wait = [[B.cat("old/d.log") == "old/d.log"]], timeout = 10000 },
     {
@@ -145,7 +149,7 @@ return {
     { keys = ":Filetree trash dry-run<CR>", note = ":Filetree trash dry-run" },
     { expect = [[B.heard("dry-run: ON")]] },
     { input = "d" },
-    { wait = [[B.ripe("[ Yes ]") or B.heard("would trash")]] },
+    { wait = [[B.ripe("[ Yes ]") or B.heard("would trash")]], timeout = 10000 },
     { input = "y" },
     { wait = [[B.heard("would trash")]] },
     { expect = [[B.cat("top.txt") == "top.txt"]], note = "and does nothing" },
