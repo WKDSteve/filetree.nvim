@@ -2070,7 +2070,6 @@ do
   vim.fn.writefile({ "x" }, file)
 
   -- Stub the platform so no real trash happens; it just deletes on disk.
-  package.loaded["filetree.features.fileops.trash.guard"] = nil
   package.loaded["filetree.features.fileops.trash.platform"] = {
     available = function()
       return true
@@ -2131,7 +2130,6 @@ do
     not vim.api.nvim_buf_is_valid(doomed_buf) or vim.api.nvim_buf_get_name(doomed_buf) == ""
   )
 
-  package.loaded["filetree.features.fileops.trash.guard"] = nil
   package.loaded["filetree.features.fileops.trash.platform"] = nil
   package.loaded["filetree.features.fileops.trash"] = nil
 end
@@ -2149,7 +2147,6 @@ do
 
   -- If permanent mode ever fell through to the OS trash, this stub's error
   -- would fail the test loudly instead of the assertion below staying silent.
-  package.loaded["filetree.features.fileops.trash.guard"] = nil
   package.loaded["filetree.features.fileops.trash.platform"] = {
     available = function()
       return true
@@ -2204,7 +2201,6 @@ do
     history_before
   )
 
-  package.loaded["filetree.features.fileops.trash.guard"] = nil
   package.loaded["filetree.features.fileops.trash.platform"] = nil
   package.loaded["filetree.features.fileops.trash"] = nil
 end
@@ -2222,7 +2218,6 @@ do
   vim.fn.writefile({ "a" }, a)
   vim.fn.writefile({ "b" }, b)
 
-  package.loaded["filetree.features.fileops.trash.guard"] = nil
   package.loaded["filetree.features.fileops.trash.platform"] = {
     available = function()
       return true
@@ -2315,7 +2310,6 @@ do
   )
   check("trash batch: marks cleared after successful delete", cleared)
 
-  package.loaded["filetree.features.fileops.trash.guard"] = nil
   package.loaded["filetree.features.fileops.trash.platform"] = nil
   package.loaded["filetree.util.confirm_choice"] = nil
   package.loaded["filetree.features.org.marks"] = nil
@@ -2548,7 +2542,6 @@ do
   vim.fn.writefile({ "# Victim" }, victim)
   vim.fn.writefile({ "intro", "See [victim](victim.md) here.", "outro" }, linker)
 
-  package.loaded["filetree.features.fileops.trash.guard"] = nil
   package.loaded["filetree.features.fileops.trash.platform"] = {
     available = function()
       return true
@@ -2621,7 +2614,6 @@ do
     linker_lines[1] == "intro" and linker_lines[3] == "outro"
   )
 
-  package.loaded["filetree.features.fileops.trash.guard"] = nil
   package.loaded["filetree.features.fileops.trash.platform"] = nil
   package.loaded["filetree.util.confirm_choice"] = nil
   package.loaded["filetree.features.fileops.trash"] = nil
@@ -2645,7 +2637,6 @@ do
     "Again: [victim](victim.md) there.",
   }, linker)
 
-  package.loaded["filetree.features.fileops.trash.guard"] = nil
   package.loaded["filetree.features.fileops.trash.platform"] = {
     available = function()
       return true
@@ -2721,7 +2712,6 @@ do
     linker_lines[2]
   )
 
-  package.loaded["filetree.features.fileops.trash.guard"] = nil
   package.loaded["filetree.features.fileops.trash.platform"] = nil
   package.loaded["filetree.util.confirm_choice"] = nil
   package.loaded["filetree.features.fileops.trash"] = nil
@@ -2742,7 +2732,6 @@ do
   vim.fn.writefile({ "x" }, asset)
   vim.fn.writefile({ "# Victim", "![shot](assets/shot.png)" }, victim)
 
-  package.loaded["filetree.features.fileops.trash.guard"] = nil
   package.loaded["filetree.features.fileops.trash.platform"] = {
     available = function()
       return true
@@ -2815,7 +2804,6 @@ do
   eq("trash+assets: victim file removed", vim.fn.filereadable(victim), 0)
   eq("trash+assets: the orphaned asset was cascade-deleted too", vim.fn.filereadable(asset), 0)
 
-  package.loaded["filetree.features.fileops.trash.guard"] = nil
   package.loaded["filetree.features.fileops.trash.platform"] = nil
   package.loaded["filetree.util.confirm_choice"] = nil
   package.loaded["filetree.features.fileops.trash"] = nil
@@ -2838,7 +2826,6 @@ do
   vim.fn.writefile({ "# Victim", "![shared](assets/shared.png)" }, victim)
   vim.fn.writefile({ "Also shared: ![shared](assets/shared.png)" }, other)
 
-  package.loaded["filetree.features.fileops.trash.guard"] = nil
   package.loaded["filetree.features.fileops.trash.platform"] = {
     available = function()
       return true
@@ -2909,7 +2896,6 @@ do
     1
   )
 
-  package.loaded["filetree.features.fileops.trash.guard"] = nil
   package.loaded["filetree.features.fileops.trash.platform"] = nil
   package.loaded["filetree.util.confirm_choice"] = nil
   package.loaded["filetree.util.confirm"] = nil
@@ -2932,7 +2918,6 @@ do
   vim.fn.writefile({ "x" }, asset)
   vim.fn.writefile({ "# Victim", "![shot](assets/shot.png)" }, victim)
 
-  package.loaded["filetree.features.fileops.trash.guard"] = nil
   package.loaded["filetree.features.fileops.trash.platform"] = {
     available = function()
       return true
@@ -3004,7 +2989,6 @@ do
     1
   )
 
-  package.loaded["filetree.features.fileops.trash.guard"] = nil
   package.loaded["filetree.features.fileops.trash.platform"] = nil
   package.loaded["filetree.util.confirm_choice"] = nil
   package.loaded["filetree.util.confirm"] = nil

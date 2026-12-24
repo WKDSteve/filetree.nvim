@@ -49,15 +49,11 @@ lua(
       },
     })
     local platform = require("filetree.features.fileops.trash.platform")
-    local guard = require("filetree.features.fileops.trash.guard")
-    guard.windows_side = function() return true end
-    guard.drive_of = function() return "C" end
     _G.sent = 0
     platform.send = function(path, cb)
       _G.sent = _G.sent + 1
       vim.defer_fn(function()
-        os.remove(path)
-        cb({ ok = true })
+        cb({ ok = false, err = "there is no trash for it", no_trash = "put back" })
       end, 50)
     end
     _G.dir = dir

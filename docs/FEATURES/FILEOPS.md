@@ -218,7 +218,8 @@ would be deleted for good); `U` restores from the same place.
 Windows deletes for good, and calls it a success, where there is no Recycle Bin:
 on a network drive with a letter, on many USB sticks, when the bin is switched
 off, for an item larger than the bin. `d` does not let that pass, for one item
-or many, also on a Windows drive seen from WSL:
+or many, also on a Windows drive seen from WSL (lib.nvim's
+`fs.trash.recycle_bin` does the work):
 
 - A file has a second hard link beside it (`name.keep-…`) while the program
   runs. When it would have been lost it is put back.
@@ -232,6 +233,8 @@ or many, also on a Windows drive seen from WSL:
   "too large".
 - What counts is the size of the bin, not what is free in it: Windows makes room
   by throwing out the oldest items.
+- What is deleted together has to fit into the bin together, or the last ones would
+  push out the first. What does not fit stays.
 - On a network drive and from WSL the number of links can be out of date. A
   file is only sent there like a folder, so on a network drive never without
   the question, and when it is not clear what became of it the second link
@@ -246,7 +249,10 @@ focused. The other button only opens a line in which `delete` has to be typed, s
 no key pressed for the tree in the meantime can answer it. Without that word, or
 without a UI to ask in, it stays and the message says why. The same when something
 else lies there by the time the word is typed (another file or folder, or the file
-was written to). This question also comes with `confirm = false`. What is deleted
+was written to). When something stays only because it was too much at once, the
+question says so and has a third button, "One by one to the trash". Windows then
+throws out what is oldest there, which can be what was deleted a moment ago: `U`
+cannot bring that back. This question also comes with `confirm = false`. What is deleted
 that way has no `U`.
 
 `U` only brings back the item of that very delete. The trash holds files of

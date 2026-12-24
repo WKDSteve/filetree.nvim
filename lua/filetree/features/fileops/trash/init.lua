@@ -18,7 +18,7 @@
 ---     offering "delete all at once" / "confirm each individually" / "cancel",
 ---     instead of prompting once per file.
 --- On a Windows drive nothing is deleted for good without a question of its own, whatever `confirm` says: the trash
---- program does that where there is no Recycle Bin, and calls it a success (see trash.guard and `send` below).
+--- program does that where there is no Recycle Bin, and calls it a success (see `send` below).
 ---
 --- Every successful delete force-closes any buffer still open for the deleted
 --- file (or, for a directory, nested under it) so a stale buffer never lingers
@@ -43,9 +43,10 @@
 ---   <leader>th   Show trash history
 
 local trash_platform = require("filetree.features.fileops.trash.platform")
-local guard = require("filetree.features.fileops.trash.guard")
 local undo = require("filetree.features.fileops.trash.undo")
 local notify = require("filetree.util.notify").create("[filetree.trash]")
+local dialog = require("lib.nvim.ui.dialog")
+local lib_trash = require("lib.nvim.fs.trash")
 
 local buffer = require("filetree.util.buffer")
 -- The same cross-platform (no shell) recursive delete `copy_move`'s
@@ -54,7 +55,6 @@ local buffer = require("filetree.util.buffer")
 local conflict = require("filetree.util.conflict")
 local symlink_util = require("filetree.util.symlink")
 local confirm_choice = require("filetree.util.confirm_choice")
-local confirm_typed = require("filetree.util.confirm_typed")
 local ui_confirm = require("filetree.util.confirm")
 local refs_picker = require("filetree.util.refs_picker")
 -- References that would dangle once the file is gone (markdown links only —
@@ -237,14 +237,14 @@ local LATE_MS = 250
 local MAX_NAMES = 5
 
 ---@internal
----Whether the items that have no trash (`no_trash` in their result) are to be deleted all the same. Nobody there to
----answer: no.
+---What to do with the items that have no trash (`no_trash` in their result). Nobody there to answer: nothing.
 ---@param paths string[]
 ---@param results TrashResult[]  of `paths`, same order
----@param cb fun(yes: boolean)
+---@param cb fun(yes: boolean, one_by_one: boolean)  Delete them for good; or send those that are only too many for
+---                                                  the bin (`"full"`) once more, each for itself.
 local function ask_no_trash(paths, results, cb)
-  if #vim.api.nvim_list_uis() == 0 then return cb(false) end
-  local lines, count = {}, { ["put back"] = 0, unsure = 0 }
+  if #vim.api.nvim_list_uis() == 0 then return cb(false, false) end
+  local lines, count = {}, { ["put back"] = 0, unsure = 0, full = 0 }
   for i, path in ipairs(paths) do
     local why = results[i].no_trash
     count[why] = count[why] + 1
@@ -253,33 +253,24 @@ local function ask_no_trash(paths, results, cb)
     end
   end
   if #paths > MAX_NAMES then lines[#lines + 1] = ("… and %d more"):format(#paths - MAX_NAMES) end
-  if count["put back"] > 0 then
-    lines[#lines + 1] = ("%d item(s): there is no trash there. Still in place."):format(
-      count["put back"]
-    )
+  local function say(why, text)
+    if count[why] > 0 then lines[#lines + 1] = text:format(count[why]) end
   end
-  if count.unsure > 0 then
-    lines[#lines + 1] = ("%d item(s): not certain that there is a trash there. Still in place."):format(
-      count.unsure
-    )
+  say("put back", "%d item(s): there is no trash there. Still in place.")
+  say("unsure", "%d item(s): not certain that there is a trash there. Still in place.")
+  say(
+    "full",
+    "%d item(s): only too much at once, the trash is too small for all together. Still in place."
+  )
+  local instead
+  if count.full > 0 then
+    instead = "One by one to the &trash"
+    lines[#lines + 1] =
+      "One by one they fit, but Windows then throws out what is oldest there, maybe what you just deleted."
   end
   lines[#lines + 1] = "Delete for good? U cannot bring it back."
   -- it comes when the trash program is done: whoever presses `d` for the next file must not answer it
-  confirm_typed(table.concat(lines, "\n"), "delete", cb)
-end
-
----@internal
----What lies at `path`, to be compared later: something else may take its place while a question is open.
----@param path string
----@return { type: string, dev: integer, ino: integer, size: integer?, mtime: table? }?
-local function identity(path)
-  local stat = vim.uv.fs_lstat(path)
-  if not stat then return nil end
-  local id = { type = stat.type, dev = stat.dev, ino = stat.ino }
-  if stat.type ~= "directory" then
-    id.size, id.mtime = stat.size, stat.mtime
-  end
-  return id
+  dialog.typed(table.concat(lines, "\n"), "delete", cb, { instead = instead })
 end
 
 ---@internal
@@ -316,8 +307,16 @@ local function send(paths, cb, require_symlink)
       spawn()
     end
   end
+  ---@param which string[]
+  ---@param done fun(results: TrashResult[])
+  local function to_trash(which, done)
+    if #which > 1 then return trash_platform.send_batch(which, done) end
+    trash_platform.send(which[1], function(result)
+      done({ result })
+    end)
+  end
 
-  released(guard.send, paths, function(results)
+  released(to_trash, paths, function(results)
     local index, left, why, asked_about = {}, {}, {}, {}
     for i, path in ipairs(paths) do
       if results[i] and results[i].no_trash then
@@ -326,10 +325,10 @@ local function send(paths, cb, require_symlink)
     end
     if #left == 0 then return cb(results) end
     for n, path in ipairs(left) do
-      asked_about[n] = identity(path)
+      asked_about[n] = lib_trash.identity(path)
     end
-    ask_no_trash(left, why, function(yes)
-      if not yes then return cb(results) end
+    ask_no_trash(left, why, function(yes, one_by_one)
+      if not yes and not one_by_one then return cb(results) end
       released(
         function(which, done)
           local n = 0
@@ -337,21 +336,23 @@ local function send(paths, cb, require_symlink)
             n = n + 1
             local path = which[n]
             if not path then return done(why) end
+            local reason = why[n].no_trash
+            ---@param result TrashResult
             local function answer(result)
-              why[n] = { ok = result.ok, err = result.err, gone = result.ok }
+              why[n] = { ok = result.ok, err = result.err, gone = yes and result.ok }
               step()
             end
             -- the question can stay open for as long as it likes
-            if not symlink_still_ok(path, require_symlink) then
+            if one_by_one and reason ~= "full" then
+              step()
+            elseif not symlink_still_ok(path, require_symlink) then
               answer({ ok = false, err = "no longer a symlink" })
-            elseif not asked_about[n] or not vim.deep_equal(identity(path), asked_about[n]) then
+            elseif yes then
+              lib_trash.for_good(path, reason, asked_about[n], answer)
+            elseif not lib_trash.is_same(path, asked_about[n]) then
               answer({ ok = false, err = "it is not what the question was about any more" })
-            elseif why[n].no_trash == "unsure" then
-              trash_platform.send(path, answer) -- maybe there is a bin after all
             else
-              -- a file (see trash.guard): not the call that would take a folder with all that is in it
-              local ok, err = vim.uv.fs_unlink(path)
-              answer({ ok = ok == true, err = not ok and tostring(err) or nil })
+              trash_platform.send(path, answer)
             end
           end
           step()
@@ -911,7 +912,7 @@ end
 ---@param require_symlink boolean|nil  see `symlink_still_ok`'s doc comment
 local function run_all(paths, require_symlink)
   -- Batching only helps the one thing that's actually slow: spawning a
-  -- fresh OS trash process per path (see platform.lua's run_windows_batch).
+  -- fresh OS trash process per path (see platform.lua's send_batch).
   -- Permanent delete and dry-run never do that — do_trash short-circuits
   -- before ever touching trash_platform for either — so both, along with
   -- the trivial single-path case, keep the existing per-path chain below.
@@ -1088,7 +1089,7 @@ function M.delete_current(opts)
       elseif choice == "Delete all at once" then
         -- no `U` and no second look at the single items: this one has to be typed
         if is_permanent() and not _cfg.dry_run then
-          confirm_typed(
+          dialog.typed(
             ("Delete %d items for good? U cannot bring them back."):format(#paths),
             "delete",
             function(yes)

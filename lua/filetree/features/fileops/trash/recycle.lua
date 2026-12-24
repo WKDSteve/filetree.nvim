@@ -9,13 +9,13 @@
 ---   * Linux and macOS: moved into the trash in-process, with one rename. That either puts it there whole or fails;
 ---     it fails on another file system than the trash, too.
 ---   * Windows: only a file, and only with a second hard link beside it while the program runs. A move into the bin
----     keeps both links; after a delete the one beside becomes the file again (`trash.guard`). A folder and a symlink
+---     keeps both links; after a delete the one beside becomes the file again (lib.nvim's `fs.trash.recycle_bin`). A folder and a symlink
 ---     have no such safety, so they are left alone; so is everything on a network drive, and on a Windows drive seen
 ---     from WSL.
 
 local platform = require("filetree.util.platform")
 local trash = require("filetree.features.fileops.trash.platform")
-local guard = require("filetree.features.fileops.trash.guard")
+local recycle_bin = require("lib.nvim.fs.trash.recycle_bin")
 local xdg = require("filetree.features.fileops.trash.xdg")
 
 local uv = vim.uv or vim.loop
@@ -49,7 +49,7 @@ function M.possible(path)
   if platform.is_wsl() and trash.wsl_windows_side(path) then return false end
   if platform.is_windows() then
     local stat = uv.fs_lstat(path)
-    return stat ~= nil and stat.type == "file" and guard.counts_links(path)
+    return stat ~= nil and stat.type == "file" and recycle_bin.counts_links(path)
   end
   local dir = platform.is_mac() and mac_trash() or xdg.dir()
   local here = device(vim.fs.dirname(path))
@@ -81,27 +81,6 @@ local function move_mac(path)
   return ok and true or false, err
 end
 
----@param path string
----@param cb fun(result: Filetree.Trash.Recycled)
-local function send_guarded(path, cb)
-  local held, why = guard.hold({ path })
-  if not held[1] then
-    return cb({
-      ok = false,
-      path = path,
-      err = "it could not be made sure that it is kept: " .. why[1],
-    })
-  end
-  local answered = false
-  local function settle(result)
-    if answered then return end
-    answered = true
-    cb(guard.settle(held, { result })[1])
-  end
-  local ran, raised = pcall(trash.send, path, settle, M.TIMEOUT_MS)
-  if not ran then settle({ ok = false, err = tostring(raised) }) end
-end
-
 ---@class Filetree.Trash.Recycled
 ---@field ok boolean     It is in the trash.
 ---@field err string?    Why not.
@@ -114,7 +93,12 @@ function M.put(path, cb)
   if not M.possible(path) then
     return cb({ ok = false, path = path, err = "there is no trash for it" })
   end
-  if platform.is_windows() then return send_guarded(path, cb) end
+  if platform.is_windows() then
+    return trash.send(path, function(result)
+      local there = result.path or not result.ok and uv.fs_lstat(path) and path or nil
+      cb({ ok = result.ok, err = result.err, path = there })
+    end, M.TIMEOUT_MS)
+  end
   local ran, ok, err = pcall(platform.is_mac() and move_mac or move_xdg, path)
   if ran and ok then return cb({ ok = true }) end
   cb({ ok = false, path = path, err = tostring(ran and err or ok) })

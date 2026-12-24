@@ -59,13 +59,24 @@ vim.system = function(argv, _, on_exit)
   if not on_path[argv[1]] then
     error(("ENOENT: no such file or directory (cmd): '%s'"):format(argv[1]))
   end
-  local stdout = argv[1] == "wslpath" and "C:\\Users\\x\\note.txt\n" or ""
+  local stdout = argv[1] == "wslpath" and "C:\\Users\\x\\note.txt\n" or '[{"Ok":true}]'
   local signal = argv[1] == "wslpath" and wslpath_signal or 0
   on_exit({ code = 0, signal = signal, stdout = stdout, stderr = "" })
   return {}
 end
 
 local platform = require("filetree.features.fileops.trash.platform")
+-- the item on the Windows drive: seen there by lib.nvim, which looks before it sends
+local recycle_bin = require("lib.nvim.fs.trash.recycle_bin")
+recycle_bin.drive_of = function()
+  return "C"
+end
+local real_lstat = vim.uv.fs_lstat
+---@diagnostic disable-next-line: duplicate-set-field
+vim.uv.fs_lstat = function(path)
+  if path:find("^/mnt/c/") then return { type = "file", size = 1, nlink = 1, ino = 1, dev = 1 } end
+  return real_lstat(path)
+end
 
 ---@param path string
 ---@return TrashResult?

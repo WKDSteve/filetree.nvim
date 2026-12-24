@@ -13,9 +13,10 @@ end
 
 local platform = require("filetree.features.fileops.trash.platform")
 -- A path on a Windows drive: only that one takes the wslpath + recycle bin route (a Linux-side path
--- goes to the Linux trash, see platform.wsl_windows_side). It need not exist: the missing wslpath is
--- reported before anything touches it.
+-- goes to the Linux trash, see platform.wsl_windows_side). It has to be there: what is not is reported first.
 local file = "/mnt/c/ft-wsl-no-wslpath/note.txt"
+vim.fn.mkdir(vim.fs.dirname(file), "p")
+vim.fn.writefile({ "x" }, file)
 
 local result
 local okc, err = pcall(platform.send, file, function(r)

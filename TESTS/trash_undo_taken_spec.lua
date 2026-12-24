@@ -21,11 +21,11 @@ vim.fn.executable = function(name)
   return real_executable(name)
 end
 local mv_fails, after_mv = false, nil
-local xdg = require("filetree.features.fileops.trash.xdg")
--- the trash is never the system's: what is sent goes into the temporary one, as `send_how` says
-local platform = require("filetree.features.fileops.trash.platform")
+local xdg ---@module 'filetree.features.fileops.trash.xdg'
 local send_how, sent = "takes", {}
-platform.send = function(path, cb)
+---The Recycle Bin is never the system's: what is sent goes into the temporary trash, as `send_how` says.
+local function powershell(script, on_done)
+  local path = script:match("@{Path='([^']*)'"):gsub("\\", "/")
   sent[#sent + 1] = path
   if send_how == "raises" then error("no program") end
   if send_how == "deletes for good" then
@@ -35,23 +35,24 @@ platform.send = function(path, cb)
   end
   local ok = send_how == "takes" or send_how == "deletes for good"
   vim.schedule(function()
-    cb({ ok = ok, err = not ok and "trash: no" or nil })
+    on_done(true, vim.json.encode({ { Ok = ok, Err = not ok and "trash: no" or nil } }), 0, "")
   end)
 end
 -- which system it is: the trash of the XDG specification, unless a case says otherwise
 local system = "linux"
-local os_is = require("filetree.util.platform")
-for _, name in ipairs({ "windows", "mac", "wsl" }) do
-  os_is["is_" .. name] = function()
+for _, name in ipairs({ "windows", "macos", "wsl" }) do
+  package.loaded["lib.nvim.cross.platform.is_" .. name] = function()
     return system == name
   end
 end
+package.loaded["filetree.util.platform"] = nil
 local mode
 require("filetree.config").get = function()
   return { features = { trash = { mode = mode } } }
 end
 package.loaded["lib.nvim.cross.run_argv"] = {
   run_async_captured = function(argv, on_done)
+    if argv[1] == "powershell" then return powershell(argv[#argv], on_done) end
     local ok = not mv_fails and vim.uv.fs_rename(argv[2], argv[3]) == true
     if after_mv then after_mv() end
     on_done(ok, "", ok and 0 or 1, ok and "" or "mv: no")
@@ -71,9 +72,10 @@ local function with_ui(there)
   end
 end
 
+xdg = require("filetree.features.fileops.trash.xdg")
 local undo = require("filetree.features.fileops.trash.undo")
 local local_drive = true
-require("filetree.features.fileops.trash.guard").counts_links = function()
+require("lib.nvim.fs.trash.recycle_bin").counts_links = function()
   return local_drive
 end
 
@@ -368,10 +370,23 @@ t.eq(
   { what(aside()), sent },
   { "file: NEW", {} }
 )
+local put
+require("filetree.features.fileops.trash.recycle").put(NOTE, function(result)
+  put = result
+end)
+vim.wait(5000, function()
+  return put ~= nil
+end, 5)
+t.eq("... where it lies is said", { put.ok, put.path }, { false, NOTE })
 vim.uv.fs_link = real_link
 local_drive = false
 taken(kinds[1])
 t.eq("a network drive with a letter: restored", press(), true)
+t.eq(
+  "... the question does not promise a trash",
+  asked[1].question:find("goes to the trash", 1, true),
+  nil
+)
 t.eq(
   "... the other one stays, the program is not asked",
   { what(aside()), sent },
@@ -384,7 +399,7 @@ system = "wsl"
 t.eq("nor a Windows drive seen from WSL", recycle.possible("/mnt/c/x"), false)
 
 -- ── macOS ─────────────────────────────────────────────────────────────────────
-system = "mac"
+system = "macos"
 local home = vim.env.HOME
 vim.env.HOME = t.path("home")
 t.put("home/.Trash/note.md", { "ANOTHER" })

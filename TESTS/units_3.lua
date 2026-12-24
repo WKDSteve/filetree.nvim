@@ -153,7 +153,6 @@ do
     -- >1 path with mode="trash" (default) routes run_all through
     -- run_all_batched/send_batch, not the per-path do_trash chain -- stub
     -- the platform layer so this never touches the real OS trash.
-    package.loaded["filetree.features.fileops.trash.guard"] = nil
     package.loaded["filetree.features.fileops.trash.platform"] = {
       available = function()
         return true
@@ -227,7 +226,6 @@ do
       (vim.uv or vim.loop).fs_lstat(link_a) == nil
     )
 
-    package.loaded["filetree.features.fileops.trash.guard"] = nil
     package.loaded["filetree.features.fileops.trash.platform"] = nil
     package.loaded["filetree.features.fileops.trash"] = nil
   end
