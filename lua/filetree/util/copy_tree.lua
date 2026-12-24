@@ -10,6 +10,7 @@
 -- (EPERM/EACCES/EBUSY) that a raw uv.fs_copyfile would surface as a hard failure.
 local fsops = require("lib.nvim.cross.fs.mutate")
 local symlink = require("filetree.util.symlink")
+local case_clash = require("filetree.util.case_clash")
 
 local M = {}
 
@@ -30,20 +31,21 @@ function M.symlink(src, dst)
 end
 
 ---@internal
----`M.dir` without the top folder itself: `root` is the `fs_stat` of that one, which lies below the
----source when a folder is copied into itself. It must not be copied into itself again: each round
----would find the folder the last one made, until the path is too long.
+---`M.dir` without the top folder itself: `root` is the path of that one, which lies below the source
+---when a folder is copied into itself. It must not be copied into itself again: each round would find
+---the folder the last one made, until the path is too long. Not told by the inode number alone: a
+---file id of NTFS has 64 bits and a Lua number 53, so another folder may show the same one, and it
+---would silently be missing from the copy.
 ---@param src string
 ---@param dst string
----@param root table?
+---@param root string?
 ---@return boolean ok
 ---@return string? err
 local function copy_dir(src, dst, root)
-  local uv = vim.uv or vim.loop
   -- both raise instead of reporting: no right to write here, or to list there
   local made, why = pcall(vim.fn.mkdir, dst, "p")
   if not made then return false, tostring(why) end
-  root = root or uv.fs_stat(dst)
+  root = root or dst
   local listed, names = pcall(vim.fn.readdir, src)
   if not listed then return false, tostring(names) end
   for _, name in ipairs(names) do
@@ -53,13 +55,7 @@ local function copy_dir(src, dst, root)
     if symlink.is_link(s) then
       ok, err = M.symlink(s, d)
     elseif vim.fn.isdirectory(s) == 1 then
-      local stat = uv.fs_stat(s)
-      local is_root = stat
-        and root
-        and stat.ino ~= 0
-        and stat.ino == root.ino
-        and stat.dev == root.dev
-      if is_root then
+      if case_clash.same_file(s, root) then
         ok = true
       else
         ok, err = copy_dir(s, d, root)

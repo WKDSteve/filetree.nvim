@@ -31,6 +31,24 @@ ran, ok = pcall(copy_tree.copy, t.path("e"), t.path("e/sub/e"))
 t.eq("into a folder further down: done", ran and ok, true)
 t.eq("... once as well", files("e"), { "sub/e/sub/y", "sub/e/x", "sub/y", "x" })
 
+-- NTFS file ids do not fit a Lua number: two folders may show the same one
+t.put("ids/one/x", { "1" })
+t.put("ids/two/x", { "2" })
+local stats = { fs_stat = vim.uv.fs_stat, fs_lstat = vim.uv.fs_lstat }
+for name, real in pairs(stats) do
+  vim.uv[name] = function(path)
+    local stat = real(path)
+    if stat then stat.ino = 2 ^ 60 end
+    return stat
+  end
+end
+ran, ok = pcall(copy_tree.copy, t.path("ids"), t.path("ids2"))
+for name, real in pairs(stats) do
+  vim.uv[name] = real
+end
+t.eq("folders that show one inode number: done", ran and ok, true)
+t.eq("... and none is left out", files("ids2"), { "one/x", "two/x" })
+
 -- a file where the folder has to go: mkdir raises
 t.put("in/the/way", { "" })
 local err
