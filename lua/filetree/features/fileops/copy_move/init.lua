@@ -757,6 +757,7 @@ function M.paste()
     return
   end
 
+  if require("filetree.util.hidden_entry").refuse(_adapter) then return end
   local node = _adapter.get_current_node()
   local dst_dir
   if node then

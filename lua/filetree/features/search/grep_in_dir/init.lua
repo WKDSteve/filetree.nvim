@@ -107,6 +107,9 @@ local _adapter = nil
 ---@param dir string?
 ---@param cb fun(dir: string)
 local function with_dir(dir, cb)
+  local hidden = require("filetree.util.hidden_entry")
+  -- on an entry a sparse checkout leaves out there is no folder to search from
+  if not dir and hidden.refuse(_adapter, { in_tree = true }) then return end
   local node = not dir and _adapter and _adapter.get_current_node() or nil
   require("filetree.util.root").for_search(dir, node, cb)
 end

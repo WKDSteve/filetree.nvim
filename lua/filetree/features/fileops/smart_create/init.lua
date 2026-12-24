@@ -271,6 +271,7 @@ end
 
 ---Create a file or directory interactively.
 function M.create()
+  if require("filetree.util.hidden_entry").refuse(_adapter) then return end
   local parent, dir_node = resolve_parent_dir()
 
   -- Show the parent directory in the prompt (relative to cwd) rather than

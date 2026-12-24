@@ -224,6 +224,7 @@ local function highlight_current_node()
     return
   end
   local node = _adapter.get_current_node()
+  if not node and _adapter.hidden_at_cursor and _adapter.hidden_at_cursor() then return end
   if not node or not node.path then
     -- Diagnostic, not silence: a report of "no highlight" with nothing here
     -- means this branch, not a rendering problem -- get_current_node() (or
