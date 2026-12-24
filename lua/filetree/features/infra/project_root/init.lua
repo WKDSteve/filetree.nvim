@@ -105,7 +105,8 @@ M.LISTING_BUDGET_MS = 200
 
 ---@class FiletreeProjectRootListing
 ---@field done? boolean
----@field handle? uv.uv_fs_t  nil when the folder could not be read
+---@field handle? uv.uv_fs_t  Set until the entries are read; nil when the folder could not be read.
+---@field names? string[]     The entries, kept until a walk has seen every folder it asked about.
 
 ---@class FiletreeProjectRootWalk
 ---@field left integer                   Nanoseconds this walk may still wait.
@@ -145,16 +146,18 @@ local function list(dir, walk)
     walk.incomplete = true
     return nil
   end
-  if _listings[dir] == request then _listings[dir] = nil end
-
-  local names = {}
-  while request.handle do
-    local name = uv.fs_scandir_next(request.handle)
-    if not name then break end
-    names[#names + 1] = name
+  if not request.names then
+    local names = {}
+    while request.handle do
+      local name = uv.fs_scandir_next(request.handle)
+      if not name then break end
+      names[#names + 1] = name
+    end
+    request.names = names
+    request.handle = nil
   end
-  walk.listed[dir] = names
-  return names
+  walk.listed[dir] = request.names
+  return request.names
 end
 
 -- ── Detection ─────────────────────────────────────────────────────────────────
@@ -273,11 +276,18 @@ local function find_from(dir)
     if current ~= prev then visited[#visited + 1] = current end
   end
 
-  -- An answer given without having seen every folder is asked for again.
-  if _cfg.cache ~= false and not walk.incomplete then
-    if vim.tbl_count(_cache) >= max_cache_entries() then _cache = {} end
-    for _, d in ipairs(visited) do
-      _cache[d] = found or false
+  -- An answer given without having seen every folder is asked for again. What was listed for it
+  -- is kept meanwhile: listing it again can take the next walk's whole budget, so that two slow
+  -- folders would take turns at it for good.
+  if not walk.incomplete then
+    for d in pairs(walk.listed) do
+      _listings[d] = nil
+    end
+    if _cfg.cache ~= false then
+      if vim.tbl_count(_cache) >= max_cache_entries() then _cache = {} end
+      for _, d in ipairs(visited) do
+        _cache[d] = found or false
+      end
     end
   end
 
