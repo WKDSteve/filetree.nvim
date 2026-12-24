@@ -72,6 +72,7 @@ Everything CI runs, plus the manual pass it cannot.
 | [`native_preview_bytes_spec.lua`](native_preview_bytes_spec.lua) | integration, own tree: the preview of a text file with a NUL byte in it |
 | [`cwd_sync_tabs_spec.lua`](cwd_sync_tabs_spec.lua) | integration, own tree: the cwd follows the file of the tab one is in, not one just left |
 | [`native_project_scope_spec.lua`](native_project_scope_spec.lua) | integration, own tree: a file of another project leaves the tree alone (`auto_reveal`) and is not put into an empty window next to it (`no_name_guard`) |
+| [`cwd_sync_project_spec.lua`](cwd_sync_project_spec.lua) | integration, own tree: a file of another project moves the cwd, and the tree only with `follow_root` set |
 | [`editor_window_spec.lua`](editor_window_spec.lua) | integration, own tree: a file opened from the tree goes to an editor window of this tab |
 | [`refs/`](refs/) | fixture-based: real on-disk multi-file projects, described below |
 | [`MANUAL.md`](MANUAL.md) | the manual checklist for what a headless run cannot reach — real neo-tree, real floats, real clipboard |
