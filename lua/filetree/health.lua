@@ -456,9 +456,7 @@ function M.check()
         )
       )
     end
-    if #found == 0 then
-      vim.health.ok("every enabled feature has the adapter methods it needs")
-    end
+    if #found == 0 then vim.health.ok("every enabled feature has the adapter methods it needs") end
   end
 
   -- ── Optional dependencies ─────────────────────────────────────────────────

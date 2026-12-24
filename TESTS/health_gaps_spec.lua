@@ -53,12 +53,9 @@ check("a missing method is named", flat[1].missing[1] == "get_node_at_line")
 check("a disabled feature is no gap", #gaps.of({}, function()
   return false
 end) == 0)
-check(
-  "no icon configured, no gap for it",
-  not names(gaps.of({}, all, function()
-    return { icon = "" }
-  end)):find("current_hl", 1, true)
-)
+check("no icon configured, no gap for it", not names(gaps.of({}, all, function()
+  return { icon = "" }
+end)):find("current_hl", 1, true))
 
 -- every guard of a feature on one of these methods is in the table
 local methods = {}
