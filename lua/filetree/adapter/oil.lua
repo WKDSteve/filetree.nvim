@@ -229,11 +229,9 @@ function M.open_file(path, mode)
   local oil = get_oil()
   if oil then pcall(oil.close) end
   mode = mode or "edit"
-  local cmd_map = { edit = "edit", split = "split", vsplit = "vsplit", tab = "tabnew" }
+  local cmd_map = { edit = "edit", split = "split", vsplit = "vsplit", tab = "tabedit" }
   local cmd = cmd_map[mode] or "edit"
-  local ok = pcall(function()
-    vim.cmd(cmd .. " " .. vim.fn.fnameescape(path))
-  end)
+  local ok = pcall(require("filetree.util.open_literal").open, path, { cmd = cmd })
   return ok
 end
 

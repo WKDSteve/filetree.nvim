@@ -357,17 +357,36 @@ local COMMANDS = { edit = "edit", split = "split", vsplit = "vsplit", tab = "tab
 local BUFFER_COMMANDS =
   { edit = "buffer", split = "sbuffer", vsplit = "vertical sbuffer", tab = "tab sbuffer" }
 
+---@param path string
+---@return fun(mode: FiletreeOpenMode, keepalt?: boolean)
+local function file_shower(path)
+  return function(mode, keepalt)
+    require("filetree.util.open_literal").open(
+      path,
+      { cmd = COMMANDS[mode] or COMMANDS.edit, mods = { keepalt = keepalt == true } }
+    )
+  end
+end
+
+---@param bufnr integer
+---@return fun(mode: FiletreeOpenMode, keepalt?: boolean)
+local function buffer_shower(bufnr)
+  return function(mode, keepalt)
+    local command = BUFFER_COMMANDS[mode] or BUFFER_COMMANDS.edit
+    vim.cmd((keepalt and "keepalt " or "") .. command .. " " .. bufnr)
+  end
+end
+
 ---Show a file or a buffer from the tree in an editor window.
 ---@param view Filetree.View
----@param commands table<string, string>  Mode -> the Ex command that shows the target.
----@param arg string  What the command is given: an escaped file name, or a buffer number.
+---@param show fun(mode: FiletreeOpenMode, keepalt?: boolean)  Shows the target from the current window.
 ---@param mode FiletreeOpenMode
 ---@param win? integer
 ---@return boolean ok
 ---@return integer|nil shown_in  The window the target is in now.
-local function open_in_editor(view, commands, arg, mode, win)
+local function open_in_editor(view, show, mode, win)
   if mode == "tab" then
-    local ok = pcall(vim.cmd, commands.tab .. " " .. arg)
+    local ok = pcall(show, mode)
     return ok, ok and api.nvim_get_current_win() or nil
   end
 
@@ -375,7 +394,7 @@ local function open_in_editor(view, commands, arg, mode, win)
     -- the tree sits in an editor window: the file takes its place
     local tree_win = view.win
     view.win = nil
-    local ok = pcall(vim.cmd, (commands[mode] or commands.edit) .. " " .. arg)
+    local ok = pcall(show, mode)
     -- a split leaves the tree where it is (and so does a file that could not be opened): without its
     -- window the view would not follow the cursor any more and answer with the row of before
     if
@@ -401,7 +420,7 @@ local function open_in_editor(view, commands, arg, mode, win)
   if mode == "preview" then
     -- shown in the editor window, the focus stays in the tree
     local ok = pcall(api.nvim_win_call, target, function()
-      vim.cmd("keepalt " .. commands.edit .. " " .. arg)
+      show("edit", true)
     end)
     return ok, ok and target or nil
   end
@@ -409,7 +428,7 @@ local function open_in_editor(view, commands, arg, mode, win)
   -- `<C-w>l :edit` has: whoever watches for "a file was opened from the tree" (close_on_open) sees
   -- WinLeave of the tree before BufWinEnter of the file.
   api.nvim_set_current_win(target)
-  if not pcall(vim.cmd, (commands[mode] or commands.edit) .. " " .. arg) then return false, nil end
+  if not pcall(show, mode) then return false, nil end
   return true, api.nvim_get_current_win()
 end
 
@@ -420,7 +439,7 @@ end
 ---@param win? integer  Open it in this window (a window picker's answer) instead of choosing one.
 ---@return boolean
 function M.open_path(view, path, mode, win)
-  return (open_in_editor(view, COMMANDS, vim.fn.fnameescape(path), mode or "edit", win))
+  return (open_in_editor(view, file_shower(path), mode or "edit", win))
 end
 
 ---Open what a node stands for: its buffer (`data.bufnr`) or its file (`path`), at `data.lnum` /
@@ -436,10 +455,9 @@ function M.open_node(view, node, mode, win)
   local bufnr = data.bufnr
   if type(bufnr) == "number" and api.nvim_buf_is_valid(bufnr) then
     -- by number: a terminal has no file name, and a file open in a buffer is that buffer
-    ok, shown_in = open_in_editor(view, BUFFER_COMMANDS, tostring(bufnr), mode or "edit", win)
+    ok, shown_in = open_in_editor(view, buffer_shower(bufnr), mode or "edit", win)
   elseif type(node.path) == "string" then
-    ok, shown_in =
-      open_in_editor(view, COMMANDS, vim.fn.fnameescape(node.path), mode or "edit", win)
+    ok, shown_in = open_in_editor(view, file_shower(node.path), mode or "edit", win)
   end
   if ok and shown_in and type(data.lnum) == "number" then
     local last = api.nvim_buf_line_count(api.nvim_win_get_buf(shown_in))
