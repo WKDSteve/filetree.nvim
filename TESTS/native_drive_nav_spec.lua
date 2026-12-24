@@ -187,6 +187,9 @@ eq(
   { "before b.lua", "after b.lua true" }
 )
 eq("safety: a backup of the file was made first", #safety.list_backups(), backups_before + 1)
+local listed = T.mark()
+vim.cmd("silent Filetree safety list")
+ok(":Filetree safety list names it", T.told(vim.fs.basename(safety.list_backups()[1]), listed))
 T.wait(function()
   return not T.shown("lua/mod/b.lua")
 end, 4000)
