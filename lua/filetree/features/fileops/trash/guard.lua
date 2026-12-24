@@ -1,0 +1,182 @@
+---@module 'filetree.features.fileops.trash.guard'
+---@brief Nothing that was to go to the Windows Recycle Bin is deleted for good without a word.
+---@description
+--- Windows reports success for an item it deleted for good, because the drive has no Recycle Bin (a network drive with
+--- a letter, a USB stick), the bin is switched off, or the item is larger than the bin. So:
+---
+---   * A file gets a second hard link beside it while the program runs. A move into the bin keeps both links; after a
+---     delete the one beside is one short, and becomes the file again.
+---   * A folder, a symlink, and a file on a file system without hard links have no such safety. They are only sent when
+---     the drive is sure to have a bin: a fixed one (`drive_of` here, the drive's type and the settings of the bin in
+---     the script of `trash.platform`). Otherwise they stay, and the caller asks.
+---
+--- Both hold for a Windows drive seen from WSL, too. Every other system trash refuses what it cannot take, so there
+--- the items are handed on as they are.
+
+local platform = require("filetree.util.platform")
+local trash = require("filetree.features.fileops.trash.platform")
+local fsops = require("lib.nvim.cross.fs.mutate")
+
+local uv = vim.uv or vim.loop
+local M = {}
+
+---@class Filetree.Trash.Held
+---@field path string
+---@field guard string    The second link.
+---@field nlink integer   How many links there are while `path` is where it was, or in the bin.
+---@field ino integer
+---@field dev integer
+
+---Whether deleting `path` is up to Windows.
+---@param path string
+---@return boolean
+function M.windows_side(path)
+  if platform.is_wsl() then return trash.wsl_windows_side(path) end
+  return platform.is_windows() and true or false
+end
+
+---Give every regular file of `paths` a second link.
+---@param paths string[]
+---@return table<integer, Filetree.Trash.Held> held  By the index in `paths`; nothing for one that has no such safety.
+---@return table<integer, string> why  Why it has none.
+function M.hold(paths)
+  local linked, held, why = {}, {}, {}
+  for i, path in ipairs(paths) do
+    local stat = uv.fs_lstat(path)
+    if not M.windows_side(path) then
+      why[i] = "it is not on a Windows drive"
+    elseif not stat or stat.type ~= "file" then
+      why[i] = "it is not a regular file"
+    else
+      local guard = ("%s.keep-%d-%d"):format(path, uv.os_getpid(), uv.hrtime())
+      local ok, err = uv.fs_link(path, guard)
+      if ok then
+        linked[i] = guard
+      else
+        why[i] = tostring(err)
+      end
+    end
+  end
+  -- counted once all are there: two of `paths` can be links of one file
+  for i, guard in pairs(linked) do
+    local here, there = uv.fs_lstat(paths[i]), uv.fs_lstat(guard)
+    if here and there and there.nlink >= 2 and here.ino == there.ino and here.dev == there.dev then
+      held[i] =
+        { path = paths[i], guard = guard, nlink = there.nlink, ino = there.ino, dev = there.dev }
+    else
+      uv.fs_unlink(guard)
+      why[i] = "no hard links"
+    end
+  end
+  return held, why
+end
+
+---After the program: what became of each held file, which is put back where it would have been lost. This decides, not
+---what the program said.
+---@param held table<integer, Filetree.Trash.Held>
+---@param results table<integer, TrashResult>  What the program said.
+---@return table<integer, TrashResult>
+function M.settle(held, results)
+  local fate, out = {}, {}
+  -- all are looked at before the first link is touched: two of them can be links of one file
+  for i, h in pairs(held) do
+    local here, keep = uv.fs_lstat(h.path), uv.fs_lstat(h.guard)
+    if here and here.ino == h.ino and here.dev == h.dev then
+      fate[i] = "untouched"
+    elseif not keep then
+      fate[i] = "unknown"
+    else
+      fate[i] = keep.nlink >= h.nlink and "kept" or "deleted"
+    end
+  end
+  for i, h in pairs(held) do
+    local said = results[i] or {}
+    if fate[i] == "untouched" then
+      uv.fs_unlink(h.guard)
+      local err = said.err or "it is still there after the trash program"
+      out[i] = { ok = false, path = h.path, err = err }
+    elseif fate[i] == "kept" then
+      uv.fs_unlink(h.guard)
+      out[i] = { ok = true }
+    elseif fate[i] == "unknown" then
+      out[i] = { ok = false, err = "it is gone, and nobody can tell whether it is in the trash" }
+    else
+      -- something new at the old place is not overwritten: then the file stays under the other name
+      local back = not uv.fs_lstat(h.path) and fsops.rename_file(h.guard, h.path)
+      local err = "the trash program would have deleted it for good: there is no trash for it"
+      if not back then err = err .. "; it is kept as " .. h.guard end
+      out[i] = {
+        ok = false,
+        path = back and h.path or h.guard,
+        err = err,
+        no_trash = back and "put back" or nil,
+      }
+    end
+  end
+  return out
+end
+
+---The letter of the drive `path` really lies on. nil when there is none (a network path, also behind a mapped letter
+---or a link) or when another volume is mounted below that letter: nobody can tell then whether it has a bin.
+---@param path string
+---@return string?
+function M.drive_of(path)
+  if platform.is_windows() then path = (path:gsub("\\", "/")) end
+  local dir = uv.fs_realpath(vim.fs.dirname(path))
+  if not dir then return nil end
+  local letter = (dir .. "/"):match(platform.is_wsl() and "^/mnt/(%a)/" or "^(%a):[/\\]")
+  if not letter then return nil end
+  local top = uv.fs_stat(platform.is_wsl() and "/mnt/" .. letter or letter .. ":/")
+  local here = uv.fs_stat(dir)
+  return top and here and top.dev == here.dev and letter:upper() or nil
+end
+
+---`trash.platform.send`/`send_batch` for all of `paths`, except that nothing is deleted for good. An item that stays
+---for want of a bin has `no_trash` set in its result.
+---@param paths string[]
+---@param cb fun(results: TrashResult[])  One per path, same order.
+function M.send(paths, cb)
+  local held = M.hold(paths)
+  local results, sent, index, drives = {}, {}, {}, {}
+  for i, path in ipairs(paths) do
+    local drive
+    if not held[i] and M.windows_side(path) then
+      drive = M.drive_of(path)
+      if not drive then results[i] = trash.unsure() end
+    end
+    if not results[i] then
+      sent[#sent + 1] = path
+      index[#sent] = i
+      drives[#sent] = drive
+    end
+  end
+  if #sent == 0 then return cb(results) end
+
+  local answered = false
+  local function settle(said)
+    if answered then return end
+    answered = true
+    for n, i in ipairs(index) do
+      results[i] = said[n] or { ok = false, err = "unknown error" }
+    end
+    for i, result in pairs(M.settle(held, results)) do
+      results[i] = result
+    end
+    cb(results)
+  end
+  local ran, raised = pcall(function()
+    if #paths > 1 then return trash.send_batch(sent, settle, drives) end
+    trash.send(sent[1], function(result)
+      settle({ result })
+    end, nil, drives[1])
+  end)
+  if not ran then
+    if answered then error(raised, 0) end -- not the program's: whoever got the answer raised
+    local err = tostring(raised)
+    settle(vim.tbl_map(function()
+      return { ok = false, err = err }
+    end, sent))
+  end
+end
+
+return M

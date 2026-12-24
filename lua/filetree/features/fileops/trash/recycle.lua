@@ -9,13 +9,13 @@
 ---   * Linux and macOS: moved into the trash in-process, with one rename. That either puts it there whole or fails;
 ---     it fails on another file system than the trash, too.
 ---   * Windows: only a file, and only with a second hard link beside it while the program runs. A move into the bin
----     keeps both links; after a delete the one beside is the last, and becomes the file again. A folder and a symlink
+---     keeps both links; after a delete the one beside becomes the file again (`trash.guard`). A folder and a symlink
 ---     have no such safety, so they are left alone; so is everything on a Windows drive seen from WSL.
 
 local platform = require("filetree.util.platform")
 local trash = require("filetree.features.fileops.trash.platform")
+local guard = require("filetree.features.fileops.trash.guard")
 local xdg = require("filetree.features.fileops.trash.xdg")
-local fsops = require("lib.nvim.cross.fs.mutate")
 
 local uv = vim.uv or vim.loop
 local M = {}
@@ -83,37 +83,19 @@ end
 ---@param path string
 ---@param cb fun(result: Filetree.Trash.Recycled)
 local function send_guarded(path, cb)
-  local guard = ("%s.keep-%d-%d"):format(path, uv.os_getpid(), uv.hrtime())
-  local linked, link_err = uv.fs_link(path, guard)
-  local held = linked and uv.fs_lstat(guard)
-  if not held or held.nlink < 2 then
-    if linked then uv.fs_unlink(guard) end
+  local held, why = guard.hold({ path })
+  if not held[1] then
     return cb({
       ok = false,
       path = path,
-      err = "it could not be made sure that it is kept: " .. tostring(link_err or "no hard links"),
+      err = "it could not be made sure that it is kept: " .. why[1],
     })
   end
   local answered = false
   local function settle(result)
     if answered then return end
     answered = true
-    if uv.fs_lstat(path) then
-      uv.fs_unlink(guard)
-      local err = result.err or "it is still there after the trash program"
-      return cb({ ok = false, path = path, err = err })
-    end
-    local now = uv.fs_lstat(guard)
-    if now and now.nlink >= held.nlink then
-      uv.fs_unlink(guard)
-      return cb({ ok = true })
-    end
-    local back = fsops.rename_file(guard, path)
-    cb({
-      ok = false,
-      path = back and path or guard,
-      err = "the trash program would have deleted it for good: there is no trash for it",
-    })
+    cb(guard.settle(held, { result })[1])
   end
   local ran, raised = pcall(trash.send, path, settle, M.TIMEOUT_MS)
   if not ran then settle({ ok = false, err = tostring(raised) }) end
