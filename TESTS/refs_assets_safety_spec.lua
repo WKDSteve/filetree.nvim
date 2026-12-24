@@ -708,6 +708,94 @@ spelled(
   "a foreign letter between signs, decomposed on disk: kept"
 )
 
+spelled(
+  "j-umlaut",
+  "grün.png",
+  "data.json",
+  '{ "img": "assets/gr\\u00fcn.png" }',
+  "a JSON escape for a letter: kept"
+)
+spelled(
+  "j-nfd",
+  "gru\204\136n.png",
+  "data.json",
+  '{ "img": "assets/gr\\u00fcn.png" }',
+  "... for a name decomposed on disk: kept"
+)
+spelled(
+  "j-slash",
+  "shot.png",
+  "data.js",
+  'const img = "assets\\u002Fshot.png"',
+  "a JSON escape for the slash: kept"
+)
+spelled(
+  "j-amp",
+  "a&b.png",
+  "data.json",
+  '{ "img": "assets/a\\u0026b.png" }',
+  "a JSON escape for &: kept"
+)
+spelled(
+  "j-pair",
+  "\240\159\152\128.png",
+  "data.json",
+  '{ "img": "assets/\\ud83d\\ude00.png" }',
+  "a JSON surrogate pair: kept"
+)
+spelled(
+  "n-uml",
+  "grün.png",
+  "page.html",
+  '<img src="assets/gr&uuml;n.png">',
+  "a named entity for a letter: kept"
+)
+spelled(
+  "n-cap",
+  "Ärger.png",
+  "page.html",
+  '<img src="assets/&Auml;rger.png">',
+  "... for a capital one: kept"
+)
+spelled(
+  "tex-in-md",
+  "shot.png",
+  "o.md",
+  "\\includegraphics[width=3cm]{shot}",
+  "includegraphics in Markdown: kept"
+)
+spelled(
+  "b-mixed",
+  "grün.png",
+  "o.md",
+  "![x](assets/gr%c3%bcn\\.png)",
+  "percent-encoded and an escaped dot: kept"
+)
+spelled("u-latin1", "é.png", "o.html", '<img src="assets/\233.png?v=%E9">', "a Latin-1 page: kept")
+spelled(
+  "n-one",
+  "é.png",
+  "o.html",
+  '<img src="assets/&eacute;.png">',
+  "a name of one letter as a named entity: kept"
+)
+
+-- a name of repeated short runs and a long line of the same letters: the walk of the runs is linear,
+-- not one step per way to choose them
+do
+  local name = "a" .. ("_a"):rep(7) .. ".png"
+  t.put("runs/.luarc.json", { "{}" })
+  t.put("runs/assets/" .. name, { "PNG" })
+  t.put("runs/doc.md", { "![a](assets/" .. name .. ")" })
+  t.put("runs/o.txt", { "see other/" .. name, ("a"):rep(120) .. " b.png" })
+  local started = vim.uv.hrtime()
+  local found = classify("runs/doc.md")
+  local ms = (vim.uv.hrtime() - started) / 1e6
+  t.eq("a name of repeated runs: kept", offered_and_kept(found), { {}, { name } })
+  t.eq("... and without backtracking", ms < 3000 or ms, true)
+end
+spelled("r-enc", "a_a_b.png", "o.txt", "assets/a%5Fa%5Fb.png", "repeated runs, encoded: kept")
+
 -- ripgrep has to take every pattern: a refused one would fall back to the walk, unseen
 if vim.fn.executable("rg") == 1 then
   t.put("rx/.luarc.json", { "{}" })
