@@ -471,6 +471,10 @@ never a bare unlink.
 - A cancelled sweep, or a setup with every provider turned off, never offers
   anything — a partial result would call referenced files unused. A ripgrep
   run that dies falls back to the walk for the same reason.
+- The selection is checked once more before it goes to the trash, also with
+  `trash.confirm = false`: a file that is not in the list, was changed,
+  replaced or renamed since, or is referenced by now stays, and a message
+  names it.
 
 The `I` popup shows the same count for a file: see [Node Info](UI.md#node-info).
 
