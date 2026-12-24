@@ -71,6 +71,15 @@ vim.wait(10000, function()
   local all = table.concat(said, " ")
   return all:find("Found %d+ match") ~= nil or all:find("No matches", 1, true) ~= nil
 end)
+local found = said
+said = {}
+grep.grep(work .. "/src", "[needle")
+vim.wait(10000, function()
+  local all = table.concat(said, " ")
+  return all:find("search failed", 1, true) ~= nil or all:find("No matches", 1, true) ~= nil
+end)
+local refused = table.concat(said, " ")
+said = found
 vim.notify = real_notify
 vim.fn.executable = real_executable
 
@@ -89,6 +98,9 @@ eq(
   items[2],
   "src/sub/b.lua:2:-- at 3:12: a needle"
 )
+
+eq("a pattern grep cannot read is no 'No matches'", refused:find("No matches", 1, true), nil)
+eq("... it says what is wrong", refused:find("search failed", 1, true) ~= nil, true)
 
 vim.fn.delete(work, "rf")
 print(("\nfiletree.nvim grep_in_dir_fallback_spec: %d passed, %d failed"):format(passed, failed))
