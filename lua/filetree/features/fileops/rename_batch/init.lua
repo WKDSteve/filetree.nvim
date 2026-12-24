@@ -184,11 +184,28 @@ local function execute_renames(entries, new_names, on_done)
   ---@type {src:string, dst:string}[]
   local plan = {}
 
+  -- Line n is item n. With a line deleted or added every name below it would go to its neighbour.
+  while #new_names > #entries and vim.trim(new_names[#new_names]) == "" do
+    new_names[#new_names] = nil
+  end
+  if #new_names ~= #entries then
+    notify.error(
+      string.format(
+        "%d names for %d items: keep one line per item (an empty line leaves that item alone). Nothing renamed",
+        #new_names,
+        #entries
+      )
+    )
+    on_done(false)
+    return
+  end
+
   for i, entry in ipairs(entries) do
-    local new = new_names[i] and vim.trim(new_names[i]) or ""
+    local new = vim.trim(new_names[i])
     if new == "" then
       notify.warn(string.format("Line %d is blank — skipping %s", i, entry.old_name))
-    elseif new ~= entry.old_name then
+    -- the line as it stands first: a name may itself begin or end with a blank
+    elseif new_names[i] ~= entry.old_name and new ~= entry.old_name then
       local src = entry.abs_dir .. "/" .. entry.old_name
       local dst = entry.abs_dir .. "/" .. new
       plan[#plan + 1] = { src = src, dst = dst }

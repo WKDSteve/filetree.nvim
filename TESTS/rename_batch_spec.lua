@@ -42,4 +42,29 @@ if vim.fn.has("win32") == 0 then
   t.eq("a dangling link holds its name", vim.uv.fs_readlink(t.path("link/dangling")), "nowhere")
 end
 
+-- ── one line per item ─────────────────────────────────────────────────────────
+
+t.put("s/keep", { "K" })
+t.put("u/other", { "O" })
+rename({ "s/keep", "u/other" }, { "other" })
+t.eq(
+  "a deleted line does not hand the names on",
+  { t.ls("s"), t.ls("u") },
+  { { "keep" }, { "other" } }
+)
+rename({ "s/keep", "u/other" }, { "", "another" })
+t.eq(
+  "an emptied line leaves its item alone",
+  { t.ls("s"), t.ls("u") },
+  { { "keep" }, { "another" } }
+)
+rename({ "s/keep", "u/another" }, { "kept", "other", "" })
+t.eq("an empty line at the end is no item", { t.ls("s"), t.ls("u") }, { { "kept" }, { "other" } })
+
+if vim.fn.has("win32") == 0 then
+  t.put("blank/ name", { "B" })
+  rename({ "blank/ name" })
+  t.eq("a name with a blank in front, untouched, stays", t.ls("blank"), { " name" })
+end
+
 t.finish("rename_batch_spec")
