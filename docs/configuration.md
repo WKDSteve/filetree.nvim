@@ -324,7 +324,7 @@ require("filetree").setup({
     safety = {
       enabled     = false,    -- default: off (backup API, no keymaps)
       backup_dir  = nil,      -- default: stdpath("data")/filetree/backups
-      max_backups = 5,        -- per file
+      max_backups = 5,        -- per file; 0 keeps none (each is removed right after it was made)
       dry_run     = false,
     },
 

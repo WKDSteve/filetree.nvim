@@ -361,7 +361,7 @@
 ---@class FiletreeSafetyConfig
 ---@field enabled?       boolean
 ---@field backup_dir     string?  Absolute path for backups. Defaults to stdpath("data")/filetree/backups.
----@field max_backups?   integer  Maximum number of backup copies kept per file (default 5).
+---@field max_backups?   integer  Maximum number of backup copies kept per file (default 5). 0 keeps none: every backup is removed again right after it was made.
 ---@field dry_run?       boolean  Log operations without executing them (default false).
 
 -- ── trash ─────────────────────────────────────────────────────────────────────
