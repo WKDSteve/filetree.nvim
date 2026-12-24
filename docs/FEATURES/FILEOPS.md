@@ -269,6 +269,19 @@ itself (its inode, noted before the delete). When nothing in the trash is
 certain to be it, nothing is moved and the message says so; restore it by hand
 from the system's trash then.
 
+A document and the assets deleted along with it
+([Cascade-delete-assets](#cascade-delete-assets)) are one delete: one `U` brings
+all of them back, the document first, and says so once. What cannot come back is
+named per path ("Restored 2 of 3, open: …"), the others come back all the same,
+and what is still in the trash stays in the history for the next `U`. Every
+taken place is asked about before anything is touched: "No" leaves only that one
+item in the trash, "Skip" passes over the whole delete. What had no history
+entry, because there was no trash for it (or `mode = "permanent"`), is named:
+by the delete itself and again by `U`. A `U` pressed while the assets are still
+going brings back what is gone by then and stops the rest from being deleted.
+`max_history` counts items, but never cuts such a delete in two: it leaves the
+history as a whole, and the newest one stays whole even when it is larger.
+
 A last delete that cannot go back does not block the ones before it: the question
 described next then has a third answer, "Skip", which goes on with the delete
 before it and names that one. The skipped one stays in the history, and the next
@@ -526,7 +539,7 @@ linked folders and files ripgrep does not follow, installed packages and caches
 checkouts under `.claude/worktrees`, ignored files that are no Markdown,
 binary documents (`.docx`, `.pdf`) and names written without their extension
 or put together by code. Check the list in the dialog; an asset sent to the
-trash comes back with `U`.
+trash comes back with `U`, in one step with the document.
 
 **Off by default** (`refs.outgoing_assets.enabled = false`), independently
 of the main `on_delete` switch above — a user may want incoming REF!

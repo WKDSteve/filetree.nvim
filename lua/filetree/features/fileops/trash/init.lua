@@ -34,6 +34,9 @@
 --- outside the assets folder) is kept and named with the reason, in "auto" mode too; one that changed after it was
 --- checked is left where it is.
 ---
+--- A document and the assets that go with it are one delete for `U`: their history entries share a group, and one
+--- press brings all of them back (`undo.restore_last`). What was deleted for good has no entry and is named.
+---
 --- That makes a delete two mutations, so `U` undoes two: the incoming-ref
 --- rewrite's undo token is handed to the trash history entry this delete
 --- created (`undo.attach_refs`), and restoring the file reverts exactly that
@@ -93,7 +96,7 @@ local DEFAULTS = {
   confirm = true,
   use_safety = false,
   dry_run = false,
-  -- How many trash operations stay undoable. 0 = unlimited.
+  -- How many trashed items stay undoable. 0 = unlimited. A document and its assets are never cut apart.
   max_history = 50,
   keymap = "d",
   keymap_undo = "U",
@@ -394,8 +397,9 @@ end
 ---@param cb fun(ok: boolean, gone: boolean?)  invoked on the main loop once the delete attempt settled; `gone`: see `send`
 ---@param require_symlink boolean|nil  see `symlink_still_ok`'s doc comment
 ---@param still_ok (fun(): boolean)?  see `send`
+---@param tag Filetree.TrashUndo.Tag?  see `undo.record`
 ---@return nil
-local function do_trash_impl(path, cb, require_symlink, still_ok)
+local function do_trash_impl(path, cb, require_symlink, still_ok, tag)
   if not symlink_still_ok(path, require_symlink) then
     cb(false)
     return
@@ -454,7 +458,7 @@ local function do_trash_impl(path, cb, require_symlink, still_ok)
       cb(false)
       return
     end
-    if not result.gone then undo.record(path, before) end
+    if not result.gone then undo.record(path, before, tag) end
     buffer.close_for_path(path) -- close any buffer(s) for the now-deleted file
     cb(true, result.gone)
   end, require_symlink, still_ok)
@@ -467,14 +471,15 @@ end
 ---@param cb fun(ok: boolean, gone: boolean?)
 ---@param require_symlink boolean|nil
 ---@param still_ok (fun(): boolean)?  see `send`
+---@param tag Filetree.TrashUndo.Tag?  see `undo.record`
 ---@return nil
-local function do_trash(path, cb, require_symlink, still_ok)
+local function do_trash(path, cb, require_symlink, still_ok, tag)
   if _cfg.dry_run then return do_trash_impl(path, cb, require_symlink) end
   hooks.emit("before_delete", { path = path })
   do_trash_impl(path, function(ok, gone)
     hooks.emit("after_delete", { path = path, ok = ok })
     cb(ok, gone)
-  end, require_symlink, still_ok)
+  end, require_symlink, still_ok, tag)
 end
 
 ---Metadata lines for the confirm popup — reuses node_info's formatter so the
@@ -494,9 +499,8 @@ end
 ---Delete every approved asset through the same trash/undo path as the
 ---primary file (`do_trash`, defined above) — not a plain `fs_unlink` — so
 ---`:Filetree trash undo`/`U` can bring an asset back the same way it brings
----back the file that linked to it (each asset
----still lands as its OWN undo entry, not grouped with the primary file's —
----undoing the whole batch as one unit is a follow-up, not built here).
+---back the file that linked to it: each asset has its own history entry, in
+---the group of that file, so one `U` brings all of them back.
 ---Sequential like `run_all`, for the same reason: parallel trashing would
 ---race the watcher-release dance `do_trash` does per path.
 ---A failed asset trash does not stop the rest of the batch (the other
@@ -504,10 +508,13 @@ end
 ---— `done` still fires so the caller isn't left hanging, and the failure is
 ---surfaced via a single summary notify.
 ---Each asset is looked at again right before it goes: one that was rewritten, replaced or turned into
----a link since it was classified is left in place and named.
+---a link since it was classified is left in place and named. The same when `U` has started on the group
+---meanwhile: what is being brought back is not to lose more.
 ---@param candidates FiletreeAssetCandidate[]
+---@param group integer?  see `undo.new_group`; nil in a dry run
+---@param trashed fun(path: string, gone: boolean?)  Told of each asset that was deleted.
 ---@param done fun()
-local function delete_assets(candidates, done)
+local function delete_assets(candidates, group, trashed, done)
   local i, failed = 0, 0
   local function step()
     i = i + 1
@@ -518,18 +525,27 @@ local function delete_assets(candidates, done)
     local candidate = candidates[i]
     do_trash(
       candidate.resolved,
-      function(ok)
-        if not ok then failed = failed + 1 end
+      function(ok, gone)
+        if ok then
+          trashed(candidate.resolved, gone)
+        else
+          failed = failed + 1
+        end
         step()
       end,
       nil,
       function()
+        if group and undo.taken_back(group) then
+          notify.warn("Asset left in place, the delete was undone: " .. candidate.resolved)
+          return false
+        end
         local same, why = refs.assets.unchanged(candidate)
         if not same then
           notify.warn(string.format("Asset left in place, %s: %s", why, candidate.resolved))
         end
         return same
-      end
+      end,
+      group and { group = group, role = "asset" } or nil
     )
   end
   step()
@@ -623,11 +639,26 @@ local function confirm_popup(path, cb, require_symlink)
     ---@param refs_to_apply FiletreeRef[]
     ---@param done fun(ok: boolean, gone: boolean?)
     local function trash_then_cleanup(refs_to_apply, done)
+      -- the file and the assets that go with it are one delete for `U`
+      local group = has_assets and not _cfg.dry_run and undo.new_group() or nil
+      local lost = {} -- deleted for good: there is nothing `U` could bring back
+      local function trashed(deleted, gone)
+        if not group or not (gone or is_permanent()) then return end
+        lost[#lost + 1] = deleted
+        if not is_permanent() then undo.note_lost(group, deleted) end
+      end
       do_trash(path, function(ok, gone)
         if not ok then return done(false) end -- do_trash already notified the error
+        trashed(path, gone)
         local function after_refs()
           if has_assets then
-            delete_assets(deletable_assets, function()
+            delete_assets(deletable_assets, group, trashed, function()
+              if #lost > 0 then
+                local names = vim.tbl_map(function(p)
+                  return (require("filetree.util.path").relative(p):gsub("%c", "?"))
+                end, lost)
+                notify.warn("Deleted for good, U cannot bring back: " .. table.concat(names, ", "))
+              end
               done(true, gone)
             end)
           else
@@ -670,7 +701,7 @@ local function confirm_popup(path, cb, require_symlink)
         else
           after_refs()
         end
-      end, require_symlink)
+      end, require_symlink, nil, group and { group = group, role = "primary" } or nil)
     end
 
     -- `refs.on_delete = "auto"` means "don't ask about the cleanup specifics"
@@ -1124,18 +1155,22 @@ function M.delete_current(opts)
   )
 end
 
----Restore the last trashed item, in the background (the system's trash program can take seconds);
----once it is back, the tree shows it. `cb(ok, err, entry)` follows the outcome.
----@param cb? fun(ok: boolean, err: string?, entry: TrashEntry?)
+---Restore the last delete, in the background (the system's trash program can take seconds): one item, or a
+---document with its assets. Whatever is back, the tree shows it. `cb(ok, err, entry, restored)` follows the
+---outcome; `restored` is what came back.
+---@param cb? Filetree.TrashUndo.Done
 function M.undo_last(cb)
-  undo.restore_last(function(ok, err, entry)
-    if ok and entry then
+  undo.restore_last(function(ok, err, entry, restored)
+    restored = restored or (ok and entry and { entry }) or {}
+    if #restored > 0 then
       local changed = require("filetree.util.changed")
-      changed.emit("create", nil, entry.original_path)
+      for _, item in ipairs(restored) do
+        changed.emit("create", nil, item.original_path)
+      end
       changed.refresh(_adapter)
     end
     -- a keymap may hand its rhs an argument of its own: only a function is a callback
-    if type(cb) == "function" then cb(ok, err, entry) end
+    if type(cb) == "function" then cb(ok, err, entry, restored) end
   end)
 end
 
