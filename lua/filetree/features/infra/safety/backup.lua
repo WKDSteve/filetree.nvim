@@ -23,13 +23,21 @@ function M.init(config)
 end
 
 ---Return a unique backup destination path for `src`.
----Format: <backup_dir>/<timestamp>_<basename>
+---Format: <backup_dir>/<timestamp>_<basename>, with _2, _3, ... when that is taken
 ---@param src string  Absolute source path.
 ---@return string
 local function backup_path(src)
   local ts = os.date("%Y%m%d_%H%M%S")
   local base = path.basename(src)
-  return _dir .. "/" .. ts .. "_" .. base
+  local want = _dir .. "/" .. ts .. "_" .. base
+  -- Two items of one name in the same second (every init.lua of a marked batch): the second backup
+  -- would take the place of the first.
+  local dst, n = want, 2
+  while vim.uv.fs_lstat(dst) do
+    dst = ("%s_%d"):format(want, n)
+    n = n + 1
+  end
+  return dst
 end
 
 ---Copy a file or a whole directory in-process (filetree.util.copy_tree, the same copy a paste
