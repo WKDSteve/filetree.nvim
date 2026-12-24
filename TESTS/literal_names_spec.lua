@@ -177,7 +177,8 @@ do
   })
   touch(work .. "/crumbs/package.json")
   vim.g.filetree_crumb = nil
-  for _, name in ipairs({ "plain.txt", "100%.txt", "%f", "%{execute('let g:filetree_crumb=1')}" }) do
+  -- without "g:": Windows takes no colon in a name, and outside a function the variable is global anyway
+  for _, name in ipairs({ "plain.txt", "100%.txt", "%f", "%{execute('let filetree_crumb=1')}" }) do
     local dir = work .. "/crumbs/" .. name
     touch(dir .. "/" .. name)
     crumbs.update(dir .. "/" .. name)
