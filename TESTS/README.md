@@ -65,6 +65,7 @@ Everything CI runs, plus the manual pass it cannot.
 | [`trash_undo_taken_spec.lua`](trash_undo_taken_spec.lua) | unit: `U` when the old place is taken again: it asks, without a yes nothing is lost, with one what lies there goes to the trash |
 | [`line_break_name_spec.lua`](line_break_name_spec.lua) | unit: a file name with a line break does not keep a list from opening |
 | [`git_status_folder_spec.lua`](git_status_folder_spec.lua) | unit: an untracked folder has its badge on every tree plugin |
+| [`trash_undo_skip_spec.lua`](trash_undo_skip_spec.lua) | unit: `U` and "Skip": the delete before the last one, which stays in the history |
 | [`size_info_partial_spec.lua`](size_info_partial_spec.lua) | unit: the size of a folder `du` could not read in full, or not at all (process stubbed) |
 | [`watchers_feature_spec.lua`](watchers_feature_spec.lua) | unit: `file_watcher` and `watcher_quarantine`: what they leave behind in `vim.notify`, a refused watch |
 | [`native_unread_spec.lua`](native_unread_spec.lua) | integration, own tree: a folder that cannot be read any more, a tree in an editor window that stays on screen, one reader of several that raises |
