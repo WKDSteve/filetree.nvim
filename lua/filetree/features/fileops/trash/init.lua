@@ -304,8 +304,8 @@ end
 ---@param paths string[]
 ---@param cb fun(results: Filetree.Trash.Sent[])  One per path, same order.
 ---@param require_symlink boolean|nil  see `symlink_still_ok`'s doc comment
----@param still_ok (fun(): boolean)?  Asked right before anything is done to the (single) path; false means leave it,
----  and whoever answers says why.
+---@param still_ok (fun(asking: boolean?): boolean)?  Asked right before anything is done to the (single) path;
+---  false means leave it, and whoever answers says why. `asking`: it is only about to be asked about.
 local function send(paths, cb, require_symlink, still_ok)
   ---@param how fun(paths: string[], cb: fun(results: TrashResult[]))
   ---@param which string[]
@@ -337,6 +337,8 @@ local function send(paths, cb, require_symlink, still_ok)
       end
     end
     if #left == 0 then return cb(results) end
+    -- what `U` has taken back meanwhile is not asked about either
+    if still_ok and not still_ok(true) then return cb({ { ok = false, skipped = true } }) end
     for n, path in ipairs(left) do
       asked_about[n] = identity(path)
     end
@@ -396,7 +398,7 @@ end
 ---@param path string
 ---@param cb fun(ok: boolean, gone: boolean?)  invoked on the main loop once the delete attempt settled; `gone`: see `send`
 ---@param require_symlink boolean|nil  see `symlink_still_ok`'s doc comment
----@param still_ok (fun(): boolean)?  see `send`
+---@param still_ok (fun(asking: boolean?): boolean)?  see `send`
 ---@param tag Filetree.TrashUndo.Tag?  see `undo.record`
 ---@return nil
 local function do_trash_impl(path, cb, require_symlink, still_ok, tag)
@@ -470,7 +472,7 @@ end
 ---@param path string
 ---@param cb fun(ok: boolean, gone: boolean?)
 ---@param require_symlink boolean|nil
----@param still_ok (fun(): boolean)?  see `send`
+---@param still_ok (fun(asking: boolean?): boolean)?  see `send`
 ---@param tag Filetree.TrashUndo.Tag?  see `undo.record`
 ---@return nil
 local function do_trash(path, cb, require_symlink, still_ok, tag)
@@ -523,22 +525,32 @@ local function delete_assets(candidates, group, trashed, done)
       return done()
     end
     local candidate = candidates[i]
+    local held = false -- left alone because the delete was undone, which is no failure
     do_trash(
       candidate.resolved,
       function(ok, gone)
         if ok then
           trashed(candidate.resolved, gone)
-        else
+          -- it was with the trash program when `U` came: that restore could not know of it
+          if group and not gone and undo.taken_back(group) then
+            notify.warn(
+              "Asset was already on its way to the trash, U brings it back: " .. candidate.resolved
+            )
+          end
+        elseif not held then
           failed = failed + 1
         end
         step()
       end,
       nil,
-      function()
+      function(asking)
         if group and undo.taken_back(group) then
+          held = true
           notify.warn("Asset left in place, the delete was undone: " .. candidate.resolved)
           return false
         end
+        -- what only changed is asked about all the same; a yes is checked again
+        if asking then return true end
         local same, why = refs.assets.unchanged(candidate)
         if not same then
           notify.warn(string.format("Asset left in place, %s: %s", why, candidate.resolved))

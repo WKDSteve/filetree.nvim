@@ -43,18 +43,29 @@ package.loaded["filetree.features.fileops.trash.platform"] = {
 }
 local no_trash = {} ---@type table<string, true>  relative paths a drive without a trash holds
 local when_sent ---@type fun(rel: string)?
+local hold, held = {}, nil ---@type table<string, true>, fun()?  a trash run that has not answered yet
+local when_typed ---@type fun()?  runs while the "no trash" question is open
+local typed_asked = 0
 package.loaded["filetree.features.fileops.trash.guard"] = {
   counts_links = function()
     return true
   end,
   send = function(paths, cb)
-    cb(vim.tbl_map(function(path)
-      local rel = vim.fs.normalize(path):sub(#t.work + 2)
-      if no_trash[rel] then return { ok = false, err = "no trash", no_trash = "put back" } end
-      local result = into_trash(path)
-      if when_sent then when_sent(rel) end
-      return result
-    end, paths))
+    local function run()
+      cb(vim.tbl_map(function(path)
+        local rel = vim.fs.normalize(path):sub(#t.work + 2)
+        if no_trash[rel] then
+          if when_sent then when_sent(rel) end
+          return { ok = false, err = "no trash", no_trash = "put back" }
+        end
+        local result = into_trash(path)
+        if when_sent then when_sent(rel) end
+        return result
+      end, paths))
+    end
+    local rel = vim.fs.normalize(paths[1]):sub(#t.work + 2)
+    if not hold[rel] then return run() end
+    held = run
   end,
 }
 -- `mv` of the restore: notes what is brought back, and fails for the places in `mv_fails`
@@ -76,6 +87,8 @@ package.loaded["filetree.util.confirm"] = function(o)
   o.on_choice(yes)
 end
 package.loaded["filetree.util.confirm_typed"] = function(_, _, cb)
+  typed_asked = typed_asked + 1
+  if when_typed then when_typed() end
   cb(true)
 end
 package.loaded["filetree.util.confirm_choice"] = function(question, choices, cb)
@@ -262,9 +275,16 @@ t.eq("... after one question", #asked, 1)
 t.eq("... with Skip to choose", asked[1].choices, { "No", "Yes", "Skip" })
 local question = asked[1].question
 t.eq("... which says what Skip leaves", question:find("leaves all 3", 1, true) ~= nil, true)
+local ONLY_THIS = '"No" leaves only this one in the trash'
+t.eq('... and what "No" leaves', question:find(ONLY_THIS, 1, true) ~= nil, true)
 t.eq("... and the group is still whole", #history(), 3)
 
 got = press()
+t.eq(
+  'without "Skip" the question says what "No" leaves, too',
+  { asked[1].choices, asked[1].question:find(ONLY_THIS, 1, true) ~= nil },
+  { nil, true }
+)
 t.eq("No: the others come back", files("taken"), ALL)
 t.eq("... what lies at the taken place is untouched", t.cat("taken/assets/a.png"), "NEW")
 t.eq("... reported per path", { t.heard("Restored 2 of 3, open: "), got.ok }, { true, false })
@@ -375,6 +395,170 @@ for _, item in ipairs({ { "order/a.png", "asset" }, { "order/doc.md", "primary" 
 end
 press()
 t.eq("the document comes back first", moved, { "order/doc.md", "order/a.png" })
+
+-- ── "Skip" names what it would really undo ────────────────────────────────────
+drain()
+t.put("plain.txt", { "PLAIN" })
+delete("plain.txt")
+t.put("skipname/assets/a.png", { "OLD" })
+delete("skipname/assets/a.png")
+project("skipname")
+delete_doc("skipname")
+t.put("skipname/doc.md", { "NEW" })
+t.put("skipname/assets/a.png", { "NEW" })
+press("No", "No")
+t.eq(
+  "an older delete from another taken place of the group is not what Skip undoes",
+  asked[1].question:find("before them: [^\n]*plain%.txt") ~= nil,
+  true
+)
+vim.fn.delete(t.path("skipname/doc.md"))
+vim.fn.delete(t.path("skipname/assets/a.png"))
+drain()
+
+-- ── `U` while an asset is with the trash program ──────────────────────────────
+project("flight")
+hold = { ["flight/assets/a.png"] = true }
+t.said = {}
+t.at("flight/doc.md")
+trash.delete_current()
+assert(
+  vim.wait(20000, function()
+    return held ~= nil
+  end, 5),
+  "the first asset was not sent"
+)
+got = press()
+t.eq("`U` meanwhile: the document is back", { got.ok, there("flight/doc.md") }, { true, true })
+t.said = {}
+local answer_trash = assert(held)
+hold, held = {}, nil
+answer_trash()
+assert(
+  vim.wait(20000, function()
+    return t.heard("to trash")
+  end, 5),
+  "no closing line"
+)
+t.eq("the one under way stays an entry of the delete", history(), { "flight/assets/a.png" })
+t.eq("... of the same group", undo.history()[1].role, "asset")
+t.eq("... the next one is left", there("flight/assets/b.png"), true)
+t.eq(
+  "... the one under way is named",
+  t.heard("already on its way to the trash") and t.heard("flight/assets/a.png"),
+  true
+)
+t.eq("... and what was left is no failure", t.heard("could not be trashed"), false)
+press()
+t.eq("the second `U` brings it", { files("flight"), history() }, { ALL, {} })
+
+-- ── `U` asks about a taken place while the assets are still going ─────────────
+project("open")
+local answer_open
+undo.confirm = function(_, _, cb)
+  answer_open = cb
+end
+when_sent = function(rel)
+  if rel == "open/assets/a.png" then
+    when_sent = nil
+    t.put("open/doc.md", { "NEW" })
+    trash.undo_last()
+  end
+end
+delete_doc("open")
+t.eq("nothing more goes while the question is open", there("open/assets/b.png"), true)
+assert(answer_open, "no question")
+answer_open(true)
+assert(vim.wait(20000, function()
+  return not undo.busy()
+end, 5))
+undo.confirm = nil
+drain()
+
+-- ... and with "Skip" the delete goes on
+t.put("before.txt", { "BEFORE" })
+delete("before.txt")
+project("goon")
+undo.confirm = function(_, _, cb)
+  answer_open = cb
+end
+answer_open = nil
+hold = { ["goon/assets/a.png"] = true }
+t.said = {}
+t.at("goon/doc.md")
+trash.delete_current()
+assert(
+  vim.wait(20000, function()
+    return held ~= nil
+  end, 5),
+  "the first asset was not sent"
+)
+t.put("goon/doc.md", { "NEW" })
+trash.undo_last()
+assert(answer_open, "no question")
+answer_open(false, true)
+answer_trash = assert(held)
+hold, held = {}, nil
+answer_trash()
+assert(
+  vim.wait(20000, function()
+    return t.heard("to trash") and not undo.busy()
+  end, 5),
+  "no closing line"
+)
+undo.confirm = nil
+t.eq('after "Skip" the rest of the assets goes', there("goon/assets/b.png"), false)
+vim.fn.delete(t.path("goon/doc.md"))
+drain()
+
+-- ── no trash for an asset, and `U` came first ─────────────────────────────────
+project("gone1")
+no_trash = { ["gone1/assets/a.png"] = true }
+when_sent = function(rel)
+  if rel == "gone1/assets/a.png" then
+    when_sent = nil
+    trash.undo_last()
+  end
+end
+typed_asked = 0
+delete_doc("gone1")
+t.eq("`U` before the question: it is not asked", typed_asked, 0)
+t.eq("... and the asset is left", files("gone1"), ALL)
+
+project("gone2")
+no_trash = { ["gone2/assets/a.png"] = true }
+when_typed = function()
+  when_typed = nil
+  trash.undo_last()
+end
+typed_asked = 0
+delete_doc("gone2")
+t.eq("`U` while the question is open: it was asked", typed_asked, 1)
+t.eq("... and a yes deletes nothing any more", files("gone2"), ALL)
+t.eq("... without calling that a failed delete", t.heard("Trash failed"), false)
+no_trash = {}
+drain()
+
+-- ── a large group whose restores all fail at once ─────────────────────────────
+local many = undo.new_group()
+local config_get = require("filetree.config").get
+require("filetree.config").get = function()
+  return { features = { trash = { max_history = 0 } } }
+end
+for i = 1, 3000 do
+  local role = i == 1 and "primary" or "asset"
+  undo.record(t.path("many/" .. i), nil, { group = many, role = role })
+end
+got = nil
+t.said = {}
+undo.restore_last(function(ok, _, _, restored)
+  got = { ok, restored and #restored }
+end)
+t.eq("thousands that cannot come back: it answers", got, { false, 0 })
+t.eq("... and the queue is free for the next `U`", undo.busy(), false)
+require("filetree.config").get = config_get
+package.loaded["filetree.features.fileops.trash.undo"] = nil
+undo = require("filetree.features.fileops.trash.undo")
 
 -- ── `max_history` cuts no group ───────────────────────────────────────────────
 local cap = 2

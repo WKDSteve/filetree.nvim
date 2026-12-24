@@ -278,9 +278,11 @@ taken place is asked about before anything is touched: "No" leaves only that one
 item in the trash, "Skip" passes over the whole delete. What had no history
 entry, because there was no trash for it (or `mode = "permanent"`), is named:
 by the delete itself and again by `U`. A `U` pressed while the assets are still
-going brings back what is gone by then and stops the rest from being deleted.
-`max_history` counts items, but never cuts such a delete in two: it leaves the
-history as a whole, and the newest one stays whole even when it is larger.
+going brings back what is gone by then and stops the rest from being deleted. An
+asset that is with the trash program at that moment still goes; it is named,
+stays part of that delete, and the next `U` brings it back. `max_history` counts
+items, but never cuts such a delete in two: it leaves the history as a whole,
+and the newest one stays whole even when it is larger.
 
 A last delete that cannot go back does not block the ones before it: the question
 described next then has a third answer, "Skip", which goes on with the delete
