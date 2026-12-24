@@ -26,7 +26,10 @@ local function server(encoding, rel, from, to, text)
       handler(nil, {
         documentChanges = {
           {
-            textDocument = { uri = vim.uri_from_fname(t.path(rel)), version = vim.NIL },
+            textDocument = {
+              uri = require("lib.nvim.uri").from_fname(t.path(rel)),
+              version = vim.NIL,
+            },
             edits = {
               {
                 range = {
@@ -145,7 +148,7 @@ end
 
 local function change_of(rel, text, version, line)
   return {
-    textDocument = { uri = vim.uri_from_fname(t.path(rel)), version = version },
+    textDocument = { uri = require("lib.nvim.uri").from_fname(t.path(rel)), version = version },
     edits = {
       {
         range = {
@@ -242,7 +245,10 @@ t.eq(
 
 -- a file the edit creates is on the disk at once
 attempt("a.ts", "b.ts", "Cancel", {
-  changes("creates", { { kind = "create", uri = vim.uri_from_fname(t.path("made.ts")) }, BROKEN }),
+  changes(
+    "creates",
+    { { kind = "create", uri = require("lib.nvim.uri").from_fname(t.path("made.ts")) }, BROKEN }
+  ),
 })
 t.eq("a file created before the error is named", t.heard("made.ts"), true)
 t.eq("... as one that is on the disk", t.heard("made.ts (not saved)"), false)

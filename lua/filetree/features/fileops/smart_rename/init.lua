@@ -98,7 +98,7 @@ end
 
 ---@internal
 local function uri(fname)
-  return vim.uri_from_fname(fname)
+  return require("lib.nvim.uri").from_fname(fname)
 end
 
 ---@class Filetree.SmartRename.Edit

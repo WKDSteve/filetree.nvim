@@ -100,13 +100,13 @@ function M.normalize(paths, windows)
 end
 
 ---The `text/uri-list` body: one `file://` URI per line, CRLF as the format has it.
----`vim.uri_from_fname` does the percent-encoding.
+---`lib.nvim.uri` does the percent-encoding.
 ---@param paths string[]
 ---@return string
 local function uri_list(paths)
   local uris = {}
   for i, p in ipairs(paths) do
-    uris[i] = vim.uri_from_fname(p)
+    uris[i] = require("lib.nvim.uri").from_fname(p)
   end
   return table.concat(uris, "\r\n") .. "\r\n"
 end

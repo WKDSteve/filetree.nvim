@@ -6,6 +6,7 @@
 --- error and with the files that are changed by now, so that the caller can tell the user.
 
 local buffer = require("filetree.util.buffer")
+local uris = require("lib.nvim.uri")
 local path = require("filetree.util.path")
 
 local M = {}
@@ -41,7 +42,7 @@ local function paths_of(edit)
   local seen, out = {}, {}
   local function add(uri)
     if type(uri) ~= "string" then return end
-    local ok, p = pcall(vim.uri_to_fname, uri)
+    local ok, p = pcall(uris.to_fname, uri)
     if not ok then return end
     p = path.slashify(p)
     if not seen[p] then
@@ -83,7 +84,7 @@ end
 local function outdated(edit)
   local document = vim.tbl_get(edit, "documentChanges", 1, "textDocument")
   if not document or document.version <= 0 then return nil end
-  local file = vim.uri_to_fname(document.uri)
+  local file = uris.to_fname(document.uri)
   local buf = buffer.find_by_path(file)
   if buf ~= -1 and vim.lsp.util.buf_versions[buf] > document.version then
     return path.relative(file) .. " was changed after the server had read it"

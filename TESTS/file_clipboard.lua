@@ -343,7 +343,7 @@ do
   check("linux: a space is encoded, not raw", not lines[1]:find(" ", 1, true), lines[1])
   eq(
     "linux: the URI decodes back to the path",
-    vim.fs.normalize(vim.uri_to_fname(lines[1])),
+    vim.fs.normalize(require("lib.nvim.uri").to_fname(lines[1])),
     vim.fs.normalize(vim.fn.fnamemodify(TRICKY, ":p"))
   )
 
@@ -360,7 +360,7 @@ do
   eq(
     "linux: the wl-copy fallback feeds the URI list on stdin",
     only_wl.stdin,
-    vim.uri_from_fname(vim.fn.fnamemodify(PLAIN, ":p")) .. "\r\n"
+    require("lib.nvim.uri").from_fname(vim.fn.fnamemodify(PLAIN, ":p")) .. "\r\n"
   )
   local wl_missing = backend.build("linux", { PLAIN }, probe(true, { xclip = true }))
   eq("linux/wayland without wl-copy: falls back to xclip", wl_missing.argv[1], "xclip")
