@@ -1080,6 +1080,127 @@ function M.collapse_all(keep_path)
   return true, nil
 end
 
+---The folders below the root that are open on this tab's tree, a parent before what is in it. Only
+---what is open on screen: neo-tree keeps a folder marked open inside one that was closed, and that
+---one is not listed. While a search runs the tree shows its hits, so the folders that were open
+---before it are the answer. nil: this tab has no tree yet.
+---@return string[]?
+function M.get_expanded_paths()
+  local state = current_tab_state()
+  if not state or not state.tree then return nil end
+  local ok_r, renderer = pcall(require, "neo-tree.ui.renderer")
+  if not ok_r or type(renderer.get_expanded_nodes) ~= "function" then return nil end
+
+  local searching = state.search_pattern ~= nil and state.open_folders_before_search ~= nil
+  local ok_ids, ids = pcall(function()
+    return searching and state.open_folders_before_search or renderer.get_expanded_nodes(state.tree)
+  end)
+  if not ok_ids or type(ids) ~= "table" then return nil end
+
+  local out, open = {}, {}
+  for _, id in ipairs(ids) do
+    local node = not searching and state.tree:get_node(id) or nil
+    local parent = node and node:get_parent_id() or nil
+    if searching or parent == nil or open[parent] then
+      open[id] = true
+      if id ~= state.path and (searching or parent ~= nil) then out[#out + 1] = id end
+    end
+  end
+  return out
+end
+
+---How long `expand_paths` waits before it navigates (ms). neo-tree debounces every navigation of
+---the filesystem source by 100 ms and keeps only the last call of a burst: a navigation sent right
+---after `set_root` would replace that one, and the new root with it.
+M._expand_delay_ms = 150
+
+---Open these folders in addition to the ones that are open. neo-tree reads folders in the
+---background, so this returns before they are on screen; `on_done` runs once they are (or once it
+---is clear that they will not open), but not when another navigation takes the place of this one. Paths outside the root and folders that no longer exist are
+---left out. Refused without a tree on this tab and while a search is shown.
+---@param paths string[]
+---@param on_done? fun()
+---@return boolean ok
+---@return boolean? pending  true: `on_done` will be called later
+function M.expand_paths(paths, on_done)
+  if type(paths) ~= "table" then return false end
+  local state = current_tab_state()
+  if not state or state.search_pattern then return false end
+  local ok_r, renderer = pcall(require, "neo-tree.ui.renderer")
+  local ok_fs, fs = pcall(require, "neo-tree.sources.filesystem")
+  if not ok_r or not ok_fs or type(renderer.get_expanded_nodes) ~= "function" then return false end
+
+  -- neo-tree's ids are native paths; a caller may have stored them with forward slashes
+  local ok_u, utils = pcall(require, "neo-tree.utils")
+  paths = vim.tbl_map(function(p)
+    if type(p) ~= "string" or not ok_u then return p end
+    local ok_n, native = pcall(utils.normalize_path, p)
+    return ok_n and native or p
+  end, paths)
+
+  local function finish()
+    local call = on_done
+    on_done = nil -- once, also when it raises
+    if call then call() end
+  end
+
+  ---The wanted folders that can be open, and those of them that are not yet.
+  ---@return string[] wanted
+  ---@return string[] missing
+  ---@return string[] open  everything that is open now, the root included
+  local function look()
+    local open = state.tree and renderer.get_expanded_nodes(state.tree) or {}
+    local is_open = {}
+    for _, id in ipairs(open) do
+      is_open[id] = true
+    end
+    local root = state.path and chain_key(state.path)
+    local wanted, missing = {}, {}
+    for _, p in ipairs(paths) do
+      if type(p) == "string" and root and key_under(chain_key(p), root) then
+        local stat = not is_open[p] and vim.uv.fs_stat(p)
+        if is_open[p] or (stat and stat.type == "directory") then
+          wanted[#wanted + 1] = p
+          if not is_open[p] then missing[#missing + 1] = p end
+        end
+      end
+    end
+    return wanted, missing, open
+  end
+
+  ---@param tries integer
+  local function open_missing(tries)
+    -- a search or a closed window since: navigating would undo the one and reopen the other
+    if state.search_pattern or not renderer.window_exists(state) then return finish() end
+    local wanted, missing, open = look()
+    -- Without this mark `follow_current_file` closes them on its next reveal, also one that was open
+    -- before without anybody having opened it by hand.
+    state.explicitly_opened_nodes = state.explicitly_opened_nodes or {}
+    for _, p in ipairs(wanted) do
+      state.explicitly_opened_nodes[p] = true
+    end
+    if #missing == 0 or tries == 0 then return finish() end
+
+    -- `force_open_folders` replaces what is open, so the open ones go along; the root is one of them
+    local all = { state.path }
+    vim.list_extend(all, open)
+    vim.list_extend(all, missing)
+    state.force_open_folders = all
+    -- Looked at again afterwards: a scan that was already under way draws first and uses the list up.
+    fs.navigate(state, state.path, nil, function()
+      vim.schedule(function()
+        open_missing(tries - 1)
+      end)
+    end)
+  end
+
+  vim.defer_fn(function()
+    local ok = pcall(open_missing, 3)
+    if not ok then finish() end
+  end, M._expand_delay_ms)
+  return true, true
+end
+
 ---@param path string
 ---@param mode? FiletreeOpenMode
 ---@return boolean

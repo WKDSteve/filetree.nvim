@@ -100,7 +100,8 @@ end
 function M.get_root_path()
   local oil = get_oil()
   if not oil then return vim.fn.getcwd() end
-  local ok, dir = pcall(oil.get_current_dir)
+  -- of the tree's buffer: without one oil answers for the current buffer, nil in the editor
+  local ok, dir = pcall(oil.get_current_dir, find_oil_buf())
   if ok and dir then return dir end
   return vim.fn.getcwd()
 end
@@ -147,7 +148,7 @@ function M.get_visible_nodes(filter)
   local buf = find_oil_buf()
   if not buf then return {} end
 
-  local ok, current_dir = pcall(oil.get_current_dir)
+  local ok, current_dir = pcall(oil.get_current_dir, buf)
   local dir = (ok and current_dir) or vim.fn.getcwd()
 
   -- Parse each rendered line via oil's own public parser (get_entry_on_line),
@@ -184,6 +185,42 @@ function M.get_visible_nodes(filter)
     end
   end
   return nodes
+end
+
+---Entry on one line of an oil buffer. The folder is asked for THAT buffer: without an argument
+---oil answers for the current one, which is not the tree while the focus is in the editor (or in
+---the filter's input).
+---@param bufnr integer
+---@param linenr integer  0-based buffer line
+---@return FiletreeNode?
+function M.get_node_at_line(bufnr, linenr)
+  local oil = get_oil()
+  if not oil or not oil.get_entry_on_line then return nil end
+  if not vim.api.nvim_buf_is_valid(bufnr) or vim.bo[bufnr].filetype ~= "oil" then return nil end
+  if linenr < 0 or linenr >= vim.api.nvim_buf_line_count(bufnr) then return nil end
+
+  local ok, entry = pcall(oil.get_entry_on_line, bufnr, linenr + 1)
+  if not ok or not entry or not entry.name or entry.name == ".." then return nil end
+  -- nil for a folder that is not on this disk (oil-ssh://): no local path to name
+  local ok_dir, dir = pcall(oil.get_current_dir, bufnr)
+  if not ok_dir or not dir then return nil end
+
+  local ntype = resolve_oil_type(entry)
+  local is_expanded ---@type boolean?
+  if ntype == "directory" then is_expanded = false end
+  local is_link = entry.type == "link"
+  local target = is_link and entry.meta and entry.meta.link
+  return {
+    id = dir .. entry.name,
+    name = entry.name,
+    path = dir .. entry.name,
+    type = ntype,
+    depth = 1,
+    line_number = linenr + 1,
+    is_expanded = is_expanded,
+    is_link = is_link or nil,
+    link_to = type(target) == "string" and target or nil,
+  }
 end
 
 -- oil builds node.path as `dir .. entry.name`, where dir comes from

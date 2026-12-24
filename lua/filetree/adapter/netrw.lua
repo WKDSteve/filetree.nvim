@@ -198,6 +198,43 @@ function M.get_visible_nodes(filter)
   return nodes
 end
 
+---Entry on one line of a netrw listing.
+---
+---Only the thin listing (`liststyle` 0, netrw's default) has one bare name per line. The long one
+---appends size and date, the wide one puts several names on a line, the tree one needs the lines
+---above to know the folder: there a line answers nil, because a path guessed from it would put one
+---entry's decoration on another. The banner and `../`, `./` are no entries either.
+---@param bufnr integer
+---@param linenr integer  0-based buffer line
+---@return FiletreeNode?
+function M.get_node_at_line(bufnr, linenr)
+  if not vim.api.nvim_buf_is_valid(bufnr) or vim.bo[bufnr].filetype ~= "netrw" then return nil end
+  local dir = vim.b[bufnr].netrw_curdir
+  if type(dir) ~= "string" or dir == "" then return nil end
+
+  local win = buf_to_win(bufnr)
+  local style = (win and vim.w[win].netrw_liststyle) or vim.g.netrw_liststyle or 0
+  if tonumber(style) ~= 0 then return nil end
+
+  local line = linenr >= 0 and vim.api.nvim_buf_get_lines(bufnr, linenr, linenr + 1, false)[1]
+  local raw = line and parse_netrw_line(line)
+  if not raw or raw == "../" or raw == "./" then return nil end
+
+  local name, path, ntype = resolve_netrw_entry((dir:gsub("[/\\]+$", "")), raw)
+  local is_expanded ---@type boolean?
+  if ntype == "directory" then is_expanded = false end
+  return {
+    id = path,
+    name = name,
+    path = path,
+    type = ntype,
+    depth = 1,
+    line_number = linenr + 1,
+    is_expanded = is_expanded,
+    is_link = raw:sub(-1) == "@" or nil, -- netrw's mark, see `resolve_netrw_entry`
+  }
+end
+
 -- netrw builds node.path as `root .. "/" .. name`, where root can come from
 -- vim.fn.getcwd() (native-separator, e.g. backslash on Windows) — while callers
 -- (cwd_sync/auto_reveal/current_hl) query with forward-slash paths sourced from

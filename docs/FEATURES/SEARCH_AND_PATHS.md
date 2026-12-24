@@ -13,12 +13,10 @@ picker.
 **Backend support.** neo-tree and nvim-tree narrow the listing for real,
 each through its own filter: neo-tree's `state.search_pattern` plus a refresh,
 nvim-tree's `Explorer.live_filter`. netrw, oil and mini.files have no filter of
-their own, and the intended fallback — dimming the non-matching lines instead
-of hiding them — needs the adapter to resolve a line to a node
-(`get_node_at_line`, see
-[Backends](BACKENDS.md#line-resolved-decorations)), which none of the three
-implements. So `/` still does nothing there; implementing `get_node_at_line`
-for them is what would fix it.
+their own: there the lines that do not match are dimmed instead of hidden. That
+needs the adapter to resolve a line to a node (`get_node_at_line`, see
+[Backends](BACKENDS.md#line-resolved-decorations)); netrw can only do it in its
+thin listing (`g:netrw_liststyle = 0`, the default).
 
 Both native branches were broken until 2026-09-17, and broken in a way worth
 remembering: each wrapped its call in a bare `pcall` and reported success

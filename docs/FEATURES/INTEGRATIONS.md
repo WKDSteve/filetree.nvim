@@ -112,7 +112,9 @@ idle time does. Set to `0` to disable the timeout and go back to the old
 
 Persists and restores tree state (root, expanded nodes, marks) across
 Neovim sessions, so reopening a project brings the tree back roughly
-where you left it rather than starting fresh every time.
+where you left it rather than starting fresh every time. Open folders come back
+on the own tree and on neo-tree (see
+[Backends](BACKENDS.md#open-folders-in-a-session)).
 
 When another plugin restores the tree itself (a named session of
 sessions.nvim), it calls `require("filetree").feature("session").skip_restore()`
