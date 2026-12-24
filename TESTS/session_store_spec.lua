@@ -234,10 +234,16 @@ do
     restores = restores + 1
     return true
   end
+  -- A restore opens the folders 100 ms after it was asked for. A timer that is due later runs after
+  -- it, however busy the machine is; a fixed wait can be over before either of them.
   local function settle()
-    vim.wait(250, function()
-      return false
-    end)
+    local over = false
+    vim.defer_fn(function()
+      over = true
+    end, 200)
+    vim.wait(20000, function()
+      return over
+    end, 5)
   end
   session.restore()
   settle()
