@@ -3192,4 +3192,16 @@ Implement the `FiletreeAdapter` interface and register before setup(): >lua
 See lua/filetree/@types/adapter.lua for the full interface definition.
 
 ==============================================================================
+
+==============================================================================
+COMMAND TAGS                                           *filetree-command-tags*
+
+                                                                   *:Filetree*
+:Filetree
+    The plugin's command with all subcommands (name configurable).
+
+                                                                         *:Ft*
+:Ft
+    Short alias of :Filetree.
+
 vim:tw=78:ts=8:ft=help:norl:
