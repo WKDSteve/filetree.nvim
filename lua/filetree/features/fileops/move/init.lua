@@ -152,6 +152,7 @@ local function run(plan, resolution, scan_result)
   local prog = #plan.ops > 1 and progress.create({ title = "[filetree.move]" }) or nil
   local moves, errors, relocated = {}, 0, 0
   local claimed = {}
+  local landed = {} -- targets this batch wrote itself
 
   for i, op in ipairs(plan.ops) do
     if prog then
@@ -167,7 +168,14 @@ local function run(plan, resolution, scan_result)
     -- A case-only rename resolves to the source itself: not a real collision,
     -- and clearing it (the "Overwrite" path) would delete the source.
     if conflict.exists(dst) and not case_clash.is_alias(op.src, dst) then
-      if resolution == "Overwrite" then
+      if resolution == "Overwrite" and landed[dst] then
+        -- "Overwrite" was asked about what lay there before, not about the item moved a moment ago
+        notify.error(
+          "Two moved items have this name, skipping the second: " .. path.relative(op.src)
+        )
+        errors = errors + 1
+        skip = true
+      elseif resolution == "Overwrite" then
         replacing = true
       elseif resolution == "Keep both" then
         local dir = path.parent(dst)
@@ -202,6 +210,7 @@ local function run(plan, resolution, scan_result)
         errors = errors + 1
       else
         relocated = relocated + buffer.relocate(op.src, dst)
+        landed[dst] = true
         moves[op.src] = dst
       end
     end

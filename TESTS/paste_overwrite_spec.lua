@@ -100,4 +100,35 @@ move.move(t.path("to"))
 t.eq("move with Overwrite replaces", t.cat("to/a.txt"), "NEW")
 t.eq("... and leaves nothing beside it either", t.ls("to"), { "a.txt" })
 
+-- ── two items of one name ─────────────────────────────────────────────────────
+
+t.put("one/init.lua", { "ONE" })
+t.put("two/init.lua", { "TWO" })
+t.put("both/init.lua", { "OLD" })
+local marked = { t.path("one/init.lua"), t.path("two/init.lua") }
+local features = require("filetree.features")
+local real_load = features.load
+features.load = function(name)
+  if name ~= "marks" then return real_load(name) end
+  return true,
+    {
+      count = function()
+        return #marked
+      end,
+      get_marked = function()
+        return marked
+      end,
+      clear_all = function() end,
+    }
+end
+paste("cut", "one", "both", "Overwrite")
+t.eq("paste: the first item is not overwritten by the second", t.cat("both/init.lua"), "ONE")
+t.eq("... which stays where it was", t.cat("two/init.lua"), "TWO")
+t.put("one/init.lua", { "ONE" })
+t.put("both/init.lua", { "OLD" })
+move.move(t.path("both"))
+t.eq("move: the first item is not overwritten by the second", t.cat("both/init.lua"), "ONE")
+t.eq("... which stays where it was, too", t.cat("two/init.lua"), "TWO")
+features.load = real_load
+
 t.finish("paste_overwrite_spec")
