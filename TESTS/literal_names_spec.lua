@@ -203,6 +203,34 @@ do
   vim.api.nvim_win_close(tree_win, true)
 end
 
+-- ── term_run ──────────────────────────────────────────────────────────────────
+do
+  local term_run = require("filetree.features.system.term_run")
+  local typed ---@type string?
+  local warned ---@type string?
+  local real_feedkeys, real_notify = vim.api.nvim_feedkeys, vim.notify
+  vim.api.nvim_feedkeys = function(keys)
+    typed = keys
+  end
+  vim.notify = function(msg)
+    warned = msg
+  end
+  for _, char in ipairs({ "\n", "\r", "\t", "\27", "\3", "\127" }) do
+    typed, warned = nil, nil
+    local done = term_run.run_path(work .. "/a" .. char .. "b.txt", { backend = "cmdline" })
+    local label = ("byte %d"):format(char:byte())
+    eq("term_run: a path with a control character is refused: " .. label, done, false)
+    eq("term_run: ... nothing is typed: " .. label, typed, nil)
+    eq("term_run: ... and it is said why: " .. label, warned ~= nil, true)
+  end
+  for _, name in ipairs({ "plain.txt", "with space.txt", "ümläut.txt", "a~b.txt" }) do
+    typed = nil
+    term_run.run_path(work .. "/" .. name, { backend = "cmdline" })
+    eq("term_run: typed as before: " .. name, (typed or ""):find(name, 1, true) ~= nil, true)
+  end
+  vim.api.nvim_feedkeys, vim.notify = real_feedkeys, real_notify
+end
+
 vim.api.nvim_set_current_dir(root)
 vim.fn.delete(work, "rf")
 print(("\n%d passed, %d failed"):format(passed, failed))

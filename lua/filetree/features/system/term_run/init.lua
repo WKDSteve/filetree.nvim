@@ -276,6 +276,10 @@ function M.plan(path, kind)
     if not line then return nil, err end
     return { argv = argv, line = line, run = _cfg.execute ~= false }, nil
   end
+  -- as `argv_to_line` does above: typed into a command line, such a character is a key
+  if p:find("[%z\1-\31\127]") then
+    return nil, "the path contains a control character (line break, TAB, NUL, ESC, ...)"
+  end
   local word, err = sq.word(p, kind, false)
   if not word then return nil, err end
   return { line = word, run = false }, nil
