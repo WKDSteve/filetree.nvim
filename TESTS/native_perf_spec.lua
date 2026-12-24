@@ -64,6 +64,13 @@ local YARDSTICK_MS = 6.5
 local function ms(ns)
   return ns / 1e6
 end
+---The processor time this editor has used, in ns: what a piece of work costs. The clock on the wall
+---also counts the time other processes had the processor (a slice of 7 ms read 149 ms next to a busy
+---suite). Where the C library counts wall time here (Windows) it is the clock on the wall as before.
+---@return number
+local function cpu()
+  return os.clock() * 1e9
+end
 local function median(values)
   local sorted = vim.deepcopy(values)
   table.sort(sorted)
@@ -161,11 +168,11 @@ list.list = function(path, cb, ...)
   max_in_flight = math.max(max_in_flight, in_flight)
   return real_list(path, function(...)
     in_flight = in_flight - 1
-    local t0 = vim.uv.hrtime()
+    local t0 = cpu()
     depth = depth + 1
     local result = cb(...)
     depth = depth - 1
-    local took_ns = vim.uv.hrtime() - t0
+    local took_ns = cpu() - t0
     work[#work + 1] = took_ns
     work_max = math.max(work_max, took_ns)
     return result
@@ -184,9 +191,9 @@ view._nodes = function(self, path, ...)
   if not meter then return real_nodes(self, path, ...) end
   if depth > 0 then meter.nested = meter.nested + 1 end
   depth = depth + 1
-  local t0 = vim.uv.hrtime()
+  local t0 = cpu()
   local result = real_nodes(self, path, ...)
-  meter.nodes[#meter.nodes + 1] = vim.uv.hrtime() - t0
+  meter.nodes[#meter.nodes + 1] = cpu() - t0
   depth = depth - 1
   return result
 end
@@ -197,14 +204,14 @@ view.main.merge_children = function(tree, id, ...)
   local meter = slices[id]
   if meter then
     if depth > 0 then meter.nested = meter.nested + 1 end
-    merging = { meter = meter, t0 = vim.uv.hrtime() }
+    merging = { meter = meter, t0 = cpu() }
   end
   return real_merge(tree, id, ...)
 end
 view._apply_main = function(self, ...)
   local result = real_apply(self, ...)
   if merging then
-    merging.meter.merge[#merging.meter.merge + 1] = vim.uv.hrtime() - merging.t0
+    merging.meter.merge[#merging.meter.merge + 1] = cpu() - merging.t0
     merging = nil
   end
   return result
@@ -345,7 +352,7 @@ do
   local function yardstick()
     local best = math.huge
     for _ = 1, 5 do
-      local t0 = vim.uv.hrtime()
+      local t0 = cpu()
       local names = {}
       for i = 1, 10000 do
         names[i] = ("entry_%05d.txt"):format((i * 7919) % 10000)
@@ -356,7 +363,7 @@ do
         nodes[i] = { id = name, label = name, path = "/x/" .. name, kind = "file" }
       end
       assert(#nodes == 10000)
-      best = math.min(best, vim.uv.hrtime() - t0)
+      best = math.min(best, cpu() - t0)
     end
     return best
   end
