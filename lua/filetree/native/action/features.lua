@@ -61,6 +61,52 @@ function M.read_only(feature, action)
   return type(entry) == "table" and entry[action] == true
 end
 
+--- Feature actions that ask for no node, so that they do the same wherever the cursor is: the ones a
+--- key still reaches on an entry a sparse checkout leaves out. Every other one is refused there, also
+--- one nobody listed. Same form as `READ_ONLY`.
+---@type table<string, true|table<string, true>>
+M.WITHOUT_NODE = {
+  trash = { undo = true, history = true },
+  copy_move = { show = true, clear = true },
+  git_status = true,
+  buffer_cycle = true,
+  close_on_open = true,
+  collapse_all = true,
+  cwd_mode = { cycle = true },
+  reveal_alt = true,
+  sort_cycle = true,
+  source_switcher = true,
+  tree_traverse = { up = true },
+  marks = {
+    mark_all = true,
+    unmark_all = true,
+    invert = true,
+    clear = true,
+    show = true,
+    ["goto"] = true,
+    next = true,
+    prev = true,
+  },
+  filter = true,
+  live_search = true,
+  cheatsheet = true,
+  -- the click decides which node it is about
+  context_menu = true,
+  rename_batch = true,
+  tree_reset = true,
+  window_size_cycler = true,
+}
+
+---Whether a feature action does the same wherever the cursor is, by the list.
+---@param feature string
+---@param action string
+---@return boolean
+function M.without_node(feature, action)
+  local entry = M.WITHOUT_NODE[feature]
+  if entry == true then return true end
+  return type(entry) == "table" and entry[action] == true
+end
+
 ---@class Filetree.Action.FeatureKey
 ---@field feature string  The feature the key belongs to (`open_variants`).
 ---@field action string  The name the feature gave the key (`vsplit`).

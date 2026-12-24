@@ -21,6 +21,7 @@
 ---@field get_winid     fun(): integer?            Window id of the tree panel, or nil.
 ---@field get_root_path fun(): string?             Absolute path of the current tree root.
 ---@field get_current_node fun(): FiletreeNode?    Node under the cursor, or nil.
+---@field hidden_at_cursor? fun(): string?          Name of the entry under the cursor when a sparse checkout leaves it out: it is in the tree, `get_current_node` answers nil, and there is no file. Only the own tree shows such entries.
 ---@field get_visible_nodes fun(filter?: FiletreeFilterMode, bufnr?: integer): FiletreeNode[]   All currently rendered nodes. Optional `bufnr` resolves that SPECIFIC tree instead of the ambient "current tab" one — see `on_render` below; adapters that don't need the distinction (no `on_render` of their own) may ignore it.
 ---@field get_node_line    fun(path: string): integer?   1-based line number of `path` in the tree buffer, or nil.
 ---@field get_bufnr      fun(): integer?               Buffer id of the tree panel, or nil. Every backend in this repo implements it.

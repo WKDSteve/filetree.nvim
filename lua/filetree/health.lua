@@ -58,6 +58,16 @@ function M._native_lines()
   if #cannot > 0 then
     vim.health.info("native: cannot load right now: " .. table.concat(cannot, "; "))
   end
+  -- what a sparse checkout leaves out: how much, or why git could not say it
+  for _, state in ipairs(require("filetree.native.sparse").status()) do
+    if state.failed then
+      vim.health.warn(("native: sparse checkout in %s: %s"):format(state.top, state.failed))
+    else
+      vim.health.ok(
+        ("native: sparse checkout in %s: %d file(s) left out"):format(state.top, state.hidden)
+      )
+    end
+  end
   -- words to tree actions (native.ai): what is on, and what it misses
   require("filetree.native.ai").health()
 end
