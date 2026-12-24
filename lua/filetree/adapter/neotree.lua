@@ -1210,6 +1210,33 @@ local REFRESH_WINDOW_MS = 60
 ---@type uv.uv_timer_t|nil
 local refresh_window = nil
 local refresh_pending = false
+---How many windows in a row a refresh waits for a reveal at most (3 s), and how many it has waited.
+local REVEAL_WINDOWS = 50
+local reveal_waits = 0
+
+---@internal
+---Whether the tree of the current tab is still on its way to a node it was asked to reveal: neo-tree
+---keeps that node in `state.position.node_id` until the scan for it is rendered.
+---@param manager table
+---@return boolean
+local function reveal_under_way(manager)
+  local ok, states = pcall(manager._get_all_states)
+  if not ok or type(states) ~= "table" then return false end
+  local tab = vim.api.nvim_get_current_tabpage()
+  for _, state in ipairs(states) do
+    if
+      state.name == "filesystem"
+      and state.tabid == tab
+      and type(state.position) == "table"
+      and state.position.node_id ~= nil
+      and state.winid
+      and vim.api.nvim_win_is_valid(state.winid)
+    then
+      return true
+    end
+  end
+  return false
+end
 
 ---Re-scan the filesystem and re-render the tree — the same thing neo-tree's own
 ---`R` mapping does.
@@ -1227,6 +1254,10 @@ local refresh_pending = false
 ---file watcher on top of a fileop): each one is a full re-scan (~12 ms, 1 967 of them in 52 sessions in the
 ---telemetry). The first call of a burst runs at once; calls inside `REFRESH_WINDOW_MS` of it are folded into ONE
 ---trailing refresh that runs when the window ends (they answer `true`: the refresh is on its way).
+---
+---**A reveal goes first.** neo-tree scans in the background and keeps the folders to open in one field of the tree,
+---which a second scan overwrites. A refresh started while `:Neotree reveal` was still scanning (`ignore_list` asks for
+---one 100 ms after setup) therefore left the folders above the revealed file closed. It runs once the reveal is drawn.
 ---@return boolean
 function M.refresh()
   if refresh_window then
@@ -1235,6 +1266,9 @@ function M.refresh()
   end
   local manager = get_manager()
   if not manager or type(manager.refresh) ~= "function" then return false end
+  local wait = reveal_waits < REVEAL_WINDOWS and reveal_under_way(manager)
+  reveal_waits = wait and reveal_waits + 1 or 0
+  refresh_pending = wait
   refresh_window = vim.uv.new_timer()
   refresh_window:start(
     REFRESH_WINDOW_MS,
@@ -1249,6 +1283,7 @@ function M.refresh()
       end
     end)
   )
+  if wait then return true end
   return (pcall(manager.refresh, "filesystem"))
 end
 

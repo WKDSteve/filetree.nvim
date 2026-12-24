@@ -10,9 +10,13 @@ local this = debug.getinfo(1, "S").source:sub(2)
 vim.opt.rtp:prepend(vim.fn.fnamemodify(this, ":p:h:h"))
 
 local calls = {}
+local states = {}
 package.loaded["neo-tree.sources.manager"] = {
   refresh = function(source)
     calls[#calls + 1] = source
+  end,
+  _get_all_states = function()
+    return states
   end,
 }
 local adapter = require("filetree.adapter.neotree")
@@ -45,4 +49,50 @@ check(#calls == 2, "and no more after it: " .. #calls)
 vim.wait(100)
 adapter.refresh()
 check(#calls == 3, "a call after the window runs at once again: " .. #calls)
+vim.wait(100)
+
+-- a refresh while the tree is on its way to a node it was asked to reveal: the scan of the refresh would overwrite the
+-- folders the reveal has to open, so it waits until the reveal is drawn (neo-tree forgets the node then)
+calls = {}
+local tree = {
+  name = "filesystem",
+  tabid = vim.api.nvim_get_current_tabpage(),
+  winid = vim.api.nvim_get_current_win(),
+  position = { node_id = "/p/src/b.lua" },
+}
+states = { tree }
+check(adapter.refresh() == true, "during a reveal the refresh is on its way")
+vim.wait(200, function()
+  return #calls > 0
+end, 5)
+check(#calls == 0, "... and does not overtake the reveal: " .. #calls)
+tree.position.node_id = nil
+check(
+  vim.wait(1000, function()
+    return #calls == 1
+  end, 5),
+  "... but runs once the reveal is drawn: " .. #calls
+)
+vim.wait(150)
+check(#calls == 1, "... and only once: " .. #calls)
+
+-- a tree of another tab, or one whose window is closed, holds nothing up
+for _, other in ipairs({ { tabid = -1 }, { winid = 999999 }, { name = "buffers" } }) do
+  states = { vim.tbl_extend("force", tree, { position = { node_id = "/p/x" } }, other) }
+  calls = {}
+  adapter.refresh()
+  check(#calls == 1, "a reveal elsewhere does not delay the refresh: " .. vim.inspect(other))
+  vim.wait(100)
+end
+
+-- a reveal that never ends does not cost the refresh
+states = { vim.tbl_extend("force", tree, { position = { node_id = "/p/gone" } }) }
+calls = {}
+adapter.refresh()
+check(
+  vim.wait(20000, function()
+    return #calls == 1
+  end, 5),
+  "a reveal that never ends lets the refresh through in the end"
+)
 print("neotree_refresh_spec: ok")
