@@ -76,6 +76,7 @@ each page answers.
 - [Integrations](docs/integrations.md) — the same menu entries, exposed for your own trigger.
 - [Workflow](docs/WORKFLOW.md) — how the features combine once several are on at the same time.
 - [Health check](docs/troubleshooting.md) — what `:checkhealth filetree` reports, and what to do about a warning.
+- [Glossary](docs/GLOSSARY.md) — the words this plugin uses, with references.
 - [Contributing](docs/CONTRIBUTING.md) — ground rules, project layout, and how to add an adapter or a feature.
 - [Feedback](https://github.com/WKDSteve/filetree.nvim/issues) — bugs, features, usage questions; broader discussion fits the [discussions board](https://github.com/WKDSteve/filetree.nvim/discussions).
 
