@@ -759,16 +759,18 @@ end
 ---Badge text only, for a one-line statusline function (e.g. lualine's
 ---`sections.lualine_x = { function() return cwd_mode.component() end }`).
 ---Set `indicator.enabled = false` first, or the mode shows up twice — once
----here, once in the tree window.
+---here, once in the tree window. A "%" in the path is doubled: there it would
+---start an item.
 ---@return string
 function M.component()
-  return (badge_text())
+  return (badge_text():gsub("%%", "%%%%"))
 end
 
 ---Everything a hand-rolled statusline or heirline-style component needs to
 ---render the badge itself: text, its highlight group, and the raw mode/root
 ---for a consumer that wants to style or gate on them directly rather than
----parsing the text. As with `component()`, set `indicator.enabled = false`
+---parsing the text. `text` is plain: double a "%" in it before it goes into a
+---statusline. As with `component()`, set `indicator.enabled = false`
 ---so filetree does not also draw its own copy in the tree window.
 ---
 ---A `User FiletreeCwdModeChanged` autocmd fires (plus a scheduled

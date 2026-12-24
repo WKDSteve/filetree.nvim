@@ -588,12 +588,14 @@ mode TWICE: once in your own statusline, once bottom-left in the tree window.
 Two ways to read it: >lua
   local cwd_mode = require("filetree").feature("cwd_mode")
 
-  cwd_mode.component()  --> "LOCK  …/Notes"    (plain text, e.g. lualine)
+  cwd_mode.component()  --> "LOCK  …/Notes"    (statusline text, e.g. lualine)
   cwd_mode.badge()      --> { text = "LOCK  …/Notes", hl = "DiagnosticWarn",
                               mode = "lock", root = "/home/you/Notes" }
 <
 `badge()` is for a component that wants to style itself (heirline) or gate on
-the raw mode/root rather than parsing the text.
+the raw mode/root rather than parsing the text. Its `text` is plain; in
+`component()` a "%" of a folder name is doubled, as a statusline needs it. Do the
+same with `text` before putting it into one.
 
 A `User FiletreeCwdModeChanged` autocmd fires — with a scheduled
 `redrawstatus` — whenever the text or highlight `component()`/`badge()` would
