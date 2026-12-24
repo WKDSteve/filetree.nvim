@@ -191,7 +191,11 @@ function M.list(dir, cb)
           state[dir], errors[dir] = "error", why
         end
         for _, fn in ipairs(waiting) do
-          fn(entries, why)
+          -- several views wait for one read: an error in one of them is not the end of the others
+          local ok, failure = pcall(fn, entries, why)
+          if not ok then
+            vim.notify("[filetree.native] " .. tostring(failure), vim.log.levels.ERROR)
+          end
         end
       end)
     end)
