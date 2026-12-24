@@ -64,6 +64,47 @@ end
 
 ---Run all :checkhealth filetree checks (lib.nvim, Neovim version, config,
 ---adapters, active adapter, features, optional dependencies, composer routes).
+---How long the size of the backup folder is added up at most.
+M.BACKUP_BUDGET_MS = 300
+
+---The backup folder of `safety`: how many backups and how much they hold. Nothing cleans it up across
+---files, so this is where one sees that it has grown. Also with the feature disabled: what it left stays.
+---@param safety_cfg? FiletreeSafetyConfig
+---@param enabled boolean
+function M._backup_lines(safety_cfg, enabled)
+  local backup = require("filetree.features.infra.safety.backup")
+  local dir = backup.dir_of(safety_cfg)
+  local usage = backup.usage(dir, M.BACKUP_BUDGET_MS)
+  if not usage.exists then
+    if enabled then vim.health.info("safety: no backups yet (" .. dir .. ")") end
+    return
+  end
+  if usage.count > 0 or #usage.errors == 0 then
+    local size = require("lib.lua.strings.format").format_bytes(usage.bytes)
+    vim.health.info(
+      ("safety: %d backup(s), %s%s in %s"):format(
+        usage.count,
+        usage.complete and "" or "more than ",
+        size,
+        dir
+      )
+    )
+  end
+  if #usage.errors > 0 then
+    vim.health.warn(
+      ("safety: %d item(s) of the backup folder could not be read, first: %s"):format(
+        #usage.errors,
+        usage.errors[1]
+      )
+    )
+  end
+  if enabled and (safety_cfg or {}).max_backups == 0 then
+    vim.health.warn(
+      "safety: max_backups = 0 removes every backup right after it was made: nothing is kept"
+    )
+  end
+end
+
 function M.check()
   vim.health.start("filetree.nvim")
 
@@ -251,6 +292,8 @@ function M.check()
       end
     end
   end
+
+  M._backup_lines(feat_cfg.safety, is_enabled("safety"))
 
   -- marks: which order every consumer gets the marked paths in. Info only --
   -- both values are valid; an invalid one is already reported (and dropped)

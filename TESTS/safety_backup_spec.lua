@@ -100,4 +100,73 @@ local folders = vim.tbl_filter(function(file)
 end, backup.list())
 t.eq("a folder: five backups as well", #folders, 5)
 
+-- ── max_backups = 0 ───────────────────────────────────────────────────────────
+local before_none = #backup.list()
+backup.init({ backup_dir = t.path("backups"), max_backups = 0 })
+back_up("none", "N", "20260108_000000")
+t.eq("max_backups = 0: the backup is removed again", held("N"), {})
+t.eq("... and no other", #backup.list(), before_none)
+
+-- ── :checkhealth: how many, and how much ──────────────────────────────────────
+local lines
+for _, level in ipairs({ "info", "warn", "ok" }) do
+  vim.health[level] = function(msg)
+    lines[#lines + 1] = level .. " " .. msg
+  end
+end
+local health = require("filetree.health")
+local function checked(cfg, enabled)
+  lines = {}
+  health._backup_lines(cfg, enabled)
+  return lines
+end
+local function has(text)
+  return table.concat(lines, "\n"):find(text, 1, true) ~= nil
+end
+
+local store = t.path("store")
+t.eq("no folder, feature off: nothing to say", checked({ backup_dir = store }, false), {})
+t.eq("no folder yet: said", #checked({ backup_dir = store }, true), 1)
+t.eq("... as no backups", has("no backups yet"), true)
+
+vim.fn.mkdir(store .. "/20260101_000000_dir/sub", "p")
+vim.fn.writefile({ ("x"):rep(1000) }, store .. "/20260101_000000_one", "b")
+vim.fn.writefile({ ("x"):rep(500) }, store .. "/20260101_000000_dir/sub/two", "b")
+local usage = backup.usage(store, 5000)
+t.eq("a file and a folder: two backups", usage.count, 2)
+t.eq("... with the bytes of both, in the folder below too", usage.bytes, 1500)
+t.eq("... complete, without an error", { usage.complete, usage.errors }, { true, {} })
+checked({ backup_dir = store }, false)
+t.eq("the line says how many, and where, with the feature off too", {
+  has("2 backup(s)"),
+  has("store"),
+  has("more than"),
+}, { true, true, false })
+
+health.BACKUP_BUDGET_MS = 0
+checked({ backup_dir = store }, true)
+t.eq("no time left: the number is exact, the size a lower bound", {
+  has("2 backup(s)"),
+  has("more than"),
+}, { true, true })
+health.BACKUP_BUDGET_MS = 5000
+
+local real_scandir = vim.uv.fs_scandir
+vim.uv.fs_scandir = function(dir, ...)
+  if vim.endswith(dir, "/sub") then return nil, "EACCES: permission denied: " .. dir, "EACCES" end
+  return real_scandir(dir, ...)
+end
+checked({ backup_dir = store }, true)
+t.eq("a folder that cannot be read is named", has("EACCES: permission denied"), true)
+t.eq("... and the rest still counted", has("2 backup(s)"), true)
+vim.uv.fs_scandir = function(dir)
+  return nil, "EACCES: permission denied: " .. dir, "EACCES"
+end
+checked({ backup_dir = store }, true)
+t.eq("the folder itself cannot be read: only that is said", { #lines, has("EACCES") }, { 1, true })
+vim.uv.fs_scandir = real_scandir
+
+checked({ backup_dir = store, max_backups = 0 }, true)
+t.eq("max_backups = 0 is pointed out", has("nothing is kept"), true)
+
 t.finish("safety_backup_spec")

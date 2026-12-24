@@ -60,7 +60,7 @@ Everything CI runs, plus the manual pass it cannot.
 | [`refs_apply_bytes_spec.lua`](refs_apply_bytes_spec.lua) | unit: rewriting a reference changes the reference and no other byte (CRLF, BOM, last line) |
 | [`smart_rename_lsp_spec.lua`](smart_rename_lsp_spec.lua) | unit: the edits language servers send for a rename (stand-in clients): offset encoding, several servers, a silent one |
 | [`exact_buffer_spec.lua`](exact_buffer_spec.lua) | unit: "the buffer of this file" is that one, not one whose name contains it |
-| [`safety_backup_spec.lua`](safety_backup_spec.lua) | unit: the backups before a destructive operation: two of one name in one second, `max_backups` per file |
+| [`safety_backup_spec.lua`](safety_backup_spec.lua) | unit: the backups before a destructive operation: two of one name in one second, `max_backups` per file, the line of `:checkhealth` |
 | [`trash_nested_spec.lua`](trash_nested_spec.lua) | unit: a folder and a file in it, both marked and deleted at once, and the undo |
 | [`trash_undo_taken_spec.lua`](trash_undo_taken_spec.lua) | unit: `U` when the old place is taken again: it asks, and without a yes nothing is lost |
 | [`line_break_name_spec.lua`](line_break_name_spec.lua) | unit: a file name with a line break does not keep a list from opening |

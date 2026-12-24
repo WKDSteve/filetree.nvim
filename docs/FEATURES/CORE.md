@@ -196,6 +196,13 @@ is a file that was moved elsewhere. Backups are named
 `<time>_<name>` backups of older versions, is never deleted by filetree (remove
 those by hand when you no longer need them).
 
+`max_backups = 0` keeps none: every backup is removed again right after it was
+made. To make no backups, leave the feature disabled instead.
+
+Nothing else is ever removed, so the folder grows with the number of files that
+were backed up. `:checkhealth filetree` says how many backups there are and how
+much they hold ("more than" when adding it up would have taken too long).
+
 - **Module:** [`features/infra/safety/init.lua`](../../lua/filetree/features/infra/safety/init.lua), [`features/infra/safety/backup.lua`](../../lua/filetree/features/infra/safety/backup.lua)
 - **Config:** `opts.features.safety` — `enabled` (default **false**), `backup_dir` (default `stdpath("data")/filetree/backups`), `max_backups` (5, per file), `dry_run` (false)
 - **Usercmds:** `:Filetree safety list`, `:Filetree safety dry-run`
