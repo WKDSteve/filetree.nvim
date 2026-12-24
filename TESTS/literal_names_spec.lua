@@ -294,6 +294,105 @@ else
   print("  n/a  git.stage and git.unstage: no git on this machine")
 end
 
+-- ── the path of :Filetree references, refs unused and wholocks ────────────────
+do
+  local asked ---@type string[]?
+  require("filetree.refs.usage").count = function(files)
+    asked = files
+  end
+  package.loaded["lib.nvim.cross.fs.lock"] = {
+    supported = function()
+      return false
+    end,
+    report = function(path)
+      asked = { path }
+    end,
+  }
+  require("filetree.commands").setup({})
+  ---@param ... string  The words after `:Filetree`.
+  ---@return string[]?
+  local function run(...)
+    asked = nil
+    vim.cmd({ cmd = "Filetree", args = { ... }, magic = { file = false } })
+    return asked
+      and vim.tbl_map(function(path)
+        return vim.fs.normalize(path, { expand_env = false })
+      end, asked)
+  end
+
+  -- a variable whose value holds the name of another one: resolved once, not twice
+  vim.env.FT_LITERAL_DIR = work .. "/args"
+  vim.env.FT_LITERAL_OTHER = "elsewhere"
+  for _, name in ipairs(vim.list_extend({ "$FT_LITERAL_OTHER" }, names)) do
+    -- a command line has its own meaning for a backslash, a quote and a line break
+    local typed = name:find("[\n\\\"']") == nil and not name:find("$", 1, true)
+    local dir = work .. "/args/" .. name
+    touch(dir .. "/pic.png")
+    if typed then
+      marked()
+      local via_var = "$FT_LITERAL_DIR/" .. name
+      eq(
+        "references: the file in " .. name,
+        run("references", via_var .. "/pic.png"),
+        { dir .. "/pic.png" }
+      )
+      eq("references: the folder " .. name, run("references", via_var), { dir .. "/pic.png" })
+      eq("refs unused: the folder " .. name, run("refs", "unused", via_var), { dir .. "/pic.png" })
+      eq("the name does nothing: " .. name, marked(), false)
+    end
+  end
+
+  local who_locks = require("filetree.features.infra.who_locks")
+  for _, name in ipairs(names) do
+    local file = work .. "/args/" .. name .. "/pic.png"
+    marked()
+    who_locks.run(file)
+    eq("wholocks: the file in " .. name, asked, { file })
+    eq("wholocks: the name does nothing: " .. name, marked(), false)
+  end
+
+  -- the node under the cursor is a real folder already: its name is not resolved at all
+  local buffer = require("filetree.util.buffer")
+  local is_tree_buffer = buffer.is_tree_buffer
+  buffer.is_tree_buffer = function()
+    return true
+  end
+  local filetree = require("filetree")
+  local get_adapter = filetree.adapter
+  for _, name in ipairs(vim.list_extend({ "$FT_LITERAL_OTHER" }, names)) do
+    local dir = work .. "/args/" .. name
+    filetree.adapter = function()
+      return {
+        get_current_node = function()
+          return { path = dir }
+        end,
+      }
+    end
+    marked()
+    -- a backslash in a name does not survive the plugin's one separator
+    if not name:find("\\", 1, true) then
+      eq("references: the node " .. name, run("references"), { dir .. "/pic.png" })
+    end
+    eq("the name of the node does nothing: " .. name, marked(), false)
+  end
+  buffer.is_tree_buffer, filetree.adapter = is_tree_buffer, get_adapter
+
+  vim.env.FT_LITERAL_NESTED = work .. "/args/$FT_LITERAL_OTHER"
+  local nested = work .. "/args/$FT_LITERAL_OTHER/pic.png"
+  eq(
+    "references: a variable is resolved once",
+    run("references", "$FT_LITERAL_NESTED/pic.png"),
+    { nested }
+  )
+  eq(
+    "wholocks: a variable is resolved once",
+    run("wholocks", "$FT_LITERAL_NESTED/pic.png"),
+    { nested }
+  )
+  local home = vim.fs.normalize(vim.uv.os_homedir())
+  eq("wholocks: ~ is resolved", run("wholocks", "~/no-such-file"), { home .. "/no-such-file" })
+end
+
 vim.api.nvim_set_current_dir(root)
 vim.fn.delete(work, "rf")
 print(("\n%d passed, %d failed"):format(passed, failed))

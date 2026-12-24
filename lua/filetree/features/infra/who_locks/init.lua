@@ -188,11 +188,11 @@ local function own_tree_lines(path)
 end
 
 ---Diagnose `path` (default: the current buffer's file).
----@param path? string
+---@param path? string  Taken as it is: the command has resolved "~" and "$VAR" already.
 ---@param as_json? boolean
 ---@return nil
 function M.run(path, as_json)
-  path = (path and path ~= "") and fn.fnamemodify(fn.expand(path), ":p") or fn.expand("%:p")
+  path = (path and path ~= "") and fn.fnamemodify(path, ":p") or fn.expand("%:p")
   if path == "" then
     notify.warn("no file: pass a path or run this from a buffer with a file name")
     return
