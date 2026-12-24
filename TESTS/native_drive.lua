@@ -176,7 +176,11 @@ return function(opts)
 
   package.loaded["filetree.util.confirm"] = function(o)
     o = o or {}
-    T.asked[#T.asked + 1] = { kind = "confirm", prompt = tostring(o.question or "") }
+    T.asked[#T.asked + 1] = {
+      kind = "confirm",
+      prompt = tostring(o.question or ""),
+      unprompted = o.unprompted,
+    }
     local entry = take("confirm")
     if o.on_choice then o.on_choice(entry ~= nil and entry.value == true) end
   end

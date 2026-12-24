@@ -301,6 +301,7 @@ function M.execute(view, steps)
   -- never skipped: not by a feature's `confirm = false`, not by anything in the answer
   require("filetree.util.confirm")({
     title = " filetree ai ",
+    unprompted = true, -- it comes when the model has answered
     body = body,
     question = ("Run this plan? %s changes files."):format(describe(changes, view, affected)),
     on_choice = function(yes)
