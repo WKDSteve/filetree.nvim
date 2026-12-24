@@ -230,6 +230,25 @@ eq("layout_guard opens an editor window when the last one closed", #wins, 2)
 eq("... the tree stays on its side", { wins[1], T.adapter.get_position() }, { tree_win, "left" })
 eq("... at its width", vim.api.nvim_win_get_width(tree_win), 36)
 
+-- ... but a tree in the editor window (`<M-c>`) is no tree without one: a float that closes, a picker
+-- for example, brings no second window
+T.adapter.close()
+vim.api.nvim_set_current_win(vim.api.nvim_tabpage_list_wins(0)[1])
+ok("the tree opens in the editor window", T.adapter.toggle_at("current", {}))
+local float = vim.api.nvim_open_win(vim.api.nvim_create_buf(false, true), false, {
+  relative = "editor",
+  width = 10,
+  height = 2,
+  row = 1,
+  col = 1,
+})
+vim.api.nvim_win_close(float, true)
+T.wait(function()
+  return #vim.api.nvim_tabpage_list_wins(0) > 1
+end, 300)
+eq("layout_guard adds no window to it", #vim.api.nvim_tabpage_list_wins(0), 1)
+T.adapter.close()
+
 eq("no prompt went unanswered", T.unanswered, 0)
 eq("no warning or error in the whole run", T.loud(), {})
 

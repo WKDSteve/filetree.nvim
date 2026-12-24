@@ -343,7 +343,9 @@ for `scroll_preview`).
 When the user closes every editor window but leaves the tree open, this
 opens a new empty editor window automatically — fires on `BufDelete`,
 `BufWipeout`, `WinClosed` — so the user is never trapped inside the tree
-with nowhere to edit.
+with nowhere to edit. A tree in the `current` position (`<M-c>`) sits in the
+editor window itself, and a file opened from it takes its place: there the
+guard does nothing.
 
 The new window is pinned to the screen edge **away from the tree**
 (`:botright vsplit` for a left sidebar, `:topleft vsplit` for a right one),

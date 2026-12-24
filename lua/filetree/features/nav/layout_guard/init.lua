@@ -37,6 +37,9 @@ local function ensure_editor(adapter)
   end
 
   if normal_wins > 0 then return end
+  -- In the "current" position the tree took the place of the editor window, and a file opened from
+  -- it takes that place back: nobody is trapped, and a second window is one the user did not ask for.
+  if adapter.get_position and adapter.get_position() == "current" then return end
 
   -- Pinned to the edge opposite the tree. A bare `:vsplit` here would follow
   -- 'splitright' relative to the (now full-width) tree window, so with the
