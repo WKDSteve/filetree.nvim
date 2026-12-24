@@ -550,8 +550,9 @@ function M._run(argv, cb)
     if code == 124 then
       return cb(false, ("%s did not finish within %d s"):format(argv[1], M.TIMEOUT_MS / 1000), 124)
     end
-    -- a process a signal ended has `code` 0: it may have stopped halfway
-    if code == 0 and (sig or 0) ~= 0 then
+    -- ended by a signal, it may have stopped halfway and says nothing itself. Its `code` is 0, or 128 + signal
+    -- with a newer lib.nvim: the signal alone decides.
+    if (sig or 0) ~= 0 then
       return cb(false, ("%s was stopped by signal %d"):format(argv[1], sig), 128 + sig)
     end
     -- on failure the reason is on stderr (PowerShell, mv) or, when it did not start, in `out`

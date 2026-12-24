@@ -97,6 +97,25 @@ end)
 eq("undo: a killed mv has not restored the file", moved[1], false)
 eq("undo: ... and the reason is told", moved[2], "mv was stopped by signal 9")
 
+-- lib.nvim gives a killed process as `ok, code 0` or, newer, as `not ok, code 128 + signal`
+local real_runner = package.loaded["lib.nvim.cross.run_argv"]
+for _, answer in ipairs({ { true, "", 0, "", 9 }, { false, "", 137, "", 9 } }) do
+  package.loaded["lib.nvim.cross.run_argv"] = {
+    run_async_captured = function(_, on_done)
+      on_done(unpack(answer))
+    end,
+  }
+  local told = result_of(function(cb)
+    require("filetree.features.fileops.trash.undo")._run({ "mv", first, second }, cb)
+  end)
+  eq(("undo: ... also when lib.nvim says code %d"):format(answer[3]), told, {
+    false,
+    "mv was stopped by signal 9",
+    137,
+  })
+end
+package.loaded["lib.nvim.cross.run_argv"] = real_runner
+
 -- ── compress: half an archive ─────────────────────────────────────────────────
 
 local zip = first .. ".zip"
