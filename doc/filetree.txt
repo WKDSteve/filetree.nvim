@@ -1536,9 +1536,14 @@ that is always, since lua_ls never implements `workspace/willRenameFiles`) —
 is picked up by the reference engine.
 
 When an edit of a language server cannot be applied, the file is not renamed
-unasked: a message names the server, the reason and the files changed by now,
-and one question follows, "Cancel" (default) or "Rename the file only". What is
-changed already stays so. Without a UI the file is not renamed.
+unasked. A message names the server, the reason and every file that is changed
+by now (`not saved` for a buffer), and one question follows: Cancel (the
+default) or Rename the file only. The servers are taken one after the other
+and the first failure ends it, so nothing more is changed before the answer;
+what is changed already stays so, also after Cancel. Without a UI the file is
+not renamed, and `rename_current(on_done)` hands the reason to `on_done`. A
+server that answers with an error or not at all has changed nothing: the file
+is renamed, with a warning.
 
 Keymaps: r
 
