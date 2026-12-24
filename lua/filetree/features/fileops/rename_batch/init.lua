@@ -41,6 +41,7 @@ local mutate = require("filetree.util.mutate")
 -- "target already exists" check (see filetree.util.case_clash).
 local case_clash = require("filetree.util.case_clash")
 local conflict = require("filetree.util.conflict")
+local hooks = require("filetree.util.hooks")
 local bind = require("filetree.util.bind")
 
 local M = {}
@@ -150,7 +151,9 @@ local function run_plan(plan, on_done)
       if conflict.exists(op.dst) and not case_clash.is_alias(op.src, op.dst) then
         ok, err = false, "the target exists by now"
       else
+        hooks.emit("before_move", { src = op.src, dst = op.dst })
         ok, err = mutate.move(op.src, op.dst)
+        hooks.emit("after_move", { src = op.src, dst = op.dst, ok = ok == true })
       end
       if not ok then
         -- EBUSY: name the holder (own cwd, or process name and PID) instead of a bare errno
