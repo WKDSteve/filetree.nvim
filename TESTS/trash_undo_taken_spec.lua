@@ -2,8 +2,8 @@
 ---@diagnostic disable: need-check-nil, missing-fields, duplicate-set-field
 -- TESTS/trash_undo_taken_spec.lua -- `U` when something lies at the old place of the deleted item again:
 -- it asks whether to replace that. Without a yes nothing is touched and the undo entry stays; with one,
--- what lies there goes to the trash with an undo entry of its own, or, where there is no trash for it, is
--- deleted once the item is back. The trash is a temporary XDG_DATA_HOME and `mv` is
+-- what lies there is set aside, the item restored, and only then the other one goes to the trash, with an
+-- undo entry of its own, or stays beside it. Only `mode = "permanent"` deletes it. The trash is a temporary XDG_DATA_HOME and `mv` is
 -- done in-process, so this runs on any system.
 --
 --   nvim --clean --headless -u NONE -l TESTS/trash_undo_taken_spec.lua
@@ -24,20 +24,31 @@ local mv_fails, after_mv = false, nil
 local xdg = require("filetree.features.fileops.trash.xdg")
 -- the trash is never the system's: what is sent goes into the temporary one, as `send_how` says
 local platform = require("filetree.features.fileops.trash.platform")
-local has_trash, send_how, sent = false, "takes", {}
-platform.has_trash = function()
-  return has_trash
-end
+local send_how, sent = "takes", {}
 platform.send = function(path, cb)
   sent[#sent + 1] = path
   if send_how == "raises" then error("no program") end
-  if send_how ~= "refuses" then
-    local item = assert(xdg.reserve(path))
-    assert(vim.uv.fs_rename(path, item.file))
+  if send_how == "deletes for good" then
+    assert(vim.uv.fs_unlink(path))
+  elseif send_how ~= "refuses" then
+    assert(vim.uv.fs_rename(path, assert(xdg.reserve(path)).file))
   end
+  local ok = send_how == "takes" or send_how == "deletes for good"
   vim.schedule(function()
-    cb({ ok = send_how == "takes", err = send_how ~= "takes" and "trash: no" or nil })
+    cb({ ok = ok, err = not ok and "trash: no" or nil })
   end)
+end
+-- which system it is: the trash of the XDG specification, unless a case says otherwise
+local system = "linux"
+local os_is = require("filetree.util.platform")
+for _, name in ipairs({ "windows", "mac", "wsl" }) do
+  os_is["is_" .. name] = function()
+    return system == name
+  end
+end
+local mode
+require("filetree.config").get = function()
+  return { features = { trash = { mode = mode } } }
 end
 package.loaded["lib.nvim.cross.run_argv"] = {
   run_async_captured = function(argv, on_done)
@@ -122,8 +133,8 @@ t.eq(
 )
 with_ui(true)
 
--- ── accepted, and there is no trash for what lies there ───────────────────────
--- ── ... and the restore fails ───────────────────────────────────────────
+-- ── accepted, with `mode = "permanent"`: the restore fails ────────────────────
+mode = "permanent"
 mv_fails = true
 t.eq("accepted, but the restore fails: not restored", press(), false)
 t.eq("... what lay there is back", { t.cat("p/file"), t.ls("p") }, { "NEW", { "file", "free" } })
@@ -161,77 +172,237 @@ yes = true
 t.eq("... accepted: the file is back", { press(), t.cat("p/name") }, { true, "OLD" })
 
 -- ── accepted, and what lies there goes to the trash ───────────────────────────
-has_trash = true
+mode = nil
 ---The names in the folder "q", without the time in them.
 local function q()
-  return vim.tbl_map(function(name)
+  local names = vim.tbl_map(function(name)
     return (name:gsub("%d%d%d%d%-%d%d%-%d%d %d%d%.%d%d%.%d%d", "T"))
   end, t.ls("q"))
+  table.sort(names)
+  return names
 end
-trash("q/note.md")
-t.put("q/note.md", { "NEW" })
-t.eq("a trash: restored", press(), true)
-t.eq("... the question said so", asked[1].question:find("goes to the trash", 1, true) ~= nil, true)
-t.eq("... the deleted one is back in its place, alone", { t.cat("q/note.md"), q() }, {
-  "OLD",
-  { "note.md" },
-})
-t.eq("... the other one is the next to undo", #undo.history(), 1)
-t.eq("the next U brings it back, without a question", { press(), #asked }, { true, 0 })
-t.eq("... beside the first", q(), { "note (replaced T).md", "note.md" })
-t.eq("... neither changed", { t.cat("q/" .. t.ls("q")[1]), t.cat("q/note.md") }, { "NEW", "OLD" })
-t.eq("... and that is the end: no loop", { press(), #undo.history() }, { false, 0 })
-vim.fn.delete(t.path("q/" .. t.ls("q")[1]))
-
----Trash "q/note.md" once more, with "NEW" in its place.
-local function again()
+---The path of the one set aside in "q", nil when there is none.
+local function aside()
+  for _, name in ipairs(t.ls("q")) do
+    if name:find("(replaced ", 1, true) then return t.path("q/" .. name) end
+  end
+end
+---What lies at `path`: "file: <content>", "folder: <its names>", "link: <target>", nil.
+local function what(path)
+  local stat = path and vim.uv.fs_lstat(path)
+  if not stat then return nil end
+  if stat.type == "link" then return "link: " .. vim.uv.fs_readlink(path) end
+  if stat.type == "directory" then return "folder: " .. table.concat(vim.fn.readdir(path), ",") end
+  return "file: " .. table.concat(vim.fn.readfile(path), "|")
+end
+local kinds = {
+  {
+    "file: NEW",
+    "note (replaced T).md",
+    function()
+      t.put("q/note.md", { "NEW" })
+    end,
+  },
+  {
+    "folder: inner",
+    "note.md (replaced T)",
+    function()
+      t.put("q/note.md/inner", { "NEW" })
+    end,
+  },
+  {
+    "link: nowhere",
+    "note (replaced T).md",
+    function()
+      assert(vim.uv.fs_symlink("nowhere", t.path("q/note.md")))
+    end,
+  },
+}
+if vim.fn.has("win32") == 1 then table.remove(kinds) end -- a symlink needs a privilege there
+local NOTE = t.path("q/note.md")
+---Nothing in the trash and in the history.
+local function fresh()
+  for _, dir in ipairs({ "q", "data/Trash/files", "data/Trash/info" }) do
+    vim.fn.delete(t.path(dir), "rf")
+    vim.fn.mkdir(t.path(dir), "p")
+  end
+  package.loaded["filetree.features.fileops.trash.undo"] = nil
+  undo = require("filetree.features.fileops.trash.undo")
+end
+---`kind` in the place of a deleted "q/note.md".
+local function taken(kind)
+  fresh()
   trash("q/note.md")
-  t.put("q/note.md", { "NEW" })
+  vim.fn.delete(NOTE, "rf")
+  kind[3]()
 end
-again()
-for _, how in ipairs({ "refuses", "raises" }) do
-  send_how = how
-  t.eq("the trash " .. how .. ": not restored", press(), false)
-  t.eq("... what lies there stays, under its name", { t.cat("q/note.md"), q() }, {
-    "NEW",
+
+for _, kind in ipairs(kinds) do
+  local name = kind[1]
+  local both = { kind[2], "note.md" }
+  table.sort(both)
+  system, send_how, sent = "linux", "takes", {}
+  taken(kind)
+  t.eq(name .. ", a trash: restored", press(), true)
+  t.eq(
+    "... the question said so",
+    asked[1].question:find("goes to the trash", 1, true) ~= nil,
+    true
+  )
+  t.eq("... the deleted one is back in its place, alone", { what(NOTE), q() }, {
+    "file: OLD",
     { "note.md" },
   })
+  t.eq("... without the program, which might delete", sent, {})
+  t.eq("... the other one is the next to undo", #undo.history(), 1)
+  t.eq("... U brings it back, without a question", { press(), #asked }, { true, 0 })
+  t.eq("... beside the first", { q(), what(aside()), what(NOTE) }, {
+    both,
+    name,
+    "file: OLD",
+  })
+  t.eq("... and that is the end: no loop", { press(), #undo.history() }, { false, 0 })
+
+  -- the trash cannot be reached with a rename (another file system)
+  taken(kind)
+  local real_rename = vim.uv.fs_rename
+  vim.uv.fs_rename = function(from, to, ...)
+    if to:find("/data/Trash/files/", 1, true) then return nil, "EXDEV: no", "EXDEV" end
+    return real_rename(from, to, ...)
+  end
+  t.eq(name .. ", the trash is elsewhere: restored", { press(), what(NOTE) }, { true, "file: OLD" })
+  vim.uv.fs_rename = real_rename
+  t.eq("... it stays beside", what(aside()), name)
+  t.eq("... and is named", t.heard(aside()), true)
+  t.eq("... no undo entry, no record in the trash", {
+    #undo.history(),
+    vim.fn.glob(t.path("data/Trash/info/*replaced*"), true, true),
+  }, { 0, {} })
+
+  -- the restore fails
+  taken(kind)
+  mv_fails = true
+  t.eq(name .. ", the restore fails: said", press(), false)
+  t.eq("... it is back in its place, alone", { what(NOTE), q() }, { name, { "note.md" } })
   t.eq("... the deleted one is in the trash, the next to undo", {
     in_trash("note.md"),
     #undo.history(),
   }, { true, 1 })
+  -- ... and so does the way back: somebody wrote there meanwhile
+  after_mv = function()
+    t.put("q/note.md", { "THIRD" })
+  end
+  t.eq("... and the place is taken by then: said", press(), false)
+  t.eq("... nothing is lost", { what(NOTE), what(aside()) }, { "file: THIRD", name })
+  t.eq("... and it is named", t.heard(aside()), true)
+  -- ... or it cannot be renamed back
+  mv_fails, after_mv = false, nil
+  taken(kind)
+  mv_fails = true
+  after_mv = function()
+    vim.uv.fs_rename = function()
+      return nil, "EACCES: no", "EACCES"
+    end
+  end
+  t.eq("... and cannot be renamed back: said", press(), false)
+  vim.uv.fs_rename = real_rename
+  t.eq("... it stays beside, and is named", { what(NOTE), what(aside()), t.heard(aside()) }, {
+    nil,
+    name,
+    true,
+  })
+  mv_fails, after_mv = false, nil
+
+  -- Windows: the program may delete for good and say it worked
+  system, send_how, sent = "windows", "deletes for good", {}
+  taken(kind)
+  t.eq(name .. ", Windows, no bin on the drive: restored", { press(), what(NOTE) }, {
+    true,
+    "file: OLD",
+  })
+  t.eq("... it stays beside, and is named", { what(aside()), t.heard(aside()) }, { name, true })
+  t.eq("... nothing else is left there", q(), both)
+  t.eq("... no undo entry for what is in no trash", #undo.history(), 0)
+  if name ~= "file: NEW" then
+    t.eq("... the program was not even asked", sent, {})
+    t.eq(
+      "... and the question said that it stays",
+      asked[1].question:find("stays beside it", 1, true) ~= nil,
+      true
+    )
+  end
 end
-t.eq("... and it is said", t.heard("did not take"), true)
 
--- the program reports a failure, but took it
-send_how = "takes and fails"
-t.eq("the trash took it but reports a failure: not restored", press(), false)
-t.eq("... both can be undone", #undo.history(), 2)
-send_how = "takes"
-t.eq("... the one", { press(), #asked, #t.ls("q") }, { true, 0, 1 })
-t.eq("... and the other", { press(), t.cat("q/note.md"), #t.ls("q") }, { true, "OLD", 2 })
-vim.fn.delete(t.path("q/" .. t.ls("q")[1]))
+-- ── Windows, a file: whatever the program does ────────────────────────────────
+system = "windows"
+for _, how in ipairs({ "refuses", "raises" }) do
+  send_how = how
+  taken(kinds[1])
+  t.eq("the program " .. how .. ": restored", { press(), what(NOTE) }, { true, "file: OLD" })
+  t.eq("... the other one stays beside, and is named", {
+    what(aside()),
+    q(),
+    t.heard(aside()),
+    #undo.history(),
+  }, { "file: NEW", { kinds[1][2], "note.md" }, true, 0 })
+end
+for _, how in ipairs({ "takes", "takes and fails" }) do
+  send_how = how
+  taken(kinds[1])
+  t.eq("the program " .. how .. ": restored, alone", { press(), q() }, { true, { "note.md" } })
+  t.eq("... U brings the other one back", { press(), what(aside()) }, { true, "file: NEW" })
+end
+send_how, sent = "takes", {}
+local real_link = vim.uv.fs_link
+vim.uv.fs_link = function()
+  return nil, "ENOTSUP: no", "ENOTSUP"
+end
+taken(kinds[1])
+t.eq("a drive without hard links: restored", press(), true)
+t.eq(
+  "... the other one stays, the program is not asked",
+  { what(aside()), sent },
+  { "file: NEW", {} }
+)
+vim.uv.fs_link = real_link
+local recycle = require("filetree.features.fileops.trash.recycle")
+t.eq("a network path has no trash", recycle.possible("//server/share/x"), false)
+system = "wsl"
+t.eq("nor a Windows drive seen from WSL", recycle.possible("/mnt/c/x"), false)
 
--- the item cannot be brought back: its file in the trash is gone
-again()
-vim.fn.delete(t.path("data/Trash/files/note.md"))
-t.eq("the restore fails: said", press(), false)
-t.eq("... what lay there is back under its name", { t.cat("q/note.md"), q() }, {
-  "NEW",
-  { "note.md" },
-})
-t.eq("... and only the first entry is there", #undo.history(), 1)
--- neither way back works
-mv_fails = true
-t.eq("... nothing comes back from the trash: said", { press(), t.heard("undo again") }, {
-  false,
-  true,
-})
-mv_fails = false
-t.eq("... what lay there is the next to undo", { press(), t.cat("q/" .. t.ls("q")[1]) }, {
-  true,
-  "NEW",
-})
+-- ── macOS ─────────────────────────────────────────────────────────────────────
+system = "mac"
+local home = vim.env.HOME
+vim.env.HOME = t.path("home")
+t.put("home/.Trash/note.md", { "ANOTHER" })
+t.put("q/mac/note.md", { "NEW" })
+local result
+recycle.put(t.path("q/mac/note.md"), function(r)
+  result = r
+end)
+t.eq("macOS: moved into the trash of the home folder", result, { ok = true })
+t.eq(
+  "... beside another of its name",
+  { t.cat("home/.Trash/note.md"), t.cat("home/.Trash/note.md 2") },
+  {
+    "ANOTHER",
+    "NEW",
+  }
+)
+vim.env.HOME = home
+system = "linux"
+
+-- ── the name beside ───────────────────────────────────────────────────────────
+fresh()
+local long = ("ä"):rep(120) .. ".md"
+trash("long/" .. long)
+t.put("long/" .. long, { "NEW" })
+mode = nil
+t.eq(
+  "a name as long as a file name can be: restored",
+  { press(), t.ls("long") },
+  { true, { long } }
+)
 
 vim.api.nvim_list_uis = real_uis
 t.finish("trash_undo_taken_spec")
