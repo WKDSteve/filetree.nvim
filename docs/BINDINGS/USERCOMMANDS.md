@@ -118,7 +118,7 @@ Default: `Filetree`, with `Ft` registered automatically as an alias.
 | `:Filetree copy name` | Copy filename |
 | `:Filetree copy dirname` | Copy absolute parent directory |
 | `:Filetree copy uri` | Copy as `file://` URI |
-| `:Filetree copy line` | Copy path with line number |
+| `:Filetree copy line` | Copy path with the cursor line of the file (`src/foo.lua:42`), if a window shows it |
 | `:Filetree copy stem` | Copy stem (no extension) |
 | `:Filetree copy project_root` | Copy the detected project root (cwd-independent) |
 | `:Filetree copy project_relative` | Copy path relative to the project root |

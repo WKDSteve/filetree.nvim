@@ -14,6 +14,7 @@ return {
     {
       lua = [[B.start({
         files = { ".git/", "lua/mod/init.lua", "lua/mod/part.lua", "docs/a.md", "docs/sub/b.md", "main.md" },
+        text = { ["main.md"] = "one\ntwo\nthree\nfour\n" },
         open = { "lua", "lua/mod", "docs" },
         native = { group_empty_dirs = false },
       })
@@ -82,8 +83,16 @@ return {
     { wait = [[B.took("docs/a.md") or B.took("./docs/a.md")]] },
     { keys = [[:Filetree copy buffer_relative<CR>]] },
     { wait = [[B.took("docs/a.md") or B.took("./docs/a.md")]] },
-    { keys = [[:Filetree copy line<CR>]] },
-    { wait = [[B.part("docs/a.md:")]] },
+    { keys = [[:Filetree copy line<CR>]], note = ":Filetree copy line, the file open nowhere" },
+    { wait = [[B.took("docs/a.md")]], note = "the path alone" },
+    { expect = [[B.heard("not open in a window")]], note = "and it says why" },
+    { lua = [[vim.api.nvim_win_set_cursor(B.editor, { 3, 0 }) B.at("main.md")]] },
+    { keys = [[:Filetree copy line<CR>]], note = "main.md, open with the cursor in line 3" },
+    { wait = [[B.took("main.md:3")]] },
+    { lua = [[vim.api.nvim_win_set_cursor(B.editor, { 1, 0 }) B.at("docs")]] },
+    { keys = [[:Filetree copy line<CR>]], note = "a folder" },
+    { wait = [[B.took("docs")]] },
+    { lua = [[B.at("docs/a.md")]] },
     { input = [[:Filetree copy pick<CR>]], note = ":Filetree copy pick" },
     { wait = [[B.asks("Copy path")]] },
     { input = "<Esc>" },

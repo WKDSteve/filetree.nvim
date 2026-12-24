@@ -111,6 +111,11 @@ keymap — including `pick` — copies one line per marked node instead of just
 the node under the cursor. Same rule as `copy_move`/`trash`: marks win when
 any are set, otherwise it's the cursor's node.
 
+`:Filetree copy line` adds the cursor line of the file, `src/foo.lua:42`,
+when a window shows it (of several the one used last). A file no window
+shows is copied without a line, and the message says so; a folder is just
+its path.
+
 Two more answer the cases where neither the cwd nor the project root is
 the right frame of reference:
 
