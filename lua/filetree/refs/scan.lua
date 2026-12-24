@@ -196,6 +196,31 @@ local function ensure_leave_hook()
   })
 end
 
+---Start a ripgrep that VimLeavePre stops; `on_done` runs on the main loop.
+---@param cmd string[]
+---@param opts table  for `vim.system`
+---@param on_done fun(result: vim.SystemCompleted)
+---@return boolean started
+function M.spawn_rg(cmd, opts, on_done)
+  ensure_leave_hook()
+  -- Set before the spawn: `on_exit` may run before `vim.system` returns.
+  local obj
+  local exited = false
+  local ok_spawn, spawned = pcall(vim.system, cmd, opts, function(result)
+    -- `on_exit` runs in a fast event; table writes are allowed there. The
+    -- `timeout` in `opts` makes vim.system kill a hung search itself.
+    exited = true
+    if obj then live_rg[obj] = nil end
+    vim.schedule(function()
+      on_done(result)
+    end)
+  end)
+  if not ok_spawn then return false end
+  obj = spawned
+  if not exited then live_rg[obj] = true end
+  return true
+end
+
 ---@internal
 ---ripgrep-based candidate search.
 ---@param root string
@@ -249,84 +274,68 @@ local function candidates_rg(root, needles, exts, cfg, cb)
   cmd[#cmd + 1] = root
 
   local timeout = (cfg.scan and cfg.scan.timeout_ms) or 3000
-  ensure_leave_hook()
-  -- Set before the spawn: `on_exit` may run before `vim.system` returns.
-  local obj
-  local exited = false
-  local ok_spawn, spawned = pcall(
-    vim.system,
-    cmd,
-    -- `cwd = root`: rg matches `-g` globs against the path relative to its
-    -- process cwd, not to the search root. From any other cwd the unanchored
-    -- `!**/build/` also matched a pruned name in an *ancestor* of the root
-    -- (a project under `.../build/proj`) and dropped every file.
-    { text = true, timeout = timeout, stdin = stdin, cwd = root },
-    function(result)
-      -- `on_exit` runs in a fast event; table writes are allowed there. The
-      -- `timeout` above makes vim.system kill a hung search itself.
-      exited = true
-      if obj then live_rg[obj] = nil end
-      vim.schedule(function()
-        -- rg: 0 = matches, 1 = no matches, >1 = error (including a timeout kill)
-        -- A dead search (timeout kill on a loaded machine, a crash) is never
-        -- "nothing matches": a rename would then land without its reference
-        -- rewrites and nobody would notice. The walk takes over instead; when
-        -- its cap cuts it short, it warns and the result is flagged incomplete.
-        --
-        -- rg also exits 2 when it merely hit an error on the way (one
-        -- unreadable directory, a locked file) and still printed every hit it
-        -- found. Those hits are a usable answer -- the walk could not read
-        -- the unreadable files either -- so only a killed run (timeout: code
-        -- 124 or a signal) or one without any output counts as dead.
-        --
-        -- A run whose only errors are files it could not open (a dangling symlink, a locked
-        -- file) finished its search too, even without a hit: its answer is whole once those
-        -- files are added back as candidates (`rg_open_errors`). Treating it as dead sent every
-        -- delete in a tree with one dangling link through the slow walk, which then warned
-        -- about the link as an unreadable file.
-        local stdout = result.stdout or ""
-        local extra = {}
-        local blind = false
-        -- a run a signal ended has `code` 0
-        local killed = result.code == 124 or (result.signal ~= nil and result.signal ~= 0)
-        if result.code > 1 or killed then
-          local open_errors = not killed and M.rg_open_errors(result.stderr or "") or nil
-          extra = open_errors or {}
-          -- an I/O error that is not about one file, such as a folder that cannot be listed:
-          -- what lies below was not searched, whoever searches next
-          blind = not killed
-            and not open_errors
-            and (result.stderr or ""):find("%(os error %d+%)") ~= nil
-          if killed or (not stdout:find("%S") and not open_errors) then
-            notify.debug(
-              "ripgrep scan failed (code "
-                .. tostring(result.code)
-                .. "), falling back to the walk: "
-                .. vim.trim(result.stderr or "")
-            )
-            return cb(nil, blind)
-          end
-          notify.debug(
-            "ripgrep reported errors (code "
-              .. tostring(result.code)
-              .. "), using its hits: "
-              .. vim.trim(result.stderr or "")
-          )
-        end
-        local files = {}
-        for line in stdout:gmatch("[^\r\n]+") do
-          files[#files + 1] = ftpath.literal(line)
-        end
-        for _, file in ipairs(extra) do
-          files[#files + 1] = file
-        end
-        cb(files, blind)
-      end)
+  -- `cwd = root`: rg matches `-g` globs against the path relative to its
+  -- process cwd, not to the search root. From any other cwd the unanchored
+  -- `!**/build/` also matched a pruned name in an *ancestor* of the root
+  -- (a project under `.../build/proj`) and dropped every file.
+  local opts = { text = true, timeout = timeout, stdin = stdin, cwd = root }
+  local started = M.spawn_rg(cmd, opts, function(result)
+    -- rg: 0 = matches, 1 = no matches, >1 = error (including a timeout kill)
+    -- A dead search (timeout kill on a loaded machine, a crash) is never
+    -- "nothing matches": a rename would then land without its reference
+    -- rewrites and nobody would notice. The walk takes over instead; when
+    -- its cap cuts it short, it warns and the result is flagged incomplete.
+    --
+    -- rg also exits 2 when it merely hit an error on the way (one
+    -- unreadable directory, a locked file) and still printed every hit it
+    -- found. Those hits are a usable answer -- the walk could not read
+    -- the unreadable files either -- so only a killed run (timeout: code
+    -- 124 or a signal) or one without any output counts as dead.
+    --
+    -- A run whose only errors are files it could not open (a dangling symlink, a locked
+    -- file) finished its search too, even without a hit: its answer is whole once those
+    -- files are added back as candidates (`rg_open_errors`). Treating it as dead sent every
+    -- delete in a tree with one dangling link through the slow walk, which then warned
+    -- about the link as an unreadable file.
+    local stdout = result.stdout or ""
+    local extra = {}
+    local blind = false
+    -- a run a signal ended has `code` 0
+    local killed = result.code == 124 or (result.signal ~= nil and result.signal ~= 0)
+    if result.code > 1 or killed then
+      local open_errors = not killed and M.rg_open_errors(result.stderr or "") or nil
+      extra = open_errors or {}
+      -- an I/O error that is not about one file, such as a folder that cannot be listed:
+      -- what lies below was not searched, whoever searches next
+      blind = not killed
+        and not open_errors
+        and (result.stderr or ""):find("%(os error %d+%)") ~= nil
+      if killed or (not stdout:find("%S") and not open_errors) then
+        notify.debug(
+          "ripgrep scan failed (code "
+            .. tostring(result.code)
+            .. "), falling back to the walk: "
+            .. vim.trim(result.stderr or "")
+        )
+        return cb(nil, blind)
+      end
+      notify.debug(
+        "ripgrep reported errors (code "
+          .. tostring(result.code)
+          .. "), using its hits: "
+          .. vim.trim(result.stderr or "")
+      )
     end
-  )
-  if not ok_spawn then return cb(nil) end
-  obj = spawned
-  if not exited then live_rg[obj] = true end
+    local files = {}
+    for line in stdout:gmatch("[^\r\n]+") do
+      files[#files + 1] = ftpath.literal(line)
+    end
+    for _, file in ipairs(extra) do
+      files[#files + 1] = file
+    end
+    cb(files, blind)
+  end)
+  if not started then return cb(nil) end
 end
 
 -- Candidates read per event-loop tick during the ripgrep-free walk. Each cycle
@@ -371,13 +380,19 @@ function M.new_session()
   return { listings = {}, blind = {}, warned = false }
 end
 
+---What a listing leaves out, and where it notes the folders it could not open.
+---@class FiletreeRefTreeWalk
+---@field prune table<string, boolean>
+---@field problems string[]
+
 ---@internal
 ---Whether any segment of the slash-separated `rel` is a pruned directory.
 ---@param rel string
+---@param prune table<string, boolean>
 ---@return boolean
-local function pruned(rel)
+local function pruned(rel, prune)
   for seg in rel:gmatch("[^/]+") do
-    if PRUNE_DIRS[seg] then return true end
+    if prune[seg] then return true end
   end
   return false
 end
@@ -390,12 +405,17 @@ local MAX_SUBMODULE_DEPTH = 8
 ---Every file under `dir` minus the pruned build and dependency folders: what
 ---the walk looks at when git cannot list `dir`.
 ---@param dir string
+---@param walk? FiletreeRefTreeWalk
 ---@return string[] files
 ---@return boolean blind  a folder could not be listed
-local function plain_listing(dir)
+local function plain_listing(dir, walk)
+  local prune = walk and walk.prune or PRUNE_DIRS
   local files, errors = ftfs.collect_recursive(dir, "files", function(name)
-    return PRUNE_DIRS[name] == true
+    return prune[name] == true
   end)
+  for _, err in ipairs(walk and errors or {}) do
+    walk.problems[#walk.problems + 1] = err:match("^(.+): [^:]*$") or err
+  end
   return files, errors ~= nil
 end
 
@@ -409,15 +429,16 @@ local git_listing
 ---@param abs string
 ---@param deadline integer  `vim.uv.hrtime()` deadline in nanoseconds
 ---@param depth integer  nesting level of the nested repository
+---@param walk? FiletreeRefTreeWalk
 ---@return string[] files
 ---@return boolean blind
-local function nested_listing(abs, deadline, depth)
+local function nested_listing(abs, deadline, depth, walk)
   local remaining = math.floor((deadline - M.clock()) / 1e6)
   if remaining > 0 then
-    local files, blind = git_listing(abs, remaining, depth, deadline)
+    local files, blind = git_listing(abs, remaining, depth, deadline, walk)
     if files then return files, blind == true end
   end
-  return plain_listing(abs)
+  return plain_listing(abs, walk)
 end
 
 ---@internal
@@ -435,9 +456,11 @@ end
 ---@param timeout integer  milliseconds
 ---@param depth? integer  nesting level, 0 for the root
 ---@param deadline? integer  shared `vim.uv.hrtime()` deadline (nanoseconds)
+---@param walk? FiletreeRefTreeWalk
 ---@return string[]|nil files
 ---@return boolean? blind  git or the plain walk of a nested repository could not open a folder
-function git_listing(root, timeout, depth, deadline)
+function git_listing(root, timeout, depth, deadline, walk)
+  local prune = walk and walk.prune or PRUNE_DIRS
   depth = depth or 0
   deadline = deadline or (M.clock() + timeout * 1e6)
   if vim.fn.isdirectory(root) ~= 1 or vim.fn.executable("git") == 0 then return nil end
@@ -460,14 +483,17 @@ function git_listing(root, timeout, depth, deadline)
   -- hides nothing
   local blind = false
   for dir in (res.stderr or ""):gmatch("could not open directory '(.-)'") do
-    if not pruned(dir) then blind = true end
+    if not pruned(dir, prune) then
+      blind = true
+      if walk then walk.problems[#walk.problems + 1] = base .. "/" .. dir:gsub("/+$", "") end
+    end
   end
   for entry in (res.stdout or ""):gmatch("[^%z]+") do
     -- `--stage` prefixes tracked entries with "<mode> <object> <stage><TAB>";
     -- untracked ones (`--others`) come bare.
     local mode, rel = entry:match("^(%d+) %x+ %d\t(.*)$")
     rel = rel or entry
-    if not seen[rel] and not pruned(rel) then
+    if not seen[rel] and not pruned(rel, prune) then
       seen[rel] = true
       local abs = (base .. "/" .. rel):gsub("/+$", "")
       -- A gitlink, or an untracked directory git lists as `dir/` because it
@@ -477,7 +503,7 @@ function git_listing(root, timeout, depth, deadline)
       local nested = mode == "160000" or (mode == nil and rel:sub(-1) == "/")
       if nested then
         if depth < MAX_SUBMODULE_DEPTH and vim.uv.fs_stat(abs .. "/.git") then
-          local files, nested_blind = nested_listing(abs, deadline, depth + 1)
+          local files, nested_blind = nested_listing(abs, deadline, depth + 1, walk)
           blind = blind or nested_blind
           for _, file in ipairs(files) do
             out[#out + 1] = file
@@ -494,6 +520,21 @@ end
 ---@internal
 ---`git_listing` for the specs (the deadline sharing is checked against a fake `M.clock`).
 M.git_listing = git_listing
+
+---@internal
+---Every file under `root`, as git lists it (`respect`, inside a work tree) or by a plain walk.
+---@param root string
+---@param timeout integer
+---@param respect boolean
+---@param walk FiletreeRefTreeWalk
+---@return string[] files
+function M.list_tree(root, timeout, respect, walk)
+  if respect then
+    local files = git_listing(root, timeout, 0, nil, walk)
+    if files then return files end
+  end
+  return (plain_listing(root, walk))
+end
 
 ---@internal
 ---Every file under `root` the walk may look at, listed once per session.

@@ -535,43 +535,6 @@ local function delete_assets(candidates, done)
   step()
 end
 
----Name the assets that are not offered, and why: linked from elsewhere, or not provably an orphan.
----@param kept FiletreeAssetCandidate[]
-local function report_kept(kept)
-  local referenced, reasons, by_reason = {}, {}, {}
-  for _, c in ipairs(kept) do
-    local why = c.keep_reason
-    if not why then
-      referenced[#referenced + 1] = c
-    else
-      if not by_reason[why] then
-        reasons[#reasons + 1] = why
-        by_reason[why] = {}
-      end
-      table.insert(by_reason[why], c)
-    end
-  end
-  if #referenced > 0 then
-    notify.info(
-      string.format(
-        "%d asset(s) still referenced elsewhere, left alone: %s",
-        #referenced,
-        table.concat(refs.assets.basenames(referenced), ", ")
-      )
-    )
-  end
-  for _, why in ipairs(reasons) do
-    notify.warn(
-      string.format(
-        "%d asset(s) kept, %s: %s",
-        #by_reason[why],
-        why,
-        table.concat(refs.assets.basenames(by_reason[why]), ", ")
-      )
-    )
-  end
-end
-
 ---Show the nice info+yes/no popup for a single path, THEN (once the user
 ---agrees) actually trash it and run any approved cleanup. When the file has
 ---incoming references, outgoing links to now-orphaned assets, or both, a
@@ -602,17 +565,11 @@ local function confirm_popup(path, cb, require_symlink)
   local function ref_count(n)
     return refs_lower_bound and ("at least " .. n) or tostring(n)
   end
-  ---@type FiletreeAssetCandidate[]?, FiletreeAssetCandidate[]?
-  local deletable_assets, kept_assets
+  ---@type FiletreeAssetCandidate[]?
+  local deletable_assets
 
   local function proceed()
     if pending > 0 or not incoming_refs or not deletable_assets then return end
-
-    -- An asset that qualifies (right root, right extension) but is still
-    -- linked from some OTHER surviving file, or could not be proven an orphan,
-    -- is never offered — but the user should still learn why an apparent orphan
-    -- wasn't offered, rather than silently seeing nothing.
-    report_kept(kept_assets)
 
     vim.uv.update_time()
     local late = vim.uv.now() - pressed > LATE_MS
@@ -830,7 +787,8 @@ local function confirm_popup(path, cb, require_symlink)
   end)
 
   refs.outgoing_assets(path, nil, function(candidates)
-    deletable_assets, kept_assets = refs.assets.split(candidates)
+    -- what is kept back, the engine has said by now (`assets.report_kept`)
+    deletable_assets = refs.assets.split(candidates)
     pending = pending - 1
     proceed()
   end)
