@@ -331,6 +331,13 @@ chooser — **Delete + remove refs** (blanks the dangling links to `REF!`),
 **Inspect first** (pick which ones), **Delete, keep refs**, **Cancel**.
 Backing out of the pick (`<Esc>`; in the quickfix fallback close the list or
 `:Filetree mdrefs cancel`) deletes nothing and brings the chooser back.
+The same chooser comes, without any dangling link, when assets would go with
+the file ([Cascade-delete-assets](#cascade-delete-assets)); **Inspect first**
+then lists them: `<CR>` ticks or unticks an asset and takes the action of the
+last two rows (**Trash file + n asset(s)**, **Back**), `<Esc>` leads back with
+nothing deleted, and the list takes no key for half a second after it opens.
+With `mode = "permanent"` it says **Delete permanently** and wants `delete`
+typed.
 Undoing such a delete with `U` restores the `REF!` markers along with the
 file. See [References](#references). For a large batch, the reference
 rewrite can still be in flight when `U` fires — undo does not wait for it.
@@ -548,6 +555,30 @@ Right before each asset goes it is compared with what was checked (`lstat`:
 type, file identity, size, times; and where the path leads). One that was
 rewritten or swapped while the question was open is left in place and named.
 A document that cannot be read offers no asset and says so.
+
+**Picking the assets one by one.** **Inspect first** in the delete dialog shows
+them as a checklist, after the reference picker where there are incoming
+references:
+
+```
+Trash Test.md: 2 assets
+  [x] assets/a.png
+  [x] assets/b.png
+   -  assets/c.png   kept: referenced by other.md
+   -  assets/d.png   kept: unsure, the reference search could not look everywhere: …
+  ----
+  Trash file + 2 asset(s)
+  Back
+```
+
+`<CR>` (or a double click) ticks or unticks an asset and takes the action of the
+two last rows; `j`/`k` move. A kept asset is only shown: the cursor passes over
+it. With nothing ticked the row reads **Trash file only**. **Back**, `<Esc>` and
+`q` lead back to the delete dialog with nothing deleted; closing the window
+cancels the delete. The list takes no key for half a second after it opens, so
+that typing ahead does not answer it. With `mode = "permanent"` it says **Delete
+permanently** and then wants `delete` typed. A ticked asset is compared with what
+was checked once more right before it goes. `on_delete = "auto"` shows no list.
 
 What nobody looks at cannot keep an asset: files outside the repository,
 linked folders and files ripgrep does not follow, installed packages and caches
