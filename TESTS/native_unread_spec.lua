@@ -49,4 +49,20 @@ vim.fn.delete(t.path("n/dir"), "rf")
 view:refresh()
 t.eq("a folder that was deleted goes", view:line_of(root .. "/dir"), nil)
 
+-- ── several readers of one folder ─────────────────────────────────────────────
+
+list.invalidate()
+local answered = false
+list.list(root, function()
+  error("first reader")
+end)
+list.list(root, function(entries)
+  answered = entries ~= nil
+end)
+vim.wait(1000, function()
+  return answered
+end, 5)
+t.eq("a reader that raises does not cost the next one its answer", answered, true)
+t.eq("... and its error is said", t.heard("first reader"), true)
+
 t.finish("native_unread_spec")
