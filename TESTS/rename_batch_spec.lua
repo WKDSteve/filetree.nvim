@@ -75,4 +75,39 @@ rename({ "deep/dir", "deep/dir/x.md", "deep/dir/z.md" }, { "ordner", "y.md", "z.
 t.eq("a folder and a file in it, both renamed", t.ls("deep/ordner"), { "y.md", "z.md" })
 t.eq("... and nothing failed", t.heard("Failed"), false)
 
+-- ── the buffer itself ─────────────────────────────────────────────────────────
+
+t.put("buf/one", { "1" })
+local first = open({ "buf/one" })
+vim.api.nvim_buf_set_lines(first, 2, -1, false, { "typed" })
+vim.cmd("wincmd p")
+local wins = #vim.api.nvim_list_wins()
+local ok, err = pcall(open, { "buf/one" })
+t.eq("opened again: no error", ok or err, true)
+t.eq("... the open one is shown, with its edits", {
+  vim.api.nvim_get_current_buf(),
+  vim.api.nvim_buf_get_lines(first, 2, -1, false),
+}, { first, { "typed" } })
+t.eq("... and no window is left behind", #vim.api.nvim_list_wins(), wins)
+vim.api.nvim_buf_delete(first, { force = true })
+
+if vim.fn.has("win32") == 0 then
+  t.put("nl/plain", { "" })
+  t.put("nl/two\nlines", { "" })
+  local opened, lines = select(2, pcall(open, { "nl/plain", "nl/two\nlines" }))
+  t.eq("a name with a line break is left out", lines, { "plain" })
+  if type(opened) == "number" then vim.api.nvim_buf_delete(opened, { force = true }) end
+end
+
+-- the question about the references is answered after the buffer was closed
+local refs = require("filetree.refs")
+local real_handle, finish = refs.handle_result, nil
+refs.handle_result = function(_, _, _, done)
+  finish = done
+end
+rename({ "buf/one" }, { "uno" })
+refs.handle_result = real_handle
+ok, err = pcall(finish, 0)
+t.eq("the buffer is gone when the references are done: no error", ok or err, true)
+
 t.finish("rename_batch_spec")
