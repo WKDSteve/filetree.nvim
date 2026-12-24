@@ -1629,7 +1629,12 @@ good instead — no shell, same libuv/Vim-builtin primitive the "Overwrite"
 paste resolution uses. Opt-in on purpose: a permanent delete has no
 `U`/history entry to fall back on, so the confirm dialog's wording changes to
 make that explicit ("Permanently delete (cannot be undone)?") rather than
-sharing the "Send to trash?" phrasing.
+sharing the "Send to trash?" phrasing. "Delete all at once" for several marked
+nodes then also wants `delete` typed.
+
+The question for several marked nodes has "Cancel" focused, and a second `d`
+pressed too quickly does not answer it: it ignores letters and digits for half
+a second, and no button of it is picked with `d`.
 
 On Windows, "delete all at once" for several marked nodes runs the whole batch
 through a single PowerShell process instead of spawning one per file —
