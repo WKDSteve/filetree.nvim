@@ -18,7 +18,8 @@ With [images.nvim](https://github.com/WKDSteve/images.nvim) installed,
 view.
 Files whose extension is in `features.preview.system_exts`
 (default `msg`, `eml`, `oft`, i.e. Outlook mails) go to the OS default app
-instead; `{}` turns that off.
+instead; `{}` turns that off. A `.msg` or `.oft` that is text (a ROS message
+file) opens in the editor: only a file with the header Outlook writes is a mail.
 
 In the editor-window mode a binary file, or a file larger than
 `features.preview.max_bytes` (default 1 MiB, `0` = no limit), is not loaded:

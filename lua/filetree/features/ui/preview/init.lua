@@ -180,16 +180,36 @@ local function is_pdf(path)
   return _PDF_EXTS[ext(path)] == 1
 end
 
+-- Outlook's `.msg` and `.oft` are OLE compound files; ROS message files are `.msg` too, and text.
+local OLE_EXTS = { msg = true, oft = true }
+local OLE_SIGNATURE = "\208\207\017\224\161\177\026\225" -- D0 CF 11 E0 A1 B1 1A E1
+
+---Whether a file starts with the OLE signature. One that cannot be read counts as such: the system application
+---reports the error.
+---@param path string
+---@return boolean
+local function is_ole(path)
+  local fd = io.open(path, "rb")
+  if not fd then return true end
+  local head = fd:read(#OLE_SIGNATURE)
+  fd:close()
+  return head == OLE_SIGNATURE
+end
+
 ---A file (not a folder that happens to be named `x.msg`) whose extension is in
----`system_exts`.
+---`system_exts`; a `.msg`/`.oft` only when Outlook wrote it, not a text file.
 local function is_system_ext(path)
   local wanted = _cfg.system_exts
   local e = ext(path)
   if type(wanted) ~= "table" or e == "" then return false end
   for _, want in ipairs(wanted) do
     if type(want) == "string" and want:gsub("^%.", ""):lower() == e then
-      -- The filesystem is asked only for a name that matched.
-      return vim.fn.isdirectory(path) ~= 1
+      -- The filesystem is asked only for a name that matched, and on a key, not while the tree is drawn: one stat
+      -- and, for a mail, eight bytes of the file. Only of a regular one, a pipe would block.
+      local stat = uv.fs_stat(path)
+      if not stat then return true end
+      if stat.type == "directory" then return false end
+      return not OLE_EXTS[e] or stat.type ~= "file" or is_ole(path)
     end
   end
   return false
