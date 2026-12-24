@@ -2727,6 +2727,54 @@ do
   package.loaded["filetree.features.fileops.trash"] = nil
 end
 
+-- ── refs_picker: backing out of the quickfix list ────────────────────────────
+-- Cancelled or closed, the caller hears of it, once; what it was asked for has not run, and a second go works.
+do
+  local tmp = (TMP_ROOT .. "/units-refs-picker-cancel"):gsub("\\", "/")
+  vim.fn.mkdir(tmp, "p")
+  local file = tmp .. "/a.md"
+  vim.fn.writefile({ "one", "two" }, file)
+  local picker = require("filetree.util.refs_picker")
+  local confirmed, cancelled = 0, 0
+  local function pick()
+    confirmed, cancelled = 0, 0
+    picker.pick(
+      { { file = file, line = 1, display = "one" } },
+      { prefer = "quickfix" },
+      function(kept)
+        confirmed = confirmed + #kept
+      end,
+      function()
+        cancelled = cancelled + 1
+      end
+    )
+  end
+  ---@param want string
+  local function outcome(want)
+    vim.wait(1000, function()
+      return confirmed + cancelled > 0
+    end, 10)
+    vim.wait(50) -- nor a second time
+    eq(
+      want,
+      confirmed .. " confirmed, " .. cancelled .. " cancelled",
+      want:match("%d confirmed, %d cancelled")
+    )
+  end
+
+  pick()
+  picker.qf_cancel()
+  outcome("refs_picker: `mdrefs cancel` -> 0 confirmed, 1 cancelled")
+  pick()
+  vim.cmd("cclose")
+  outcome("refs_picker: the list closed -> 0 confirmed, 1 cancelled")
+  picker.qf_confirm()
+  outcome("refs_picker: `mdrefs confirm` after that -> 0 confirmed, 1 cancelled")
+  pick()
+  picker.qf_confirm()
+  outcome("refs_picker: a second go, confirmed -> 1 confirmed, 0 cancelled")
+end
+
 -- ── trash: cascade-delete-assets — orphaned asset offered and deleted ───────
 -- Step 3 of the cascade-delete-assets feature: a markdown file that links
 -- to an image under assets/ which nothing else references has no INCOMING
