@@ -1865,7 +1865,9 @@ one-liner if a future nui release fixes this upstream.
 
 `:checkhealth filetree` lists under "adapter gaps" every enabled feature (or
 part of one) that does nothing on the active adapter, with the adapter method
-it lacks.
+it lacks. The list follows the adapter contract: a test fails when an optional
+method of the contract is neither tied to a feature nor marked as one that can
+be missing.
 
 Config: `opts.features.tree_integrity` — `enabled` (default true), `silent`
         (true — set false to get a debug note whenever a corrupt subtree is

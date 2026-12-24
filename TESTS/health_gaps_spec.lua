@@ -37,6 +37,11 @@ local function names(list)
 end
 
 local full = {
+  hl_groups = {},
+  toggle_at = noop,
+  collapse_all = noop,
+  set_sort = noop,
+  get_sort = noop,
   get_node_at_line = noop,
   redraw = noop,
   sign_node = noop,
@@ -52,8 +57,19 @@ check(
   names(linkless)
 )
 
+---@return table<string, true>
+local function registry_names()
+  local out = {}
+  for _, list in pairs(require("filetree.features").by_category()) do
+    for _, name in ipairs(list) do
+      out[name] = true
+    end
+  end
+  return out
+end
+
 local flat = gaps.of({}, all, function()
-  return { icon = "*" }
+  return { icon = "*", highlights_isolate = true, collapse_on_toggle = true }
 end)
 check("an adapter without the methods has one per entry", #flat == #gaps.NEEDS, names(flat))
 check("a missing method is named", flat[1].missing[1] == "get_node_at_line")
@@ -63,6 +79,42 @@ end) == 0)
 check("no icon configured, no gap for it", not names(gaps.of({}, all, function()
   return { icon = "" }
 end)):find("current_hl", 1, true))
+
+-- the contract: every optional field is in one of the two tables, and they name no other
+local optional = {}
+do
+  local in_class = false
+  for _, line in ipairs(vim.fn.readfile(root .. "/lua/filetree/@types/adapter.lua")) do
+    if line:find("^%-%-%-@class ") then in_class = line:find("FiletreeAdapter%f[%W]") ~= nil end
+    if line:find("^%-%-%-@alias ") then in_class = false end
+    local field = in_class and line:match("^%-%-%-@field ([%w_]+)%?")
+    if field then optional[field] = true end
+  end
+end
+check("the contract was read", vim.tbl_count(optional) > 15, tostring(vim.tbl_count(optional)))
+local classified = {}
+for field in pairs(gaps.FALLBACK) do
+  classified[field] = "FALLBACK"
+end
+for _, need in ipairs(gaps.NEEDS) do
+  for _, field in ipairs(need.needs) do
+    check(field .. " is not in both tables", classified[field] ~= "FALLBACK")
+    classified[field] = "NEEDS"
+  end
+end
+for field in pairs(optional) do
+  check(
+    field .. " of the contract is a gap (NEEDS) or has a way without it (FALLBACK)",
+    classified[field] ~= nil
+  )
+end
+for field, where in pairs(classified) do
+  check(field .. " (" .. where .. ") is an optional field of the contract", optional[field] == true)
+end
+local known = registry_names()
+for _, need in ipairs(gaps.NEEDS) do
+  check(need.feature .. " is a feature", known[need.feature] == true)
+end
 
 -- every guard of a feature on one of these methods is in the table
 local methods = {}

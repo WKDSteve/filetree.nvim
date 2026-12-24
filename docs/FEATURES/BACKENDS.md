@@ -933,4 +933,5 @@ one-liner if a future nui release fixes this upstream.
 - **Scope:** neo-tree adapter only (no other adapter uses nui); patched on the first tree buffer, so a session that never opens a tree never loads nui for it
 
 `:checkhealth filetree` lists under "adapter gaps" every enabled feature (or part of one) that does nothing on the active
-adapter, with the adapter method it lacks.
+adapter, with the adapter method it lacks. The list follows the adapter contract: a test fails when an optional method
+of the contract is neither tied to a feature nor marked as one that can be missing.
