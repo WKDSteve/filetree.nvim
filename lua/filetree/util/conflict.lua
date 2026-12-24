@@ -4,8 +4,14 @@
 ---@description
 ---   local conflict = require("filetree.util.conflict")
 ---   conflict.exists(p)                                  -- file or directory
----   conflict.remove_existing(p)                         -- for "Overwrite"
+---   conflict.replace(p, write)                          -- for "Overwrite"
+---   conflict.remove_existing(p)                         -- delete for good
 ---   conflict.unique_name(dir, "a.txt", claimed, false)  -- for "Keep both"
+
+-- The same retry on a Windows sharing lock as `util.mutate`, without its `FiletreeChanged` event: the
+-- entry set aside is nothing a view should hear of.
+local fsops = require("lib.nvim.cross.fs.mutate")
+local release = require("filetree.util.release")
 
 local M = {}
 
@@ -25,13 +31,55 @@ function M.exists(path)
 end
 
 ---Delete an existing destination (file or directory tree) with libuv/Vim
----builtins — the "Overwrite" resolution's prep step, run just before the
----copy/move that replaces it. No shell involved.
+---builtins. No shell involved. For "Overwrite" use `M.replace`.
 ---@param path string
 ---@return boolean ok
 function M.remove_existing(path)
   if vim.fn.isdirectory(path) == 1 then return vim.fn.delete(path, "rf") == 0 end
   return vim.fn.delete(path) == 0
+end
+
+---Put something in the place of the existing `dst` -- the "Overwrite" resolution. The old entry is
+---set aside under a name beside it and only deleted once `write` succeeded. When `write` fails (the
+---source is gone or unreadable, the disk is full, a lock) it comes back, and what `write` left half
+---done is removed: "Overwrite" agreed to a replacement, not to losing the file.
+---@param dst string  exists (`M.exists`)
+---@param write fun(): boolean?, string?  copy or move onto `dst`; may raise
+---@return boolean ok
+---@return string? err
+function M.replace(dst, write)
+  local aside = ("%s.replaced-%d-%d"):format(dst, vim.uv.os_getpid(), vim.uv.hrtime())
+  local resumes = {}
+  local freed, why = fsops.rename_file(dst, aside, {
+    on_retry = function()
+      local _, resume = release.path(dst)
+      resumes[#resumes + 1] = resume
+    end,
+  })
+  local ok, err = false, nil
+  if not freed then
+    err = "could not clear the existing target: " .. tostring(why)
+  else
+    local ran, res, reason = pcall(write)
+    ok = ran and res == true
+    if not ok then err = tostring(ran and reason or res) end
+  end
+  if ok then
+    if not M.remove_existing(aside) then
+      local notify = require("filetree.util.notify").create("[filetree]")
+      notify.warn("Replaced, but the old version could not be deleted: " .. aside)
+    end
+  elseif freed then
+    if M.exists(dst) then M.remove_existing(dst) end
+    local back, back_err = fsops.rename_file(aside, dst)
+    if not back then
+      err = ("%s; the old version is at %s (%s)"):format(err, aside, tostring(back_err))
+    end
+  end
+  for _, resume in ipairs(resumes) do
+    resume()
+  end
+  return ok, err
 end
 
 ---First `name (N).ext` that collides with neither an existing path in `dir`

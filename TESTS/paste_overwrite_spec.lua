@@ -58,4 +58,46 @@ if vim.fn.has("win32") == 0 then
   end
 end
 
+-- ── nothing arrives: the old file stays ───────────────────────────────────────
+
+local function gone(rel)
+  return function()
+    vim.fn.delete(t.path(rel), "rf")
+  end
+end
+t.put("from/a.txt", { "NEW" })
+t.put("to/a.txt", { "OLD" })
+paste("copy", "from/a.txt", "to", "Overwrite", gone("from/a.txt"))
+t.eq("copy of a file that is gone: the target stays", t.cat("to/a.txt"), "OLD")
+t.put("from/a.txt", { "NEW" })
+paste("cut", "from/a.txt", "to", "Overwrite", gone("from/a.txt"))
+t.eq("cut of a file that is gone: the target stays", t.cat("to/a.txt"), "OLD")
+
+-- the folder to be replaced holds what is being moved
+t.put("n/d/d/inner", { "IN" })
+paste("cut", "n/d/d", "n", "Overwrite")
+t.eq("a folder over the one it lies in: nothing is lost", t.cat("n/d/d/inner"), "IN")
+
+t.put("from/a.txt", { "NEW" })
+paste("copy", "from/a.txt", "to", "Overwrite")
+t.eq("Overwrite replaces", t.cat("to/a.txt"), "NEW")
+t.eq("... and leaves nothing beside it", t.ls("to"), { "a.txt" })
+
+local move = require("filetree.features.fileops.move")
+move.setup({ enabled = true, use_safety = false, keymap = false }, t.adapter)
+t.put("to/a.txt", { "OLD" })
+t.answer = "Overwrite"
+t.at("from/a.txt")
+local mutate = require("filetree.util.mutate")
+local real_move = mutate.move
+mutate.move = function()
+  return false, "EACCES: permission denied"
+end
+move.move(t.path("to"))
+mutate.move = real_move
+t.eq("move that fails: the target stays", t.cat("to/a.txt"), "OLD")
+move.move(t.path("to"))
+t.eq("move with Overwrite replaces", t.cat("to/a.txt"), "NEW")
+t.eq("... and leaves nothing beside it either", t.ls("to"), { "a.txt" })
+
 t.finish("paste_overwrite_spec")

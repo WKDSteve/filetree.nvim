@@ -16,7 +16,7 @@
 ---     resolution would `delete(dst, "rf")` first — and `dst` resolves to the
 ---     copy's own source, so it deletes the very thing being copied.
 ---     `resolve()` gives the user a way out (auto-number / new name / cancel)
----     and callers must gate `conflict.remove_existing` behind `is_alias()`.
+---     and callers must gate `conflict.replace` behind `is_alias()`.
 ---
 ---   local cc = require("filetree.util.case_clash")
 ---   cc.is_alias(src, dst)          -- dst is just src seen through case-folding
