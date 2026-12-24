@@ -266,7 +266,9 @@ local function start(item)
       Q.running = Q.running - 1
       _pending[path] = nil
       local bytes
-      if result.code == 0 then
+      -- `du` ends with 1 when it could not enter a folder further down, and has the sum of the rest all
+      -- the same: that is the size. Killed on the way (a signal) it has none.
+      if (result.signal or 0) == 0 then
         local out = result.stdout or ""
         if vim.fn.has("win32") == 1 then
           bytes = tonumber(vim.trim(out))
@@ -275,10 +277,10 @@ local function start(item)
           bytes = kib and (kib * 1024) or nil
         end
       end
-      if bytes then
-        cache_set(path, fmt_bytes(bytes))
-        request_render()
-      end
+      -- No size is an answer as well, kept for as long as one: asked for again with every redraw, the
+      -- same folder would start one process after the other.
+      cache_set(path, bytes and fmt_bytes(bytes) or "")
+      request_render()
       if #Q.list > 0 then schedule_pump(0) end
       item.callback(bytes)
     end)
@@ -421,7 +423,7 @@ function M._render()
         end
       end
 
-      if size_str then
+      if size_str and size_str ~= "" then
         pcall(vim.api.nvim_buf_set_extmark, bufnr, _ns, linenr, -1, {
           virt_text = { { " " .. size_str, _cfg.hl_group } },
           virt_text_pos = "eol",
