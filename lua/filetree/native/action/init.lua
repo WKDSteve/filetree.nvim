@@ -65,6 +65,18 @@ function M.activate(view, mode)
   require("filetree.native").open_node(view, row.node, mode)
 end
 
+---What of a sparse checkout the node under the cursor stands for: the hidden entry itself, or a
+---folder on disk something is left out of.
+---@param node table
+---@return Filetree.Sparse.Entry|nil
+local function left_out(node)
+  if node.kind == "hidden" then return node.data.hidden end
+  if node.kind == "dir" and node.path then
+    return require("filetree.native.sparse").partly(node.path)
+  end
+  return nil
+end
+
 ---`h`: close the folder under the cursor, or go to the folder the entry lies in.
 ---@param view Filetree.View
 local function close_or_parent(view)
@@ -97,6 +109,32 @@ end
 ---@return Filetree.View
 local function view_of(ctx)
   return ctx.tree --[[@as Filetree.View]]
+end
+
+---Only in a tree that shows such an entry: everywhere else its key is not touched.
+---@return Filetree.Action
+local function checkout_action()
+  local key = require("filetree.native.sparse").options().key
+  return {
+    name = "sparse_checkout",
+    on_hidden = true,
+    key = type(key) == "string" and key ~= "" and key or nil,
+    desc = "Check the folder out again that the sparse checkout leaves out (asks first)",
+    mutates = true,
+    when = function(node)
+      return left_out(node) ~= nil
+    end,
+    run = function(_, ctx)
+      -- the entry under the cursor, whatever is marked: one folder, one question
+      local row = view_of(ctx):current()
+      local entry = row and left_out(row.node)
+      if not row or not entry then return end
+      require("filetree.native.sparse.checkout").ask(
+        entry,
+        row.node.kind == "dir" or row.node.data.is_dir == true
+      )
+    end,
+  }
 end
 
 ---The key of `cycle_width` (option `native.width_key`): "e" by default, `false` or "" for none.
@@ -594,6 +632,7 @@ function M.sync(view)
   end
   view._foreign = foreign
   t:remove_origin("feature")
+  if view._has_hidden and not t:get("sparse_checkout") then t:add(checkout_action(), "builtin") end
   -- which feature and which of its actions a key is, and whether it changes files: written on the
   -- entry, so that every reader of the table finds it there
   local named = require("filetree.native.action.features").keys(buf)
