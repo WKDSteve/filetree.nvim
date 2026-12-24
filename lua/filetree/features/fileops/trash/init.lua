@@ -30,6 +30,8 @@
 --- deleted points at, under a configured assets folder — offered for
 --- cascade-deletion when nothing else still references them). Neither exists for a
 --- multi-item "delete all at once" batch, same as before this feature.
+--- "Inspect first" goes through the refs (the picker, where there are any) and then the assets
+--- (`trash.asset_picker`, a checklist, unless `refs.outgoing_assets.on_delete = "auto"`).
 --- An asset that is not a proven orphan (the search was cut short, a file or folder could not be read, a link leads
 --- outside the assets folder) is kept and named with the reason, in "auto" mode too; one that changed after it was
 --- checked is left where it is.
@@ -63,6 +65,7 @@ local confirm_choice = require("filetree.util.confirm_choice")
 local confirm_typed = require("filetree.util.confirm_typed")
 local ui_confirm = require("filetree.util.confirm")
 local refs_picker = require("filetree.util.refs_picker")
+local asset_picker = require("filetree.features.fileops.trash.asset_picker")
 -- References that would dangle once the file is gone (markdown links only —
 -- see refs.for_delete), AND assets the file itself links out to that would be
 -- orphaned by its deletion (refs.outgoing_assets). This feature decides what to
@@ -596,6 +599,9 @@ local function confirm_popup(path, cb, require_symlink)
   end
   ---@type FiletreeAssetCandidate[]?
   local deletable_assets
+  ---@type FiletreeAssetCandidate[]  assets that stay; shown in the checklist
+  local kept_assets = {}
+  local title_bar = is_permanent() and " Delete permanently " or " Trash "
 
   local function proceed()
     if pending > 0 or not incoming_refs or not deletable_assets then return end
@@ -607,7 +613,7 @@ local function confirm_popup(path, cb, require_symlink)
 
     if not has_refs and not has_assets then
       ui_confirm({
-        title = " Trash ",
+        title = title_bar,
         unprompted = late,
         body = info_body(path),
         question = confirm_question(path),
@@ -641,7 +647,7 @@ local function confirm_popup(path, cb, require_symlink)
 
     ---@internal
     ---Trash `path` itself FIRST, and only once that actually succeeded,
-    ---rewrite `refs_to_apply` (if any) and delete every approved asset (if
+    ---rewrite `refs_to_apply` (if any) and delete the `assets` (if
     ---any). Primary-first, on purpose: an asset is only truly orphaned, and
     ---an incoming ref only truly dangling, once the file that made it so is
     ---actually gone — not merely approved for deletion. Doing cleanup before
@@ -650,10 +656,11 @@ local function confirm_popup(path, cb, require_symlink)
     ---deleted and refs rewritten out from under a file that was still sitting
     ---there, unchanged, pointing at them.
     ---@param refs_to_apply FiletreeRef[]
+    ---@param assets FiletreeAssetCandidate[]
     ---@param done fun(ok: boolean, gone: boolean?)
-    local function trash_then_cleanup(refs_to_apply, done)
+    local function trash_then_cleanup(refs_to_apply, assets, done)
       -- the file and the assets that go with it are one delete for `U`
-      local group = has_assets and not _cfg.dry_run and undo.new_group() or nil
+      local group = #assets > 0 and not _cfg.dry_run and undo.new_group() or nil
       local lost = {} -- deleted for good: there is nothing `U` could bring back
       local function trashed(deleted, gone)
         if not group or not (gone or is_permanent()) then return end
@@ -664,8 +671,8 @@ local function confirm_popup(path, cb, require_symlink)
         if not ok then return done(false) end -- do_trash already notified the error
         trashed(path, gone)
         local function after_refs()
-          if has_assets then
-            delete_assets(deletable_assets, group, trashed, function()
+          if #assets > 0 then
+            delete_assets(assets, group, trashed, function()
               if #lost > 0 then
                 local names = vim.tbl_map(function(p)
                   return (require("filetree.util.path").relative(p):gsub("%c", "?"))
@@ -732,6 +739,49 @@ local function confirm_popup(path, cb, require_symlink)
     -- separate toggles, not one chooser -- a real follow-up, not this step.
     local ref_wants_ask = has_refs and refs.mode("delete") == "ask"
     local asset_wants_ask = has_assets and refs.outgoing_assets_mode() == "ask"
+    -- Whether "Inspect first" leads to the checklist of the assets; "auto" means they are not asked about.
+    local has_list = refs.outgoing_assets_mode() == "ask" and (has_assets or #kept_assets > 0)
+
+    ---@internal
+    ---The checklist of the assets, where there is one; then the delete with what stayed ticked.
+    ---@param refs_to_apply FiletreeRef[]
+    local function inspect_assets(refs_to_apply)
+      if not has_list then return trash_then_cleanup(refs_to_apply, deletable_assets, cb) end
+      asset_picker.open({
+        doc = path,
+        assets = deletable_assets,
+        kept = kept_assets,
+        permanent = is_permanent(),
+        on_confirm = function(chosen)
+          if not is_permanent() or _cfg.dry_run then
+            return trash_then_cleanup(refs_to_apply, chosen, cb)
+          end
+          -- no `U`: typed, as for "Delete all at once"
+          local what, it = name, "it"
+          if #chosen > 0 then
+            what, it = ("%s and %d asset(s)"):format(name, #chosen), "them"
+          end
+          confirm_typed(
+            ("Delete %s for good? U cannot bring %s back."):format((what:gsub("%c", "?")), it),
+            "delete",
+            function(yes)
+              if yes then
+                trash_then_cleanup(refs_to_apply, chosen, cb)
+              else
+                cb(false)
+              end
+            end
+          )
+        end,
+        on_back = function()
+          confirm_popup(path, cb, require_symlink)
+        end,
+        on_cancel = function()
+          cb(false)
+        end,
+      })
+    end
+
     if not ref_wants_ask and not asset_wants_ask then
       local parts = {}
       if has_refs then
@@ -742,13 +792,13 @@ local function confirm_popup(path, cb, require_symlink)
         parts[#parts + 1] = string.format("%d asset(s) will be deleted", #deletable_assets)
       end
       ui_confirm({
-        title = " Trash ",
+        title = title_bar,
         unprompted = late,
         body = info_body(path),
         question = confirm_question(path, string.format(" (%s)", table.concat(parts, "; "))),
         on_choice = function(yes)
           if yes then
-            trash_then_cleanup(incoming_refs, cb)
+            trash_then_cleanup(incoming_refs, deletable_assets, cb)
           else
             cb(false)
           end
@@ -764,7 +814,12 @@ local function confirm_popup(path, cb, require_symlink)
     if has_assets then
       title_parts[#title_parts + 1] = string.format("%d asset(s)", #deletable_assets)
     end
-    local title = string.format("Trash %s (%s found)", name, table.concat(title_parts, ", "))
+    local title = string.format(
+      "%s %s (%s found)",
+      is_permanent() and "Delete permanently" or "Trash",
+      name,
+      table.concat(title_parts, ", ")
+    )
 
     -- Labels adapt to what was actually found, rather than a fixed fifth
     -- branch, so a ref-only or asset-only delete keeps reading exactly like
@@ -782,34 +837,37 @@ local function confirm_popup(path, cb, require_symlink)
       keep_label = "Delete, keep assets"
     end
 
-    -- "Inspect first" only ever selects among INCOMING refs (unchanged from
-    -- before this feature) — a second, asset-specific picker is a follow-up,
-    -- not part of wiring this into the existing dialog. It's left out of the
-    -- option list entirely for an asset-only delete, where there is nothing
-    -- incoming to inspect.
+    -- "Inspect first" walks through what there is to pick from: the incoming refs, then the assets.
     local options = { delete_label }
-    if has_refs then options[#options + 1] = "Inspect first" end
+    if has_refs or has_list then options[#options + 1] = "Inspect first" end
     options[#options + 1] = keep_label
     options[#options + 1] = "Cancel"
 
     confirm_choice(title, options, function(choice)
       if choice == delete_label then
-        trash_then_cleanup(incoming_refs, cb)
+        trash_then_cleanup(incoming_refs, deletable_assets, cb)
       elseif choice == "Inspect first" then
+        if not has_refs then return inspect_assets(incoming_refs) end
+        local assets_note = ""
+        if has_list then
+          assets_note = " (the assets come next)"
+        elseif has_assets then
+          assets_note = string.format(" (%d asset(s) will also be cleaned up)", #deletable_assets)
+        end
         refs_picker.pick(
           incoming_refs,
           {
             prefer = refs.config().picker,
-            title = "References to " .. name .. (has_assets and string.format(
-              " (%d asset(s) will also be cleaned up)",
-              #deletable_assets
-            ) or ""),
+            title = "References to " .. name .. assets_note,
           },
           function(selected)
-            -- Selecting zero refs to update still cascades the approved
-            -- assets: "Inspect first" is selectivity over WHICH refs get
-            -- rewritten, not an opt-out of the asset cleanup.
-            trash_then_cleanup(selected, cb)
+            -- Selecting zero refs to update still goes on to the assets: which refs are rewritten says
+            -- nothing about them.
+            if not has_list then return trash_then_cleanup(selected, deletable_assets, cb) end
+            -- later: the picker is still closing its own windows
+            vim.schedule(function()
+              inspect_assets(selected)
+            end)
           end,
           function()
             confirm_popup(path, cb, require_symlink)
@@ -833,7 +891,7 @@ local function confirm_popup(path, cb, require_symlink)
 
     refs.outgoing_assets(path, nil, function(candidates)
       -- what is kept back, the engine has said by now (`assets.report_kept`)
-      deletable_assets = refs.assets.split(candidates)
+      deletable_assets, kept_assets = refs.assets.split(candidates)
       pending = pending - 1
       proceed()
     end)

@@ -1,0 +1,501 @@
+-- Test code: when something here comes back nil this file must crash and name it.
+---@diagnostic disable: need-check-nil
+-- TESTS/trash_asset_picker_spec.lua -- "Inspect first" lists the assets of a document and the ticked ones go with
+-- it. Real keys in a child editor with a UI, the real `d` of a tree buffer and the real dialogs. The trash is a
+-- folder of the spec: nothing reaches the one of the machine, and what is deleted for good lies in the spec's own
+-- temporary folder.
+--
+--   nvim --clean --headless -u NONE -l TESTS/trash_asset_picker_spec.lua
+
+local t =
+  dofile(vim.fn.fnamemodify(debug.getinfo(1, "S").source:sub(2), ":p:h") .. "/fake_tree.lua")
+
+local child = vim.fn.jobstart(
+  { vim.v.progpath, "--embed", "--clean", "-u", "NONE", "-n", "-i", "NONE" },
+  { rpc = true }
+)
+local function lua(code, ...)
+  return vim.rpcrequest(child, "nvim_exec_lua", code, { ... })
+end
+local function keys(text)
+  vim.rpcrequest(child, "nvim_input", text)
+  vim.wait(30) -- taken before the next look
+end
+---Wait until `code` is true in the child.
+local function wait(code, what)
+  local ok = vim.wait(10000, function()
+    return lua("return " .. code)
+  end, 10)
+  assert(ok, "never happened: " .. (what or code) .. "\n" .. lua("return _G.said_all()"))
+end
+vim.rpcrequest(child, "nvim_ui_attach", 110, 30, { rgb = true })
+vim.rpcrequest(child, "nvim_set_option_value", "runtimepath", vim.o.runtimepath, {})
+vim.fn.mkdir(t.path("bin"), "p")
+
+lua(
+  [[
+    local bin = ...
+    _G.said = {}
+    vim.notify = function(msg) _G.said[#_G.said + 1] = tostring(msg) end
+    _G.said_all = function() return table.concat(_G.said, "\n") end
+    local n = 0
+    local function into_bin(path)
+      n = n + 1
+      local ok = vim.uv.fs_rename(path, bin .. "/" .. n .. "-" .. vim.fs.basename(path))
+      return { ok = ok == true }
+    end
+    package.loaded["filetree.features.fileops.trash.platform"] = {
+      available = function() return true end,
+      send = function(path, cb) cb(into_bin(path)) end,
+    }
+    package.loaded["filetree.features.fileops.trash.guard"] = {
+      counts_links = function() return true end,
+      send = function(paths, cb) cb(vim.tbl_map(into_bin, paths)) end,
+    }
+    local ft = require("filetree")
+    ft.register_adapter(setmetatable({
+      name = "picker-spec",
+      filetypes = { "fake-tree" },
+      is_available = function() return true end,
+      get_current_node = function() return _G.node end,
+      get_winid = function() return nil end,
+      refresh = function() return true end,
+    }, { __index = function() return function() return false end end }))
+    _G.configure = function(mode, on_delete)
+      ft.setup({
+        adapter = "picker-spec",
+        deps_popup = false,
+        refs = { picker = "quickfix", outgoing_assets = { enabled = true, on_delete = on_delete } },
+        features = { trash = { enabled = true, confirm = true, mode = mode } },
+      })
+      -- `d` is bound as a tree buffer attaches: a new one for the new setup
+      vim.cmd("silent! %bwipeout!")
+      vim.cmd("enew")
+      vim.bo.buftype = "nofile"
+      vim.bo.filetype = "fake-tree"
+      _G.tree = vim.api.nvim_get_current_win()
+    end
+    _G.floats = function()
+      return #vim.tbl_filter(function(w)
+        return vim.api.nvim_win_get_config(w).relative ~= ""
+      end, vim.api.nvim_list_wins())
+    end
+    _G.list_open = function() return vim.bo.filetype == "filetree-asset-picker" end
+    _G.dialog_open = function() return vim.bo.filetype == "lib-kit-confirm" end
+    _G.lines = function() return vim.api.nvim_buf_get_lines(0, 0, -1, false) end
+    _G.text = function() return table.concat(_G.lines(), "\n") end
+    _G.here = function() return vim.api.nvim_get_current_line() end
+    _G.title = function()
+      local out = {}
+      for _, chunk in ipairs(vim.api.nvim_win_get_config(0).title or {}) do out[#out + 1] = chunk[1] end
+      return table.concat(out)
+    end
+    _G.configure("trash", "ask")
+  ]],
+  t.path("bin")
+)
+
+local function past_grace()
+  vim.wait(600)
+end
+
+---A project `name`: `Test.md` with the assets `a.png` and `b.png`, and whatever `extra` puts there.
+---@param name string
+---@param links string[]?  asset names the document links to
+local function project(name, links)
+  t.put(name .. "/.luarc.json", { "{}" })
+  local lines = { "# Test" }
+  for _, asset in ipairs(links or { "a.png", "b.png" }) do
+    t.put(name .. "/assets/" .. asset, { asset })
+    lines[#lines + 1] = "![x](assets/" .. asset .. ")"
+  end
+  t.put(name .. "/Test.md", lines)
+end
+
+local function there(rel)
+  return vim.uv.fs_stat(t.path(rel)) ~= nil
+end
+
+---`d` on the document of `name`; returns with the question open and past its half second.
+local function press_d(name)
+  lua(
+    [[local path = ...
+      for _, w in ipairs(vim.api.nvim_list_wins()) do
+        if vim.api.nvim_win_get_config(w).relative ~= "" then vim.api.nvim_win_close(w, true) end
+      end
+      vim.api.nvim_set_current_win(_G.tree)
+      _G.said = {}
+      _G.node = { path = path, name = vim.fs.basename(path), type = "file" }]],
+    t.path(name .. "/Test.md")
+  )
+  keys("d")
+  wait("_G.dialog_open()", "the question of `d`")
+  past_grace()
+end
+
+---`d`, then "Inspect first"; returns once the list is there (within its half second).
+local function open_list(name)
+  press_d(name)
+  keys("i")
+  wait("_G.list_open()", "the list of the assets")
+end
+
+---Put the cursor of the list on the line that holds `text`, by `j` and `k`.
+local function on(text)
+  for _, key in ipairs({ "j", "k" }) do
+    for _ = 1, 200 do
+      if lua("return _G.here():find(..., 1, true) ~= nil", text) then return end
+      keys(key)
+    end
+  end
+  error("no line with " .. text .. ":\n" .. lua("return _G.text()"))
+end
+
+local function closed()
+  wait("_G.floats() == 0", "every float closed")
+  vim.wait(100)
+end
+
+---Wait for the closing line of a delete.
+local function deleted()
+  wait([[_G.said_all():find("to trash", 1, true) ~= nil
+    or _G.said_all():find("Permanently deleted", 1, true) ~= nil]])
+  closed()
+end
+
+-- ── two assets, one unticked ──────────────────────────────────────────────────
+project("one")
+press_d("one")
+t.eq(
+  '"Inspect first" is offered without any incoming reference',
+  lua([[return _G.text():find("Inspect first", 1, true) ~= nil]]),
+  true
+)
+keys("i")
+wait("_G.list_open()")
+t.eq("title", lua("return vim.trim(_G.title())"), "Trash Test.md: 2 assets")
+t.eq("the list", lua("return _G.lines()"), {
+  "  [x] assets/a.png",
+  "  [x] assets/b.png",
+  "  ----",
+  "  Trash file + 2 asset(s)",
+  "  Back",
+})
+t.eq("the cursor starts on the first asset", lua("return _G.here()"), "  [x] assets/a.png")
+
+-- keys typed as it opens: none of them is taken (one at a time, so that a key that is taken shows)
+keys("<CR>")
+t.eq("<CR> as the list opens: nothing unticked", lua("return _G.here()"), "  [x] assets/a.png")
+keys("j")
+t.eq("`j` as it opens: not moved", lua("return _G.here()"), "  [x] assets/a.png")
+keys("<Esc>")
+t.eq("<Esc> as it opens: still there", lua("return _G.list_open()"), true)
+past_grace()
+keys("j")
+keys("<CR>")
+t.eq("<CR> unticks", lua("return _G.here()"), "  [ ] assets/b.png")
+t.eq("... and the counter follows", lua("return _G.lines()[4]"), "  Trash file + 1 asset(s)")
+keys("<CR>")
+keys("<CR>")
+t.eq("... as often as pressed", lua("return _G.here()"), "  [ ] assets/b.png")
+keys("j")
+t.eq("`j` passes over the separator", lua("return _G.here()"), "  Trash file + 1 asset(s)")
+keys("<CR>")
+deleted()
+t.eq(
+  "the document and the ticked asset are gone, the other one stays",
+  { there("one/Test.md"), there("one/assets/a.png"), there("one/assets/b.png") },
+  { false, false, true }
+)
+
+-- ── typed ahead of the list, in one go with the answer before it ───────────────
+project("ahead")
+press_d("ahead")
+keys("i<CR>jj<CR><Esc>")
+wait("_G.list_open()", "the list after keys typed ahead")
+vim.wait(150)
+t.eq(
+  "typed ahead of the list: none of it is taken",
+  { lua("return _G.here()"), lua("return _G.lines()[4]"), there("ahead/Test.md") },
+  { "  [x] assets/a.png", "  Trash file + 2 asset(s)", true }
+)
+
+-- ── nothing ticked ────────────────────────────────────────────────────────────
+project("none")
+open_list("none")
+past_grace()
+keys("<CR>")
+keys("j<CR>")
+t.eq("all unticked: the line says so", lua("return _G.lines()[4]"), "  Trash file only")
+on("Trash file only")
+keys("<CR>")
+deleted()
+t.eq(
+  "... and only the document goes",
+  { there("none/Test.md"), there("none/assets/a.png"), there("none/assets/b.png") },
+  { false, true, true }
+)
+
+-- ── back ──────────────────────────────────────────────────────────────────────
+project("back")
+for _, way in ipairs({ "<Esc>", "q", "Back" }) do
+  open_list("back")
+  past_grace()
+  if way == "Back" then
+    on("Back")
+    keys("<CR>")
+  else
+    keys(way)
+  end
+  wait("_G.dialog_open()", "the question again after " .. way)
+  t.eq(
+    way .. " leads back to the question, nothing is deleted",
+    { there("back/Test.md"), there("back/assets/a.png"), there("back/assets/b.png") },
+    { true, true, true }
+  )
+end
+
+-- ── the window closed from outside ────────────────────────────────────────────
+open_list("back")
+lua("vim.cmd('close!')")
+vim.wait(300)
+t.eq(
+  "`:close` is a cancel",
+  { lua("return _G.floats()"), there("back/Test.md"), there("back/assets/a.png") },
+  { 0, true, true }
+)
+
+-- ── an asset that changes while the list is open ──────────────────────────────
+project("changed")
+open_list("changed")
+t.put("changed/assets/a.png", { "rewritten while the list was open" })
+past_grace()
+on("Trash file")
+keys("<CR>")
+deleted()
+t.eq(
+  "the rewritten asset stays, the other goes",
+  { there("changed/Test.md"), there("changed/assets/a.png"), there("changed/assets/b.png") },
+  { false, true, false }
+)
+t.eq(
+  "... and it is said",
+  lua([[return _G.said_all():find("Asset left in place, it changed", 1, true) ~= nil]]),
+  true
+)
+
+-- ── references first, then the list; kept rows ────────────────────────────────
+project("kept", { "a.png", "c.png" })
+t.put("kept/index.md", { "[doc](Test.md)" })
+t.put("kept/other.md", { "![c](assets/c.png)" })
+press_d("kept")
+keys("i")
+wait([[vim.bo.buftype == "quickfix"]], "the references")
+keys(":Filetree mdrefs confirm<CR>")
+wait("_G.list_open()", "the list after the references")
+t.eq("the list with a kept asset", lua("return _G.lines()"), {
+  "  [x] assets/a.png",
+  "   -  assets/c.png   kept: referenced by other.md",
+  "  ----",
+  "  Trash file + 1 asset(s)",
+  "  Back",
+})
+past_grace()
+keys("j")
+t.eq("`j` passes over the kept row", lua("return _G.here()"), "  Trash file + 1 asset(s)")
+keys("k")
+t.eq("`k` too", lua("return _G.here()"), "  [x] assets/a.png")
+lua("vim.api.nvim_win_set_cursor(0, { 2, 0 })")
+keys("<CR>")
+t.eq(
+  "<CR> on a kept row does nothing",
+  { lua("return _G.list_open()"), lua("return _G.lines()[2]") },
+  { true, "   -  assets/c.png   kept: referenced by other.md" }
+)
+on("Trash file")
+keys("<CR>")
+deleted()
+t.eq(
+  "references marked, the ticked asset gone, the kept one there",
+  { there("kept/Test.md"), there("kept/assets/a.png"), there("kept/assets/c.png") },
+  { false, false, true }
+)
+t.eq("... the link is marked", t.cat("kept/index.md"), "[doc](REF!)")
+
+-- ── only kept assets: the cursor starts on "Back" ─────────────────────────────
+project("shared", { "c.png" })
+t.put("shared/index.md", { "[doc](Test.md)" })
+t.put("shared/other.md", { "![c](assets/c.png)" })
+press_d("shared")
+keys("i")
+wait([[vim.bo.buftype == "quickfix"]])
+keys(":Filetree mdrefs confirm<CR>")
+wait("_G.list_open()")
+t.eq(
+  "nothing to tick: the cursor is on Back",
+  { lua("return _G.here()"), lua("return vim.trim(_G.title())") },
+  { "  Back", "Trash Test.md: 0 assets" }
+)
+past_grace()
+keys("k")
+t.eq("... the other line takes the file only", lua("return _G.here()"), "  Trash file only")
+keys("<CR>")
+deleted()
+t.eq(
+  "... the document alone",
+  { there("shared/Test.md"), there("shared/assets/c.png") },
+  { false, true }
+)
+
+-- ── "auto": no list ───────────────────────────────────────────────────────────
+lua([[_G.configure("trash", "auto")]])
+project("auto")
+press_d("auto")
+t.eq(
+  '"auto": no "Inspect first"',
+  lua([[return _G.text():find("Inspect", 1, true)]]) == vim.NIL,
+  true
+)
+keys("y")
+deleted()
+t.eq(
+  "... yes takes them all",
+  { there("auto/Test.md"), there("auto/assets/a.png"), there("auto/assets/b.png") },
+  { false, false, false }
+)
+
+-- ── permanent ─────────────────────────────────────────────────────────────────
+lua([[_G.configure("permanent", "ask")]])
+project("forever")
+open_list("forever")
+t.eq(
+  "permanent: said in the title and in the line",
+  { lua("return vim.trim(_G.title())"), lua("return _G.lines()[4]") },
+  { "Delete permanently Test.md: 2 assets", "  Delete permanently + 2 asset(s)" }
+)
+past_grace()
+keys("j<CR>")
+on("Delete permanently")
+keys("<CR>")
+wait("_G.dialog_open()", "the typed question")
+t.eq("... it asks before anything goes", there("forever/Test.md"), true)
+past_grace()
+keys("e") -- "Delete …": not its first letter, the tree deletes with that one
+wait([[vim.fn.mode() == "i"]], "the line to type in")
+keys("yes<CR>")
+closed()
+t.eq(
+  "... another word deletes nothing",
+  { there("forever/Test.md"), there("forever/assets/a.png") },
+  { true, true }
+)
+open_list("forever")
+past_grace()
+keys("j<CR>")
+on("Delete permanently")
+keys("<CR>")
+wait("_G.dialog_open()")
+past_grace()
+keys("e")
+wait([[vim.fn.mode() == "i"]])
+keys("delete<CR>")
+deleted()
+t.eq(
+  "... `delete` does, what stayed ticked and no more",
+  { there("forever/Test.md"), there("forever/assets/a.png"), there("forever/assets/b.png") },
+  { false, false, true }
+)
+
+-- ── names and long lists (the list alone, nothing is deleted) ─────────────────
+lua([[
+  local picker = require("filetree.features.fileops.trash.asset_picker")
+  local dir = vim.fn.getcwd() .. "/nowhere"
+  local assets, kept = {}, {}
+  for i = 1, 30 do
+    assets[i] = { resolved = dir .. ("/assets/a%02d.png"):format(i) }
+  end
+  assets[31] = { resolved = dir .. "/assets/new\nline\tand\27esc.png" }
+  assets[32] = { resolved = dir .. "/assets/" .. string.rep("long-", 30) .. "end.png" }
+  for i = 1, 60 do
+    kept[i] = { resolved = dir .. ("/assets/k%02d.png"):format(i), referenced_by = {} }
+    kept[i].keep_reason = "folder private/ unreadable"
+  end
+  kept[1].referenced_by = vim.tbl_map(function(n) return dir .. "/n" .. n .. ".md" end, { 1, 2, 3, 4, 5 })
+  _G.outcome = {}
+  picker.open({
+    doc = dir .. "/Test.md",
+    assets = assets,
+    kept = kept,
+    permanent = false,
+    on_confirm = function(chosen) _G.outcome[#_G.outcome + 1] = #chosen end,
+    on_back = function() _G.outcome[#_G.outcome + 1] = "back" end,
+    on_cancel = function() _G.outcome[#_G.outcome + 1] = "cancel" end,
+  })
+]])
+t.eq(
+  "a name with line break, tab and escape is one readable line",
+  lua([[return _G.text():find("[x] assets/new?line?and?esc.png", 1, true) ~= nil]]),
+  true
+)
+t.eq(
+  "a long name is wrapped, its end is there",
+  lua([[local joined = _G.text():gsub("\n%s+", "")
+    return joined:find(string.rep("long-", 30) .. "end.png", 1, true) ~= nil]]),
+  true
+)
+t.eq(
+  "many referrers are counted",
+  lua(
+    [[return _G.text():find("kept: referenced by n1.md, n2.md, n3.md and 2 more", 1, true) ~= nil]]
+  ),
+  true
+)
+t.eq(
+  "an unsure one says so",
+  lua(
+    [[return _G.text():find("k02.png   kept: unsure, folder private/ unreadable", 1, true) ~= nil]]
+  ),
+  true
+)
+past_grace()
+-- every line of the list comes into the window on the way down, and the two last rows are reached
+lua([[_G.seen = {}
+  vim.api.nvim_create_autocmd("CursorMoved", { buffer = 0, callback = function()
+    for l = vim.fn.line("w0"), vim.fn.line("w$") do _G.seen[l] = true end
+  end })
+  for l = vim.fn.line("w0"), vim.fn.line("w$") do _G.seen[l] = true end]])
+local reached = {}
+for _ = 1, 60 do
+  keys("j")
+  local line = lua("return vim.trim(_G.here())")
+  reached[line] = true
+  if line == "Back" then break end
+end
+t.eq(
+  "`j` reaches the two last rows",
+  { reached["Trash file + 32 asset(s)"], reached["Back"] },
+  { true, true }
+)
+t.eq(
+  "... and shows every line on the way",
+  lua([[local missing = 0
+    for l = 1, vim.api.nvim_buf_line_count(0) do
+      if not _G.seen[l] then missing = missing + 1 end
+    end
+    return missing]]),
+  0
+)
+keys("k")
+keys("k")
+for _ = 1, 60 do
+  keys("k")
+end
+t.eq("`k` leads back to the top", lua("return vim.fn.line('.')"), 1)
+keys("G")
+t.eq("`G` goes to the last row", lua("return _G.here()"), "  Back")
+lua("vim.cmd('close!')")
+vim.wait(300)
+t.eq("closed from outside: one answer, a cancel", lua("return _G.outcome"), { "cancel" })
+
+vim.fn.jobstop(child)
+t.finish("trash_asset_picker_spec")
