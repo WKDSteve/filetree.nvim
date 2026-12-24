@@ -1654,14 +1654,13 @@ the backend already accepts a list of paths in one call.
 When something links to the file being deleted, the plain yes/no becomes a
 chooser — Delete + remove refs (blanks the dangling links to `REF!`),
 Inspect first (pick which ones), Delete, keep refs, Cancel. Backing out of the
-pick (`<Esc>`; in the quickfix fallback close the list or
-`:Filetree mdrefs cancel`) deletes nothing and brings the chooser back. Undoing such a
-delete with `U` restores the `REF!` markers along with the file. See
-References. For a large batch, the reference rewrite can still be in flight
-when `U` fires — undo does not wait for it. `U` still restores the file
-immediately; if the rewrite finishes after that, a warning names how many
-references it touched and points at `:Filetree refs undo` to revert those
-separately.
+pick (`<Esc>`; in the quickfix fallback close the list or `:Filetree mdrefs
+cancel`) deletes nothing and brings the chooser back. Undoing such a delete
+with `U` restores the `REF!` markers along with the file. See References. For
+a large batch, the reference rewrite can still be in flight when `U` fires —
+undo does not wait for it. `U` still restores the file immediately; if the
+rewrite finishes after that, a warning names how many references it touched
+and points at `:Filetree refs undo` to revert those separately.
 
 `:Filetree trash dry-run` covers that reference rewrite too, not just the
 delete: it reports what would be marked and writes nothing. It is the one part
@@ -2495,10 +2494,9 @@ including `pick` — copies one line per marked node instead of just the node
 under the cursor. Same rule as `copy_move`/`trash`: marks win when any are
 set, otherwise it's the cursor's node.
 
-`:Filetree copy line` adds the cursor line of the file, `src/foo.lua:42`,
-when a window shows it (of several the one used last). A file no window
-shows is copied without a line, and the message says so; a folder is just
-its path.
+`:Filetree copy line` adds the cursor line of the file, `src/foo.lua:42`, when
+a window shows it (of several the one used last). A file no window shows is
+copied without a line, and the message says so; a folder is just its path.
 
 Two more answer the cases where neither the cwd nor the project root is the
 right frame of reference:
