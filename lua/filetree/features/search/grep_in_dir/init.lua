@@ -177,10 +177,17 @@ end
 ---@param output string[]
 ---@param exit_code integer
 ---@param prog table|nil
+---@param stderr string?
 ---@return nil
-local function builtin_search_done(dir, pattern, output, exit_code, prog)
+local function builtin_search_done(dir, pattern, output, exit_code, prog, stderr)
   if prog then prog:finish(string.format("%d line(s) matched", #output)) end
 
+  -- 1 is "nothing found", 2 and up is a pattern it cannot read, a folder it may not enter ...
+  if exit_code > 1 and #output == 0 then
+    local why = vim.trim(stderr or "")
+    notify.warn("The search failed: " .. (why ~= "" and why or ("exit code " .. exit_code)))
+    return
+  end
   if exit_code ~= 0 and #output == 0 then
     notify.info("No matches for: " .. pattern)
     return
@@ -276,7 +283,7 @@ local function run_builtin_search(dir, pattern)
     -- vim.system callbacks run off the main loop; quickfix, notify and :copen
     -- all need the main loop.
     vim.schedule(function()
-      builtin_search_done(dir, pattern, output, result.code, prog)
+      builtin_search_done(dir, pattern, output, result.code, prog, result.stderr)
       -- a process a signal ended is `code = 0, signal = N`, with the output up to that point
       if (result.signal or 0) ~= 0 then
         notify.warn(
