@@ -122,9 +122,10 @@ return {
       note = "the outcome is said (moved n/1)",
     },
     -- the stand-in left third.log where it was, so its old place is taken; where the trash checks that the file is
-    -- gone, the delete counts as failed and there is nothing to undo, nor to ask
+    -- gone, the delete counts as failed and there is nothing to undo, nor to ask. On Windows, where the restore is a
+    -- program of its own, the entry of a delete that worked is written by hand
     {
-      lua = "_G.before_undo = #_G.notes; _G.asks = require('filetree.features.fileops.trash.undo').last() ~= nil",
+      lua = "if vim.fn.has('win32') == 1 then local undo = require('filetree.features.fileops.trash.undo'); assert(undo.last() == nil); undo.record(_G.work .. '/old/third.log') end; _G.before_undo = #_G.notes; _G.asks = require('filetree.features.fileops.trash.undo').last() ~= nil",
     },
     { keys = "U", note = "undo the last trash while something lies at the old place" },
     {
