@@ -28,6 +28,8 @@ local M = {}
 ---@field hide? fun(name: string, path: string): boolean  True for an entry that is not shown.
 ---@field group_empty? boolean  Merge chains of folders that hold exactly one folder (default true).
 ---@field group_limit? integer  Folders are only looked into for merging when the listing has at most this many (default 200).
+---@field hidden_loader? fun(node: Filetree.Node, cb: fun(list?: Filetree.Node[], err?: string))  The lazy `children` of a hidden folder.
+---@field hidden_in? fun(dir: string): boolean  True for a folder a sparse checkout leaves something out of: it is not merged with the one folder it has on disk.
 ---@field dir? string  The folder the entries are of; needed for `max_entries`.
 ---@field max_entries? integer  Show at most this many entries of one folder; a last line says how many more there are (default: no limit).
 ---@field keep? table<string, true>  Paths shown although they lie past `max_entries` (an entry that was revealed).
@@ -36,6 +38,7 @@ local M = {}
 ---@param field string  "size" or "mtime".
 ---@return number
 local function stat_of(entry, field)
+  if entry.hidden then return 0 end
   local stat = vim.uv.fs_stat(entry.path)
   if not stat then return 0 end
   if field == "size" then return stat.size end
@@ -86,9 +89,10 @@ end
 ---The chain a folder starts when it holds exactly one visible entry and that is a folder.
 ---@param entry Filetree.Fs.Entry
 ---@param hide fun(name: string, path: string): boolean
+---@param hidden_in? fun(dir: string): boolean
 ---@return string[] chain  Paths, outermost first; just the folder itself when nothing merges.
 ---@return string label
-local function chain_of(entry, hide)
+local function chain_of(entry, hide, hidden_in)
   local chain, label = { entry.path }, entry.name
   local current = entry
   -- a link is never merged: the line would hide that it is one
@@ -106,6 +110,7 @@ local function chain_of(entry, hide)
       end
     end
     if not only or not only.is_dir or only.is_link then break end
+    if hidden_in and hidden_in(current.path) then break end
     chain[#chain + 1] = only.path
     label = label .. "/" .. only.name
     current = only
@@ -169,6 +174,7 @@ end
 ---@param hide fun(name: string, path: string): boolean
 ---@return Filetree.Node
 function M.node(entry, opts, group, hide)
+  if entry.hidden then return M.hidden_node(entry, opts) end
   ---@type table
   local node = {
     id = entry.path,
@@ -182,7 +188,7 @@ function M.node(entry, opts, group, hide)
   if entry.is_dir then
     node.children = opts.loader
     if group then
-      local chain, label = chain_of(entry, hide)
+      local chain, label = chain_of(entry, hide, opts.hidden_in)
       if #chain > 1 then
         node.id, node.path, node.label = chain[#chain], chain[#chain], label
         node.data = vim.tbl_extend("force", node.data or {}, { chain = chain })
@@ -190,6 +196,22 @@ function M.node(entry, opts, group, hide)
     end
   end
   return node
+end
+
+---The node of an entry a sparse checkout leaves out. It has no `path`: there is no file, and whoever
+---gets a path from the tree deletes, renames or copies what is there. What it is stands in `data.hidden`.
+---@param entry Filetree.Fs.Entry
+---@param opts Filetree.Files.Opts
+---@return Filetree.Node
+function M.hidden_node(entry, opts)
+  return {
+    -- like the id of "N more": no path is written this way, so nobody finds this node by a path
+    id = entry.path .. "//hidden",
+    label = entry.name,
+    kind = "hidden",
+    data = { hidden = entry.hidden, dir = entry.path, is_dir = entry.is_dir },
+    children = entry.is_dir and opts.hidden_loader or nil,
+  }
 end
 
 return M

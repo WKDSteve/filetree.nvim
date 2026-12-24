@@ -55,6 +55,13 @@ function M.activate(view, mode)
     if row.id ~= view.root then view:toggle(row.id) end
     return
   end
+  if row.node.kind == "hidden" then
+    require("filetree.native.sparse.show").open(row.node.data.hidden, function(buf)
+      local node = { id = row.id, label = row.node.label, data = { bufnr = buf } }
+      require("filetree.native").open_node(view, node, mode)
+    end)
+    return
+  end
   require("filetree.native").open_node(view, row.node, mode)
 end
 
@@ -109,6 +116,7 @@ function M.builtins()
   return {
     {
       name = "open",
+      on_hidden = true,
       key = { "<CR>", "o", "<2-LeftMouse>" },
       desc = "Open the file, or open/close the folder",
       menu = false,
@@ -118,6 +126,7 @@ function M.builtins()
     },
     {
       name = "enter",
+      on_hidden = true,
       key = "l",
       desc = "Open the folder or file; on an open folder, go to its first entry",
       menu = false,
@@ -127,6 +136,7 @@ function M.builtins()
     },
     {
       name = "close_or_parent",
+      on_hidden = true,
       key = "h",
       desc = "Close the folder, or go to the parent folder",
       menu = false,
@@ -136,6 +146,7 @@ function M.builtins()
     },
     {
       name = "close_parent",
+      on_hidden = true,
       key = "C",
       desc = "Close the folder the entry lies in",
       needs = { "path" },
@@ -155,6 +166,7 @@ function M.builtins()
     },
     {
       name = "collapse_all",
+      on_hidden = true,
       key = "z",
       desc = "Close every folder",
       menu = false,
@@ -164,6 +176,7 @@ function M.builtins()
     },
     {
       name = "refresh",
+      on_hidden = true,
       key = "R",
       desc = "Read the folders again, or ask the sources of the view again",
       run = function(_, ctx)
@@ -172,6 +185,7 @@ function M.builtins()
     },
     {
       name = "cycle_width",
+      on_hidden = true,
       -- native.width_key: "e" unless the user chose another key or `false` (no key; the action stays)
       key = width_key(),
       desc = "Cycle the tree width: about 1/6, 2/6 of the editor, then as wide as the longest visible name",
@@ -186,6 +200,7 @@ function M.builtins()
     },
     {
       name = "toggle_ignored",
+      on_hidden = true,
       key = "H",
       desc = "Show or hide the names of the ignore list",
       needs = { "source:files" },
@@ -196,6 +211,7 @@ function M.builtins()
     },
     {
       name = "up",
+      on_hidden = true,
       key = "-",
       desc = "Show the parent folder as the root",
       needs = { "source:files" },
@@ -212,6 +228,7 @@ function M.builtins()
     },
     {
       name = "root_back",
+      on_hidden = true,
       key = "<BS>",
       desc = "Go back to the root shown before",
       needs = { "source:files" },
@@ -222,6 +239,7 @@ function M.builtins()
     },
     {
       name = "root_forward",
+      on_hidden = true,
       key = "g<BS>",
       desc = "Go forward again to the root gone back from",
       needs = { "source:files" },
@@ -232,6 +250,7 @@ function M.builtins()
     },
     {
       name = "expand_all",
+      on_hidden = true,
       key = "E",
       desc = "Open every folder below this one (up to native.expand_all_max)",
       run = function(nodes, ctx)
@@ -273,6 +292,7 @@ function M.builtins()
     },
     {
       name = "view_next",
+      on_hidden = true,
       key = '"',
       desc = "Show the next view (files, buffers, git, ...)",
       menu = false,
@@ -282,6 +302,7 @@ function M.builtins()
     },
     {
       name = "view_prev",
+      on_hidden = true,
       key = "!",
       desc = "Show the previous view",
       menu = false,
@@ -291,6 +312,7 @@ function M.builtins()
     },
     {
       name = "close",
+      on_hidden = true,
       key = "q",
       desc = "Close the tree",
       menu = false,
@@ -408,7 +430,12 @@ function M.run_key(view, lhs)
   local running = view._running[lhs] or {}
   local action, reason = t:resolve(lhs, cursor_node(view), M.ctx(view), running)
   if not action then
-    notify.info(reason)
+    local node = cursor_node(view)
+    if node and node.kind == "hidden" then
+      notify.warn(require("filetree.native.sparse").sentence(node.label))
+    else
+      notify.info(reason)
+    end
     return
   end
   running[action.name] = true
@@ -433,6 +460,11 @@ function M.run(view, name, args)
   end
   local ok, reason = tbl.check(action, cursor_node(view), M.ctx(view))
   if not ok then
+    local node = cursor_node(view)
+    if node and node.kind == "hidden" then
+      notify.warn(require("filetree.native.sparse").sentence(node.label))
+      return false
+    end
     notify.info(("%s: %s"):format(name, reason))
     return false
   end
@@ -576,6 +608,8 @@ function M.sync(view)
       feature_action = what and what.action or nil,
       -- a key nobody can name may change anything
       mutates = not what or what.mutates,
+      on_hidden = what ~= nil
+        and require("filetree.native.action.features").without_node(what.feature, what.action),
       run = function()
         call_mapping(m)
       end,
@@ -594,7 +628,9 @@ function M.sync(view)
     end
     -- a feature's own mapping does not wait: while a longer key of the table begins with it (`d` and
     -- a source's `dd`), the key goes through the dispatcher, which does
-    if (others or starts_longer(t, lhs)) and not foreign[id] then
+    -- and in a tree that shows entries without a file every key is asked first: most features take the
+    -- working directory when there is no path under the cursor
+    if (others or view._has_hidden or starts_longer(t, lhs)) and not foreign[id] then
       bind(view, buf, lhs)
       dispatched[id] = nil
     end
