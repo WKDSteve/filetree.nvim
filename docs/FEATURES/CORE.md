@@ -140,9 +140,13 @@ uses the listing once it has arrived.
 Until then the folder of the file stands in for the project root. That is fine for
 what is only shown; what changes something waits for the real one: a rename, a move
 or a cut that updates references, a template with `${module}`, and saving, restoring
-or clearing a session. The editor stays usable meanwhile. A folder that has not
-answered after 30 seconds calls the action off with a message, nothing is changed,
-and it can simply be tried again.
+or clearing a session. So does what deletes or offers to delete: `d` while it
+looks for references to the file, the cascade of linked assets, and
+`:Filetree refs unused`. The editor stays usable meanwhile. A folder that has not
+answered after 30 seconds calls the action off with a message, nothing is changed
+or deleted, and it can simply be tried again. (Linked assets alone, with the
+reference search of `d` switched off, are then only kept: the file itself can
+still be deleted.)
 
 `cwd_mode.resolve()` is the plugin's one canonical marker-based walk when
 `cwd_mode` is enabled; `project_root` (and `cwd_sync.root_markers`) is the

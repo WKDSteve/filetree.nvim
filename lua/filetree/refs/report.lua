@@ -18,6 +18,7 @@ local ftfs = require("filetree.util.fs")
 local ftpath = require("filetree.util.path")
 local buffer = require("filetree.util.buffer")
 local window = require("filetree.util.window")
+local settled = require("filetree.refs.settled")
 local ui_select = require("filetree.util.select")
 local refs_picker = require("filetree.util.refs_picker")
 local notify = require("filetree.util.notify").create("[filetree.refs]")
@@ -168,12 +169,11 @@ local function human_size(bytes)
 end
 
 ---@internal
----The directories a sweep covers: the argument, else the node under the
----cursor (its own directory, or a file's parent), else the configured asset
----roots under the project root.
+---The directory the caller points at: the argument, else the node under the cursor (its own
+---directory, or a file's parent). nil: neither, the configured asset roots are meant.
 ---@param arg string?
----@return string[]
-local function resolve_dirs(arg)
+---@return string[]?
+local function named_dirs(arg)
   if arg and arg ~= "" then
     local target = M.resolve_target(arg)
     return target and { target } or {}
@@ -187,17 +187,41 @@ local function resolve_dirs(arg)
       return { vim.fn.isdirectory(node_path) == 1 and node_path or ftpath.parent(node_path) }
     end
   end
+end
 
+---@internal
+---The configured asset roots under the project root of `cwd`, those that are there. Asks for that
+---root: call it once it is certain.
+---@param cwd string
+---@return string[]
+local function asset_dirs(cwd)
   local refs = require("filetree.refs")
   local cfg = refs.config()
   local roots = (cfg.outgoing_assets and cfg.outgoing_assets.roots) or assets.DEFAULT_ROOTS
-  local base = (refs.resolve_root(vim.fn.getcwd()):gsub("/+$", ""))
+  local base = (refs.resolve_root(cwd):gsub("/+$", ""))
   local dirs = {}
   for _, r in ipairs(roots) do
     local dir = ftpath.slashify(base .. "/" .. r)
     if vim.fn.isdirectory(dir) == 1 then dirs[#dirs + 1] = dir end
   end
   return dirs
+end
+
+---@internal
+---Run `go` once the search root of `path` is certain. Under the stand-in of a slow folder, files
+---that the rest of the project references would show as unused: when the root stays unknown, this
+---says so and nothing is offered.
+---@param path string
+---@param go fun()
+local function once_root_known(path, go)
+  settled.run({ path }, function(known)
+    if not known then
+      return notify.warn(
+        "A folder does not answer: nothing is offered for deletion. Try again later"
+      )
+    end
+    go()
+  end, "A folder of this project answers slowly: unused files are listed once it is known")
 end
 
 ---@internal
@@ -341,38 +365,18 @@ local function trash_chosen(chosen, shown, root)
   end)
 end
 
----`:Filetree refs unused [dir] [--all] [--picker|--popup]` -- list the files
----under a folder that no scanned file references, and offer to trash a
----selection of them.
----
----By default only asset-like files are considered (`refs.report.extensions`,
----else the asset allowlist of `filetree.refs.assets`); `--all` lifts that.
----A file referenced only from a kind of file no enabled provider can read
----shows up as unused -- the summary names the providers that did run.
----@param arg string?  Directory; default the node under the cursor, else the asset roots.
----@param opts? { all?: boolean, dirs?: string[] }  `dirs`: the folders themselves, already resolved
-function M.unused(arg, opts)
-  opts = opts or {}
+---@internal
+---The files under `dirs` that nothing references, offered for the trash. Call it once the search
+---root of `dirs[1]` is certain.
+---@param dirs string[]
+---@param all boolean?
+local function list_unused(dirs, all)
   local refs = require("filetree.refs")
   local cfg = refs.config()
   local report_cfg = cfg.report or {}
 
-  local dirs = opts.dirs or resolve_dirs(arg)
-  for i = #dirs, 1, -1 do
-    if vim.fn.isdirectory(dirs[i]) ~= 1 then
-      notify.warn(
-        "not a directory: " .. ftpath.relative(dirs[i]) .. " -- see `:Filetree references`"
-      )
-      table.remove(dirs, i)
-    end
-  end
-  if #dirs == 0 then
-    notify.warn("No directory to check: give one, or put the cursor on a tree node")
-    return
-  end
-
   local extensions
-  if not opts.all then
+  if not all then
     extensions = report_cfg.extensions
       or (cfg.outgoing_assets and cfg.outgoing_assets.extensions)
       or assets.DEFAULT_EXTENSIONS
@@ -462,6 +466,51 @@ function M.unused(arg, opts)
     }, function(selected)
       trash_chosen(selected, shown, root)
     end, function() end)
+  end)
+end
+
+---@internal
+---Drop what is no folder and go on to the files once the search root is certain.
+---@param dirs string[]
+---@param all boolean?
+local function sweep(dirs, all)
+  for i = #dirs, 1, -1 do
+    if vim.fn.isdirectory(dirs[i]) ~= 1 then
+      notify.warn(
+        "not a directory: " .. ftpath.relative(dirs[i]) .. " -- see `:Filetree references`"
+      )
+      table.remove(dirs, i)
+    end
+  end
+  if #dirs == 0 then
+    notify.warn("No directory to check: give one, or put the cursor on a tree node")
+    return
+  end
+
+  once_root_known(dirs[1], function()
+    list_unused(dirs, all)
+  end)
+end
+
+---`:Filetree refs unused [dir] [--all] [--picker|--popup]` -- list the files
+---under a folder that no scanned file references, and offer to trash a
+---selection of them.
+---
+---By default only asset-like files are considered (`refs.report.extensions`,
+---else the asset allowlist of `filetree.refs.assets`); `--all` lifts that.
+---A file referenced only from a kind of file no enabled provider can read
+---shows up as unused -- the summary names the providers that did run.
+---@param arg string?  Directory; default the node under the cursor, else the asset roots.
+---@param opts? { all?: boolean, dirs?: string[] }  `dirs`: the folders themselves, already resolved
+function M.unused(arg, opts)
+  opts = opts or {}
+  local dirs = opts.dirs or named_dirs(arg)
+  if dirs then return sweep(dirs, opts.all) end
+
+  -- kept: the folder that was asked about, whatever the cwd is by the time the root is known
+  local cwd = vim.fn.getcwd()
+  once_root_known(cwd, function()
+    sweep(asset_dirs(cwd), opts.all)
   end)
 end
 

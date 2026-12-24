@@ -13,13 +13,19 @@ local M = {}
 ---slow. `cb(false)`: the folder has not answered within the limit of `project_root.settle`.
 ---@param paths string[]
 ---@param cb fun(known: boolean)
-function M.run(paths, cb)
+---@param waiting? string  Said when the answer does not come at once, so that nobody wonders.
+function M.run(paths, cb, waiting)
   local cfg = require("filetree.refs").config()
   if #paths == 0 or (cfg.scan and cfg.scan.root == "cwd") then return cb(true) end
   local ok, project_root = require("filetree.features").load("project_root")
   if not ok or not project_root or type(project_root.settle) ~= "function" then return cb(true) end
+  local answered = false
   -- `resolve_root` asks for the folder a path lies in
-  project_root.settle(vim.tbl_map(ftpath.parent, paths), cb)
+  project_root.settle(vim.tbl_map(ftpath.parent, paths), function(known)
+    answered = true
+    cb(known)
+  end)
+  if waiting and not answered then notify.info(waiting) end
 end
 
 ---@param path string

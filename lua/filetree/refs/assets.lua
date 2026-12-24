@@ -30,6 +30,7 @@
 local outgoing = require("filetree.refs.outgoing")
 local pathutil = require("filetree.refs.pathutil")
 local mentions = require("filetree.refs.mentions")
+local settled = require("filetree.refs.settled")
 local symlink = require("filetree.util.symlink")
 local ftpath = require("filetree.util.path")
 local notify = require("filetree.util.notify").create("[filetree.refs]")
@@ -246,22 +247,12 @@ local function still_referenced_batch(asset_paths, exclude_file, root, cb)
   end)
 end
 
----Classify the outgoing links of `path` (the file about to be deleted).
----Runs the outgoing scan itself, then for every link that resolves to an
----existing file, checks root + extension; only candidates passing both go
----through the (comparatively expensive) incoming-safety recheck.
----
----A `path` that is itself a symlink takes nothing along: only the link goes, the document stays.
----
----A link whose target does not currently exist on disk is left out of the
----result entirely — there is no file to cascade-delete for it, and it is
----`filetree.refs.outgoing`'s job, not this classifier's, to surface a
----dangling link.
+---@internal
+---`M.classify` once the project root of `path` is certain.
 ---@param path string
----@param opts? { root?: string, roots?: string[], extensions?: string[] }
+---@param opts { root?: string, roots?: string[], extensions?: string[] }
 ---@param cb fun(candidates: FiletreeAssetCandidate[])
-function M.classify(path, opts, cb)
-  opts = opts or {}
+local function classify_now(path, opts, cb)
   local roots = opts.roots or M.DEFAULT_ROOTS
   local extensions = opts.extensions or M.DEFAULT_EXTENSIONS
 
@@ -380,6 +371,39 @@ function M.classify(path, opts, cb)
       judge()
     end)
   end)
+end
+
+---Classify the outgoing links of `path` (the file about to be deleted).
+---Runs the outgoing scan itself, then for every link that resolves to an
+---existing file, checks root + extension; only candidates passing both go
+---through the (comparatively expensive) incoming-safety recheck.
+---
+---A `path` that is itself a symlink takes nothing along: only the link goes, the document stays.
+---
+---A link whose target does not currently exist on disk is left out of the
+---result entirely — there is no file to cascade-delete for it, and it is
+---`filetree.refs.outgoing`'s job, not this classifier's, to surface a
+---dangling link.
+---
+---In a slow folder the project root is not known at once. Searched under its stand-in, an asset
+---linked from the rest of the project would pass as an orphan: nothing is judged before the root is
+---certain, and when it stays unknown `cb` gets no candidate at all.
+---@param path string
+---@param opts? { root?: string, roots?: string[], extensions?: string[] }
+---@param cb fun(candidates: FiletreeAssetCandidate[])
+function M.classify(path, opts, cb)
+  opts = opts or {}
+  if opts.root then return classify_now(path, opts, cb) end
+  settled.run({ path }, function(known)
+    if known then return classify_now(path, opts, cb) end
+    notify.warn(
+      string.format(
+        "A folder does not answer: the assets %s links to were not checked, none is offered",
+        ftpath.relative(path)
+      )
+    )
+    cb({})
+  end, "A folder of this project answers slowly: the linked assets are checked once it is known")
 end
 
 ---Say which assets are not offered, and why: linked from which file, or not provably an orphan. Here
