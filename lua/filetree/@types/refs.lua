@@ -97,7 +97,7 @@
 ---@field is_asset         boolean   Resolves under a configured assets root AND its extension is allowed.
 ---@field still_referenced boolean   Not safe to delete: some file OTHER than the one being deleted still links to it, or that could not be ruled out (`keep_reason`). Only ever computed (and meaningful) when `is_asset` is true.
 ---@field referenced_by    string[]  Absolute paths of those other files; empty when `keep_reason` is set.
----@field keep_reason?     string    Why the asset is kept although no referrer was found (search incomplete, link leading outside the assets folder, …).
+---@field keep_reason?     string    Why the asset is kept although no link to it was found (its name appears elsewhere, search incomplete, link leading outside the assets folder, …).
 ---@field identity?        FiletreeAssetIdentity  What lay at `resolved` when it was classified; `filetree.refs.assets.unchanged` compares against it before a delete.
 
 ---What `lstat` and `realpath` said about an asset.

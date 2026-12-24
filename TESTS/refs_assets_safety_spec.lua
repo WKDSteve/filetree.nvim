@@ -130,14 +130,20 @@ setup_refs({ scan = { max_files = 5000 } })
 -- ── a referrer that cannot be read ────────────────────────────────────────────
 project("locked", { ["other.md"] = { "![shot](assets/shot.png)" } })
 local real_lines_of = scan.lines_of
+local mentions = require("filetree.refs.mentions")
+local real_disk_lines = mentions.disk_lines
 scan.lines_of = function(file)
   if file:find("locked/other.md", 1, true) then return nil end
   return real_lines_of(file)
 end
+mentions.disk_lines = function(file)
+  if file:find("locked/other.md", 1, true) then return nil end
+  return real_disk_lines(file)
+end
 r = classify("locked/doc.md")
 t.eq("an unreadable file: kept", offered_and_kept(r), KEPT)
 t.eq("... the reason names it", r.why:find("other.md", 1, true) ~= nil, true)
-scan.lines_of = real_lines_of
+scan.lines_of, mentions.disk_lines = real_lines_of, real_disk_lines
 
 -- a stat that fails for another reason than "nothing there" is no dangling link
 local real_stat = vim.uv.fs_stat
@@ -259,22 +265,134 @@ else
   print("  n/a  a linked folder: no symlinks or junctions here")
 end
 
--- an assets folder that is itself a link: its content is inside it
-t.put("shared-store/pic.png", { "PNG" })
-project("rootlink", { ["doc.md"] = { "![a](media/pic.png)" } })
-if
-  vim.uv.fs_symlink(t.path("shared-store"), t.path("rootlink/media"), {
-    dir = true,
-    junction = true,
-  })
-then
-  r = classify("rootlink/doc.md", { roots = { "media" } })
-  t.eq("a linked assets root: its files are inside", r.offered, { "pic.png" })
-  vim.uv.fs_unlink(t.path("rootlink/media"))
-  if vim.uv.fs_lstat(t.path("rootlink/media")) then vim.uv.fs_rmdir(t.path("rootlink/media")) end
-else
-  print("  n/a  a linked assets root: no symlinks or junctions here")
+-- an assets folder that is itself a link: inside the project its files are searched for; a store
+-- outside may be used by projects nobody looks at
+for _, case in ipairs({
+  { name = "rootlink", store = "shared-store", want = { {}, { "pic.png" } } },
+  { name = "inlink", store = "inlink/store", want = { { "pic.png" }, {} } },
+}) do
+  t.put(case.store .. "/pic.png", { "PNG" })
+  project(case.name, { ["doc.md"] = { "![a](media/pic.png)" } })
+  local link = t.path(case.name .. "/media")
+  if vim.uv.fs_symlink(t.path(case.store), link, { dir = true, junction = true }) then
+    r = classify(case.name .. "/doc.md", { roots = { "media" } })
+    t.eq("a linked assets root, " .. case.store, offered_and_kept(r), case.want)
+    vim.uv.fs_unlink(link)
+    if vim.uv.fs_lstat(link) then vim.uv.fs_rmdir(link) end
+  else
+    print("  n/a  a linked assets root: no symlinks or junctions here")
+  end
 end
+
+-- ── referrers the structured search does not read ─────────────────────────────
+-- A name that shows up anywhere else keeps the asset, unless it is a link to another file.
+---`name/doc.md` with `more` beside it, classified with ripgrep and with the walk.
+local function both(name, more, expected, label)
+  project(name, more)
+  t.eq(label, offered_and_kept(classify(name .. "/doc.md")), expected)
+  t.eq(
+    label .. " (without ripgrep)",
+    offered_and_kept(without_rg(function()
+      return classify(name .. "/doc.md")
+    end)),
+    expected
+  )
+end
+both("html", { ["page.html"] = { '<img src="assets/shot.png">' } }, KEPT, "an HTML page: kept")
+both(
+  "css",
+  { ["web/site.css"] = { "body { background: url('../assets/shot.png') }" } },
+  KEPT,
+  "a style sheet: kept"
+)
+both(
+  "front",
+  { ["post.md"] = { "---", "image: assets/shot.png", "---" } },
+  KEPT,
+  "front matter: kept"
+)
+both("wiki", { ["note.md"] = { "![[shot.png]]" } }, KEPT, "a wiki embed: kept")
+both("angle", { ["ref.md"] = { "[s]: <assets/shot.png>" } }, KEPT, "an angle definition: kept")
+both(
+  "hidden",
+  { [".github/readme.md"] = { "![s](../assets/shot.png)" } },
+  KEPT,
+  "a hidden folder: kept"
+)
+both(
+  "built",
+  { ["docs/build/howto.md"] = { "![s](../../assets/shot.png)" } },
+  KEPT,
+  "a folder called build: kept"
+)
+both("ignored", {
+  [".ignore"] = { "private/" },
+  ["private/diary.md"] = { "![s](../assets/shot.png)" },
+}, KEPT, "an ignored document: kept")
+both("own", {
+  ["sub/assets/shot.png"] = { "another picture" },
+  ["sub/b.md"] = { "![shot.png](assets/shot.png)", '<img src="assets/shot.png">' },
+}, OFFERED, "a link to another file of that name: offered")
+both("longer", {
+  ["o.md"] = { "screenshot.png my-shot.png shot.pngx" },
+}, OFFERED, "a longer name: offered")
+both("modules", {
+  ["node_modules/pkg/readme.md"] = { "![s](../../assets/shot.png)" },
+}, OFFERED, "an installed package: not looked into")
+
+project("outputs", {
+  [".ignore"] = { "target/" },
+  ["target/doc/readme.md"] = { "![s](../../assets/shot.png)" },
+})
+t.eq(
+  "an ignored build output: not looked into",
+  offered_and_kept(classify("outputs/doc.md")),
+  OFFERED
+)
+
+project("agents", {
+  [".ignore"] = { ".claude/" },
+  [".claude/worktrees/x/note.md"] = { "![s](assets/shot.png)" },
+})
+t.eq("an agent's checkout: not looked into", offered_and_kept(classify("agents/doc.md")), OFFERED)
+
+-- what the message has to say: the file, and why
+project("said", { ["page.html"] = { '<img src="assets/shot.png">' } })
+t.said = {}
+classify("said/doc.md")
+t.eq("a mention names the file", t.heard("page.html"), true)
+t.eq("... and the asset", t.heard("shot.png"), true)
+project("said2", { ["docs/other.md"] = { "![s](../assets/shot.png)" } })
+t.said = {}
+classify("said2/doc.md")
+t.eq("a referrer is named", t.heard("other.md"), true)
+project("said3", { ["sub/x.md"] = { "-" } })
+t.said = {}
+rg_meets_a_shut_folder("", function()
+  return classify("said3/doc.md")
+end)
+t.said = {}
+project("shut2")
+do
+  vim.system = function(argv, opts, on_exit)
+    if argv[1] ~= scan.rg_binary() then return real_system(argv, opts, on_exit) end
+    on_exit({
+      code = 2,
+      signal = 0,
+      stdout = "",
+      stderr = "rg: " .. t.path("shut2/locked-folder") .. ": Access is denied. (os error 5)\n",
+    })
+    return { kill = function() end }
+  end
+  local real_stat_ = vim.uv.fs_stat
+  vim.uv.fs_stat = function(path)
+    if path:find("locked-folder", 1, true) then return { type = "directory" } end
+    return real_stat_(path)
+  end
+  classify("shut2/doc.md")
+  vim.uv.fs_stat, vim.system = real_stat_, real_system
+end
+t.eq("an unreadable folder is named", t.heard("locked-folder"), true)
 
 -- ripgrep is told to leave a skipped folder alone, not only what is in it
 local argvs = {}
@@ -304,6 +422,73 @@ t.eq(
   false
 )
 git.run = real_run
+
+-- ── an unsaved buffer ─────────────────────────────────────────────────────────
+project("unsaved", { ["other.md"] = { "nothing yet" } })
+local buf = vim.fn.bufadd(t.path("unsaved/other.md"))
+vim.fn.bufload(buf)
+vim.api.nvim_buf_set_lines(buf, 0, -1, false, { "![s](assets/shot.png)" })
+t.eq("a link not saved yet: kept", offered_and_kept(classify("unsaved/doc.md")), KEPT)
+vim.api.nvim_buf_delete(buf, { force = true })
+buf = vim.api.nvim_create_buf(true, false)
+vim.api.nvim_buf_set_lines(buf, 0, -1, false, { "![s](assets/shot.png)" })
+t.eq("... in a buffer without a name", offered_and_kept(classify("unsaved/doc.md")), KEPT)
+vim.api.nvim_buf_delete(buf, { force = true })
+t.eq("... and offered once it is gone", offered_and_kept(classify("unsaved/doc.md")), OFFERED)
+
+project("removed", { ["other.md"] = { "![s](assets/shot.png)" } })
+buf = vim.fn.bufadd(t.path("removed/other.md"))
+vim.fn.bufload(buf)
+vim.api.nvim_buf_set_lines(buf, 0, -1, false, { "the link is gone, not saved yet" })
+t.eq(
+  "a link removed but not saved: still on disk, kept",
+  offered_and_kept(classify("removed/doc.md")),
+  KEPT
+)
+vim.api.nvim_buf_delete(buf, { force = true })
+
+-- ── the repository around a nested project ────────────────────────────────────
+t.put("mono/.git/HEAD", { "ref: refs/heads/main" })
+project("mono/pkg")
+t.put("mono/README.md", { "![s](pkg/assets/shot.png)" })
+t.eq(
+  "a referrer outside the nested project: kept",
+  offered_and_kept(classify("mono/pkg/doc.md")),
+  KEPT
+)
+t.put("super/.git/HEAD", { "ref: refs/heads/main" })
+project("super/sub")
+t.put("super/sub/.git", { "gitdir: ../.git/modules/sub" })
+t.put("super/README.md", { "![s](sub/assets/shot.png)" })
+t.eq("... around a submodule too", offered_and_kept(classify("super/sub/doc.md")), KEPT)
+
+-- ── a document reached through a link ─────────────────────────────────────────
+-- no project marker of its own: the project is the one the link stands in
+t.put("vault/assets/shot.png", { "PNG" })
+t.put("vault/doc.md", { "![shot](assets/shot.png)" })
+t.put("vault/other.md", { "![shot](assets/shot.png)" })
+t.put("via/.luarc.json", { "{}" })
+if vim.uv.fs_symlink(t.path("vault"), t.path("via/link"), { dir = true, junction = true }) then
+  t.eq(
+    "a document behind a linked folder: what lies out there is kept",
+    offered_and_kept(classify("via/link/doc.md")),
+    KEPT
+  )
+  vim.uv.fs_unlink(t.path("via/link"))
+  if vim.uv.fs_lstat(t.path("via/link")) then vim.uv.fs_rmdir(t.path("via/link")) end
+else
+  print("  n/a  a document behind a linked folder: no symlinks or junctions here")
+end
+
+local symlink = require("filetree.util.symlink")
+local real_is_link = symlink.is_link
+symlink.is_link = function(path)
+  return path:find("alias/doc.md", 1, true) ~= nil or real_is_link(path)
+end
+project("alias")
+r = classify("alias/doc.md")
+t.eq("a link to a document takes nothing along", { r.offered, r.kept }, { {}, {} })
+symlink.is_link = real_is_link
 
 -- ── `d` ───────────────────────────────────────────────────────────────────────
 trash.setup({ enabled = true, confirm = true }, t.adapter)
