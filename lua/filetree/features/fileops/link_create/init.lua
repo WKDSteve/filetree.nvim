@@ -36,6 +36,7 @@
 
 local confirm_choice = require("filetree.util.confirm_choice")
 local ui_select = require("filetree.util.select")
+local one_line = require("filetree.util.one_line")
 local path = require("filetree.util.path")
 local platform = require("filetree.util.platform")
 local buffer = require("filetree.util.buffer")
@@ -440,7 +441,7 @@ local function status_line(p)
   local broken = symlink_util.is_broken(p)
   local tgt = symlink_util.read_target(p) or "?"
   local tag = broken and "[broken]" or "[ok]    "
-  return string.format("%s %s -> %s", tag, path.relative(p), tgt), broken
+  return one_line(string.format("%s %s -> %s", tag, path.relative(p), tgt)), broken
 end
 
 ---Report whether `raw_path` (or the node under the cursor / focused buffer's

@@ -41,6 +41,7 @@ local notify = require("filetree.util.notify").create("[filetree.marks]")
 
 local bufevents = require("filetree.util.bufevents")
 local kit = require("ui.kit")
+local one_line = require("filetree.util.one_line")
 local bind = require("filetree.util.bind")
 local lib_debounce = require("lib.nvim.debounce")
 local M = {}
@@ -477,7 +478,7 @@ function M.show()
     string.rep("─", 50),
   }
   for i, p in ipairs(marked) do
-    lines[#lines + 1] = string.format("[%02d] %s", i, p)
+    lines[#lines + 1] = string.format("[%02d] %s", i, one_line(p))
   end
 
   local width = math.min(80, vim.o.columns - 4)
