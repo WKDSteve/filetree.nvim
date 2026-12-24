@@ -42,7 +42,11 @@ end
 ---@return string? path  Absolute, forward slashes.
 function M.resolve_target(arg)
   -- to_absolute resolves "~" and "$VAR", once; nothing else in the argument is special
-  if arg and arg ~= "" then return ftpath.slashify(ftpath.to_absolute(arg)) end
+  if arg and arg ~= "" then
+    local target = ftpath.slashify(ftpath.to_absolute(arg))
+    -- a folder comes back with a slash at its end: joined with a name it is "dir//name", no buffer has that name
+    return (target:gsub("([^:])/+$", "%1"))
+  end
   local ad = adapter()
   if ad and buffer.is_tree_buffer() then
     local node = ad.get_current_node()
