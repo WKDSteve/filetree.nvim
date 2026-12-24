@@ -492,7 +492,8 @@ local function trash_wsl(path, cb)
   vim.system({ "wslpath", "-w", path }, { text = true }, function(res)
     local win_path = (res.stdout or ""):gsub("[\r\n]", "")
     vim.schedule(function()
-      if res.code ~= 0 or win_path == "" then
+      -- a wslpath a signal ended has `code` 0 and maybe half a path: that would be another item
+      if res.code ~= 0 or (res.signal or 0) ~= 0 or win_path == "" then
         cb({ ok = false, err = "wslpath conversion failed for: " .. path })
         return
       end

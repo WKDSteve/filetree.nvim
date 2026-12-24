@@ -73,9 +73,12 @@ local function open_with_cmd(cmd_parts, path)
   local full_cmd = vim.deepcopy(cmd_parts)
   full_cmd[#full_cmd + 1] = path
   vim.system(full_cmd, { detach = true }, function(result)
-    if result.code ~= 0 then
+    -- a process a signal ended (a crash) is `code = 0, signal = N`
+    local signal = result.signal or 0
+    if result.code ~= 0 or signal ~= 0 then
+      local how = signal ~= 0 and "signal " .. signal or "exit " .. result.code
       vim.schedule(function()
-        notify.error("Open failed (exit " .. result.code .. "): " .. (result.stderr or ""))
+        notify.error("Open failed (" .. how .. "): " .. (result.stderr or ""))
       end)
     end
   end)

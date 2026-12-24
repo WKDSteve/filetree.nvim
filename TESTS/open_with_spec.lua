@@ -43,14 +43,35 @@ open_with.setup({ enabled = true, apps = { { name = "Echo", cmd = "echo", args =
 })
 
 local real_system, spawned = vim.system, {}
-vim.system = function(cmd, opts)
+local on_exit
+vim.system = function(cmd, opts, exit)
   spawned[#spawned + 1] = { cmd = cmd, opts = opts }
+  on_exit = exit
   return {}
 end
 local real_notify = vim.notify
-vim.notify = function() end
+local said = {}
+vim.notify = function(msg)
+  said[#said + 1] = msg
+end
 
 open_with.open_app("Echo")
+said = {}
+local function told(result)
+  said = {}
+  on_exit(result)
+  vim.wait(50, function()
+    return #said > 0
+  end, 5)
+  return table.concat(said, " ")
+end
+eq("an app that ends well says nothing", told({ code = 0, signal = 0 }), "")
+eq(
+  "an app a signal ended (code 0) is reported",
+  told({ code = 0, signal = 11 }):find("signal 11", 1, true) ~= nil,
+  true
+)
+eq("a failed app is reported", told({ code = 3, signal = 0 }):find("exit 3", 1, true) ~= nil, true)
 vim.system, vim.notify = real_system, real_notify
 
 eq("one process is started", #spawned, 1)

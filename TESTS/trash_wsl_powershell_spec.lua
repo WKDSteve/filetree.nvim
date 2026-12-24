@@ -51,6 +51,7 @@ end
 -- Processes: wslpath answers a Windows path; any other program is "not on PATH" unless named here.
 local on_path = { wslpath = true, ["powershell.exe"] = true }
 local started = {}
+local wslpath_signal = 0
 local real_system = vim.system
 ---@diagnostic disable-next-line: duplicate-set-field
 vim.system = function(argv, _, on_exit)
@@ -59,7 +60,8 @@ vim.system = function(argv, _, on_exit)
     error(("ENOENT: no such file or directory (cmd): '%s'"):format(argv[1]))
   end
   local stdout = argv[1] == "wslpath" and "C:\\Users\\x\\note.txt\n" or ""
-  on_exit({ code = 0, signal = 0, stdout = stdout, stderr = "" })
+  local signal = argv[1] == "wslpath" and wslpath_signal or 0
+  on_exit({ code = 0, signal = signal, stdout = stdout, stderr = "" })
   return {}
 end
 
@@ -86,6 +88,13 @@ local res = send("/mnt/c/Users/x/note.txt")
 eq("wsl: the delete answers", res ~= nil, true)
 eq("wsl: the delete is reported ok", res and res.ok, true)
 eq("wsl: the program started after wslpath is powershell.exe", started[2], "powershell.exe")
+
+-- A wslpath ended by a signal has exit code 0 and maybe half a path: nothing is deleted by it.
+wslpath_signal, started = 9, {}
+res = send("/mnt/c/Users/x/note.txt")
+wslpath_signal = 0
+eq("killed wslpath: reported as failed", res and res.ok, false)
+eq("killed wslpath: nothing is started with its path", #started, 1)
 
 -- A program that cannot be started: the callback runs with an error naming it, no hang.
 on_path["powershell.exe"] = nil
