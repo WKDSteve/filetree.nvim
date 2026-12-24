@@ -1321,7 +1321,9 @@ do
       "M  modified.lua",
       "A  added.lua",
       "D  deleted.lua",
+      "D  uncached.lua",
       "?? untracked.lua",
+      "?? uncached.lua",
       "!! ignored.lua",
       "UU conflict.lua",
       "R  new name.lua",
@@ -1348,6 +1350,7 @@ do
     [4] = { path = tmp .. "/ignored.lua" },
     [5] = { path = tmp .. "/conflict.lua" },
     [6] = { path = tmp .. "/new name.lua" },
+    [7] = { path = tmp .. "/uncached.lua" },
   }
   vim.api.nvim_buf_set_lines(tree_buf, 0, -1, false, {
     "modified.lua",
@@ -1357,6 +1360,7 @@ do
     "ignored.lua",
     "conflict.lua",
     "new name.lua",
+    "uncached.lua",
   })
   local stub = {
     name = "gaps-gitstatus-stub",
@@ -1430,6 +1434,7 @@ do
     sign_of(6),
     " »"
   )
+  eq("git_status: after `git rm --cached` the file on disk stays untracked", sign_of(7), " ?")
 
   gitstat.teardown()
   pcall(vim.api.nvim_buf_delete, tree_buf, { force = true })
