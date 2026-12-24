@@ -250,18 +250,26 @@ return function(opts)
     vim.api.nvim_feedkeys(vim.api.nvim_replace_termcodes(keys, true, false, true), "x", false)
   end
   function T.settle(ms)
-    vim.wait(ms or 80, function()
+    T.wait(function()
       return false
-    end)
+    end, ms or 80)
   end
   ---Wait until `cond` holds (at most `ms`, default 2000) and say whether it did.
+  ---
+  ---The limit is counted in steps of 20 ms, not read off the clock: one `vim.wait(1000)` is over when
+  ---the machine holds the editor up for a second, although the timer it waits for is due and only its
+  ---callback has not had a turn yet. Held up like that, this wait has lost one step of fifty.
   ---@param cond fun(): boolean?
   ---@param ms? integer
   ---@return boolean
   function T.wait(cond, ms)
-    return (vim.wait(ms or 2000, function()
+    local function holds()
       return cond() and true or false
-    end, 20))
+    end
+    for _ = 1, math.ceil((ms or 2000) / 20) do
+      if vim.wait(20, holds, 10) then return true end
+    end
+    return holds()
   end
   function T.lines()
     return vim.api.nvim_buf_get_lines(T.adapter.get_bufnr(), 0, -1, false)
