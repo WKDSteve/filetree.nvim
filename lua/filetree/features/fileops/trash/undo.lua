@@ -9,6 +9,9 @@
 
 local notify = require("filetree.util.notify").create("[filetree.trash.undo]")
 local platform = require("filetree.util.platform")
+local conflict = require("filetree.util.conflict")
+local path_util = require("filetree.util.path")
+local ui_confirm = require("filetree.util.confirm")
 
 local kit = require("ui.kit")
 local one_line = require("filetree.util.one_line")
@@ -490,9 +493,27 @@ local function answer(cb, ok, err, entry)
   if not fine then notify.error("after the restore: " .. tostring(raised)) end
 end
 
+---Something lies where the entry's item was: ask whether the item from the trash is to replace it. "No" is
+---focused; a dismissed dialog is a "No", and so is a Neovim without a UI, where nobody could answer.
+---@param entry TrashEntry
+---@param cb fun(accepted: boolean)
+local function ask_replace(entry, cb)
+  local target = entry.original_path
+  local what = vim.fn.isdirectory(target) == 1 and "folder" or "file"
+  local question = ("A %s of this name is there again. Replace it with the one from the trash? "):format(
+    what
+  ) .. "What is there now is deleted for good."
+  local shown = one_line(path_util.relative(target))
+  if M.confirm then return M.confirm(shown .. "\n" .. question, "replace it", cb) end
+  if #vim.api.nvim_list_uis() == 0 then return cb(false) end
+  ui_confirm({ title = " Undo ", body = { shown }, question = question, on_choice = cb })
+end
+
 ---Restore the last trashed item, in the background: returns at once, `cb(ok, err, entry)` follows
----once the system's program is done. Called again before that, the next one waits for it, so a row
----of `U` undoes the history newest first, exactly as one press after the other would.
+---once the system's program is done. When its old place is taken meanwhile the person is asked first
+---(`ask_replace`); without a yes nothing is touched and the entry stays for the next `U`. Called again
+---before that, the next one waits for it, so a row of `U` undoes the history newest first, exactly as
+---one press after the other would.
 ---@param cb? Filetree.TrashUndo.Done
 function M.restore_last(cb)
   _queue[#_queue + 1] = function(release)
@@ -504,7 +525,7 @@ function M.restore_last(cb)
       answer(cb, false, "Trash history is empty", nil)
       return release()
     end
-    local started, raised = pcall(M.restore, entry, function(ok, err)
+    local function finished(ok, err)
       if ok then
         -- by identity: a delete while the restore ran put a newer entry in front of it
         for i, e in ipairs(_history) do
@@ -516,14 +537,26 @@ function M.restore_last(cb)
       end
       answer(cb, ok, err, entry)
       release()
-    end)
-    if not started then
-      -- raised before its program ran (nothing will answer): say so, and free the queue
+    end
+    ---Run `fn`; when it raises before its program ran nothing will answer: say so, and free the queue.
+    local function guarded(fn, ...)
+      local started, raised = pcall(fn, ...)
+      if started then return end
       local why = tostring(raised)
       notify.error("Restore failed: " .. why)
       answer(cb, false, why, entry)
       release()
     end
+    if not conflict.exists(entry.original_path) then return guarded(M.restore, entry, finished) end
+    guarded(ask_replace, entry, function(accepted)
+      if accepted then return guarded(M.restore, entry, finished, true) end
+      notify.warn(
+        ("Not restored: %s is taken. The deleted one is still in the trash; undo again once the place is free"):format(
+          entry.original_path
+        )
+      )
+      finished(false, "the original place is taken")
+    end)
   end
   pump()
 end
@@ -631,28 +664,10 @@ function M.revert_refs(id, refs_count)
   end)
 end
 
----Restore a specific history entry, together with the references that
----delete marked `REF!` (see `M.attach_refs`). In the background: returns at
----once, `cb(ok, err, entry)` follows when the system's program is done. Does not
----touch the history (`M.restore_last` does) and does not queue: use
----`M.restore_last` for `U`.
+---Start the program that brings the entry's item back, on the platform it was deleted on.
 ---@param entry TrashEntry
----@param cb? Filetree.TrashUndo.Done
-function M.restore(entry, cb)
-  local function done(ok, err)
-    if ok then
-      notify.info("Restored: " .. entry.original_path)
-      -- Only once the file is actually back: reference cleanup follows the file,
-      -- never the other way round (a failed restore must not un-break links to
-      -- something that is still deleted).
-      local fine, raised = pcall(restore_refs, entry)
-      if not fine then notify.error("Restoring the references failed: " .. tostring(raised)) end
-    else
-      notify.error("Restore failed: " .. (err or "unknown error"))
-    end
-    answer(cb, ok, err, entry)
-  end
-
+---@param done fun(ok: boolean, err: string?)
+local function bring_back(entry, done)
   local plat = entry.platform
   local wsl_linux_side = plat == "wsl"
     and not require("filetree.features.fileops.trash.platform").wsl_windows_side(
@@ -677,6 +692,38 @@ function M.restore(entry, cb)
   else
     restore_linux_mac(entry, done)
   end
+end
+
+---Restore a specific history entry, together with the references that
+---delete marked `REF!` (see `M.attach_refs`). In the background: returns at
+---once, `cb(ok, err, entry)` follows when the system's program is done. Does not
+---touch the history (`M.restore_last` does) and does not queue: use
+---`M.restore_last` for `U`.
+---Something that lies at the old place is not touched and the restore fails, unless `replace` is set.
+---@param entry TrashEntry
+---@param cb? Filetree.TrashUndo.Done
+---@param replace? boolean  The person agreed to replace what lies there now. It is only deleted once the
+---  item is back, and stays when the restore fails.
+function M.restore(entry, cb, replace)
+  local function done(ok, err)
+    if ok then
+      notify.info("Restored: " .. entry.original_path)
+      -- Only once the file is actually back: reference cleanup follows the file,
+      -- never the other way round (a failed restore must not un-break links to
+      -- something that is still deleted).
+      local fine, raised = pcall(restore_refs, entry)
+      if not fine then notify.error("Restoring the references failed: " .. tostring(raised)) end
+    else
+      notify.error("Restore failed: " .. (err or "unknown error"))
+    end
+    answer(cb, ok, err, entry)
+  end
+  if replace then
+    return conflict.replace_async(entry.original_path, function(written)
+      bring_back(entry, written)
+    end, done)
+  end
+  bring_back(entry, done)
 end
 
 ---`M.restore`, waited for: for scripts and live checks (`TESTS/live/`) that need the outcome in

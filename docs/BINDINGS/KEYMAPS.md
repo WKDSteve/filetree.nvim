@@ -63,7 +63,7 @@ at runtime with `:lua vim.print(require("filetree.bindings").live())` —
 | `]b` | path_copy | `keymap_buffer_rel` | Copy path relative to the buffer open in the editor, `./x`/`../x` (or all marked) |
 | `[e` | path_copy | `keymap_env_root` | Copy absolute path with an env-var root folded in, `$REPOS_DIR/…` or `$NVIM_CONFIG_DIR/…` (or all marked) |
 | `d` | trash | `keymap` | Trash current node (or all marked). **`filesystem` source only** |
-| `U` | trash | `keymap_undo` | Undo last trash operation. **`filesystem` source only** |
+| `U` | trash | `keymap_undo` | Undo last trash operation; asks when the old place is taken again. **`filesystem` source only** |
 | `<leader>th` | trash | `keymap_history` | Show trash history. **`filesystem` source only** |
 | `gs` | live_search | `keymap` | Open live search in tree |
 | `I` | node_info | `keymap` | Show node info float |

@@ -121,7 +121,31 @@ return {
       timeout = 10000,
       note = "the outcome is said (moved n/1)",
     },
-    { lua = "_G.before_undo = #_G.notes" },
+    -- the stand-in left third.log where it was, so its old place is taken; where the trash checks that the file is
+    -- gone, the delete counts as failed and there is nothing to undo, nor to ask
+    {
+      lua = "_G.before_undo = #_G.notes; _G.asks = require('filetree.features.fileops.trash.undo').last() ~= nil",
+    },
+    { keys = "U", note = "undo the last trash while something lies at the old place" },
+    {
+      wait = "not _G.asks or vim.api.nvim_win_get_config(0).relative ~= ''",
+      timeout = 10000,
+      note = "U asks whether to replace it",
+    },
+    { lua = "if _G.asks then vim.api.nvim_input('<CR>') end", note = "the focused answer is No" },
+    {
+      wait = "not _G.asks or table.concat(_G.notes, ' '):find('Not restored', 1, true) ~= nil",
+      timeout = 10000,
+      note = "nothing was restored, and it is said",
+    },
+    {
+      expect = "vim.fn.filereadable(_G.work .. '/old/third.log') == 1 and (not _G.asks or require('filetree.features.fileops.trash.undo').last() ~= nil)",
+      note = "what lies there stays, and so does the undo entry",
+    },
+    {
+      lua = "vim.fn.delete(_G.work .. '/old/third.log'); vim.api.nvim_set_current_win(_G.win); _G.before_undo = #_G.notes",
+      note = "the place is free, as after a real delete",
+    },
     { keys = "U", note = "undo the last trash" },
     {
       wait = "#_G.notes > _G.before_undo",

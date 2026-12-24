@@ -218,7 +218,7 @@ Default: `Filetree`, with `Ft` registered automatically as an alias.
 ### Trash
 | Command | Action |
 |---------|--------|
-| `:Filetree trash undo` | Undo last trash operation |
+| `:Filetree trash undo` | Undo last trash operation; asks when the old place is taken again |
 | `:Filetree trash history` | Show trash history |
 | `:Filetree trash dry-run` | Toggle dry-run mode |
 

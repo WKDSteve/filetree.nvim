@@ -5,6 +5,7 @@
 ---   local conflict = require("filetree.util.conflict")
 ---   conflict.exists(p)                                  -- file or directory
 ---   conflict.replace(p, write, src)                     -- for "Overwrite"
+---   conflict.replace_async(p, write, done)              -- the same, `write` answers by callback
 ---   conflict.landed()                                   -- what one batch wrote itself
 ---   conflict.remove_existing(p)                         -- delete for good
 ---   conflict.unique_name(dir, "a.txt", claimed, false)  -- for "Keep both"
@@ -88,6 +89,60 @@ function M.replace(dst, write, src)
     resume()
   end
   return ok, err
+end
+
+---`M.replace` for a `write` that answers later (a program in the background). More careful in one point: what
+---lies at `dst` after a failure is never removed, `write` alone knows what it is; both versions stay then, and
+---the message says where the old one is. Neither is a success believed that left nothing at `dst`.
+---@param dst string
+---@param write fun(cb: fun(ok: boolean, err: string?))  puts something at `dst`; may raise before it answers
+---@param done fun(ok: boolean, err: string?)  called once
+function M.replace_async(dst, write, done)
+  if not M.exists(dst) then return write(done) end
+  local aside = ("%s.replaced-%d-%d"):format(dst, vim.uv.os_getpid(), vim.uv.hrtime())
+  local resumes = {}
+  local freed, why = fsops.rename_file(dst, aside, {
+    on_retry = function()
+      local _, resume = release.path(dst)
+      resumes[#resumes + 1] = resume
+    end,
+  })
+  local settled = false
+  local function settle(ok, err)
+    if settled then return end
+    settled = true
+    if freed then
+      local there = M.exists(dst)
+      if ok and there then
+        if not M.remove_existing(aside) then
+          local notify = require("filetree.util.notify").create("[filetree]")
+          notify.warn("Replaced, but the old version could not be deleted: " .. aside)
+        end
+      else
+        if ok then
+          ok, err = false, "nothing arrived at " .. dst
+        end
+        local back, back_err = false, "something else lies there now"
+        if not there then
+          back, back_err = fsops.rename_file(aside, dst)
+        end
+        if not back then
+          err = ("%s; the old version is at %s (%s)"):format(
+            tostring(err),
+            aside,
+            tostring(back_err)
+          )
+        end
+      end
+    end
+    for _, resume in ipairs(resumes) do
+      resume()
+    end
+    done(ok, err)
+  end
+  if not freed then return settle(false, "could not clear the place: " .. tostring(why)) end
+  local ran, raised = pcall(write, settle)
+  if not ran then settle(false, tostring(raised)) end
 end
 
 ---The targets one batch wrote itself. "Overwrite" was asked about what lay there before the batch, not
