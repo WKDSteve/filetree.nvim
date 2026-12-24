@@ -217,8 +217,9 @@ would be deleted for good); `U` restores from the same place.
 
 Windows deletes for good, and calls it a success, where there is no Recycle Bin:
 on a network drive with a letter, on many USB sticks, when the bin is switched
-off, for an item larger than the bin. `d` does not let that pass, for one item
-or many, also on a Windows drive seen from WSL:
+off, for an item larger than the bin, and for a folder with a path of 260
+characters or more in it. `d` does not let that pass, for one item or many, also
+on a Windows drive seen from WSL:
 
 - A file has a second hard link beside it (`name.keep-…`) while the program
   runs. When it would have been lost it is put back.
@@ -236,6 +237,8 @@ or many, also on a Windows drive seen from WSL:
   file is only sent there like a folder, so on a network drive never without
   the question, and when it is not clear what became of it the second link
   stays and the message names it.
+- A name that ends in a dot or a blank, which WSL can make, is refused: Windows
+  reads `x.` as `x` and would take the item beside it.
 
 A USB hard disk is such a fixed drive to Windows, with a Recycle Bin of its own,
 so `d` works there as on the built-in disk. A USB stick is a removable drive: it

@@ -56,7 +56,7 @@ vim.system = function(argv, _, on_exit)
     local single = script:match("::Delete%a+%('([^']*)'")
     if single then
       local looks, size = script:match("$max = Get%-Bin '(%a)'; if %($max %-le (%d+)")
-      local adds_up = script:find(("-or -not (Test-Fits '%s' $max)"):format(single), 1, true)
+      local adds_up = script:find(("-or -not (Test-Fits '%s' $max 0)"):format(single), 1, true)
       code = windows_deletes(single, looks, size, adds_up ~= nil) and 3 or 0
       if not claims then code = 1 end
     else
@@ -64,7 +64,7 @@ vim.system = function(argv, _, on_exit)
       for item in script:gmatch("@{Path=[^}]*}") do
         local looks = script:find("Get-Bin $d", 1, true) and item:match("Drive='(%a)'")
         local adds_up = item:find("Folder=$true", 1, true)
-          and script:find("$t.Folder -and -not (Test-Fits $t.Path $bins[$d])", 1, true)
+          and script:find("$t.Folder -and -not (Test-Fits $t.Path $bins[$d] $t.Long)", 1, true)
         local kept = windows_deletes(
           item:match("Path='([^']*)'"),
           looks,
@@ -195,6 +195,32 @@ end, 5)
 only("a", { "x" })
 vim.fn.delete(t.path("a"), "rf")
 
+-- ── leaving Neovim while the program runs ─────────────────────────────────────
+has_bin = true
+t.put("a/x", { "X" })
+wait_for = function(done)
+  vim.defer_fn(done, 50)
+end
+trash.delete_current({ paths = { t.path("a/x") } })
+wait_for = nil
+vim.api.nvim_exec_autocmds("VimLeavePre", { group = "FiletreeTrashGuard" })
+t.eq("leaving waits: no second link stays behind", t.ls("a"), {})
+vim.api.nvim_del_augroup_by_name("FiletreeTrashGuard")
+vim.fn.delete(t.path("bin/x"))
+
+-- ── a name Windows reads as another one ───────────────────────────────────────
+t.put("a/x", { "X" })
+scripts = {}
+for _, name in ipairs({ "a/x.", "a/x ", "a./x" }) do
+  local said ---@type TrashResult[]
+  guard.send({ t.path(name) }, function(results)
+    said = results
+  end)
+  t.eq("not sent: " .. name, (said[1].err or ""):find("as another one", 1, true) ~= nil, true)
+end
+t.eq("... no program, the item beside it is still there", { #scripts, t.cat("a/x") }, { 0, "X" })
+vim.fn.delete(t.path("a"), "rf")
+
 -- ── what the program says does not count ──────────────────────────────────────
 has_bin, claims = true, false
 vim.fn.delete(t.path("bin/x"))
@@ -305,6 +331,13 @@ t.eq(
   fits:find("if ($sum -ge $max) { return $false }", 1, true) ~= nil,
   true
 )
+-- Windows deletes a folder for good when a file in it has a path of 260 characters (for real: the sheet trash-real)
+t.eq(
+  "... a path that is too long for the bin is a no",
+  fits:find("if ($e.FullName.Length + $long -ge 260) { return $false }", 1, true) ~= nil,
+  true
+)
+t.eq("... that of the item, too", scripts[1]:find("'.Length + 0 -ge 260", 1, true) ~= nil, true)
 
 -- a folder larger than the bin
 t.answer = "Cancel"
@@ -322,6 +355,11 @@ t.eq(
   { asked = 1, left = { "c/big" }, undo = 1 }
 )
 t.eq("... one program for all", #scripts, 1)
+t.eq(
+  "... a path that is too long is a no here, too",
+  scripts[1]:find("$t.Path.Length + $t.Long -ge 260", 1, true) ~= nil,
+  true
+)
 t.eq("... whole", { t.cat("c/big/a/in"), t.cat("c/big/b") }, { ("x"):rep(600), ("x"):rep(600) })
 if #items == 2 then
   assert(vim.uv.fs_symlink(t.path("c/big"), t.path("c/to-big")))

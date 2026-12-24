@@ -123,12 +123,15 @@ local GET_BIN = table.concat({
 ---the bin. Any other folder with a reparse point (OneDrive) holds files of its own and is counted; Windows PowerShell
 ---tells the two apart since 5.0. What counts is the size of the bin, not what is free in it: Windows makes room by
 ---throwing out the oldest items.
+---One file with a path of 260 characters or more, and Windows deletes the whole folder for good (measured: 259 goes to
+---the bin, 261 does not). `$long` is what the path is longer than written, for a short name like `RUNNER~1`.
 ---No double quote in here either.
 local TEST_FITS = table.concat({
-  [[function Test-Fits($path, $max) { $ErrorActionPreference = 'Stop'; try {]],
+  [[function Test-Fits($path, $max, $long) { $ErrorActionPreference = 'Stop'; try {]],
   [[if ($PSVersionTable.PSVersion.Major -lt 5) { return $false };]],
   [[$sum = [int64]0; $todo = New-Object Collections.Stack; $todo.Push((New-Object IO.DirectoryInfo $path));]],
   [[while ($todo.Count -gt 0) { foreach ($e in $todo.Pop().EnumerateFileSystemInfos()) {]],
+  [[if ($e.FullName.Length + $long -ge 260) { return $false };]],
   [[if ($e -is [IO.FileInfo]) { $sum += $e.Length; if ($sum -ge $max) { return $false } }]],
   [[elseif (-not ($e.Attributes -band [IO.FileAttributes]::ReparsePoint) -or -not $e.LinkType) { $todo.Push($e) } } };]],
   [[return $sum -lt $max } catch { return $false } }; ]],
@@ -177,7 +180,10 @@ local function trash_windows(path, cb, is_dir, timeout_ms, drive)
   )
   local answer = cb
   if drive then
-    local fits = drive.folder and (" -or -not (Test-Fits '%s' $max)"):format(win_path) or ""
+    local fits = (" -or '%s'.Length + %d -ge 260"):format(win_path, drive.long)
+    if drive.folder then
+      fits = fits .. (" -or -not (Test-Fits '%s' $max %d)"):format(win_path, drive.long)
+    end
     script = ("%s$max = Get-Bin '%s'; if ($max -le %d%s) { exit %d }; %s"):format(
       GET_BIN .. (drive.folder and TEST_FITS or ""),
       drive.letter,
@@ -220,7 +226,8 @@ local function run_windows_batch(targets, cb)
       test_bin = GET_BIN .. "$bins = @{}; "
       unless_bin = "$d = $t.Drive; if ($d) { "
         .. "if (-not $bins.ContainsKey($d)) { $bins[$d] = Get-Bin $d }; "
-        .. "if ($bins[$d] -le $t.Size -or ($t.Folder -and -not (Test-Fits $t.Path $bins[$d]))) "
+        .. "if ($bins[$d] -le $t.Size -or $t.Path.Length + $t.Long -ge 260 "
+        .. "-or ($t.Folder -and -not (Test-Fits $t.Path $bins[$d] $t.Long))) "
         .. "{ @{Ok=$false;NoBin=$true}; continue } }; "
       if t.drive.folder then test_fits = TEST_FITS end
     end
@@ -229,10 +236,11 @@ local function run_windows_batch(targets, cb)
       t.win_path,
       t.is_dir and "true" or "false",
       t.drive
-          and (";Drive='%s';Size=%d;Folder=$%s"):format(
+          and (";Drive='%s';Size=%d;Folder=$%s;Long=%d"):format(
             t.drive.letter,
             t.drive.size,
-            tostring(t.drive.folder)
+            tostring(t.drive.folder),
+            t.drive.long
           )
         or ""
     )
@@ -565,6 +573,7 @@ end
 ---@field letter string  The drive.
 ---@field size integer   Of a file, else 0.
 ---@field folder boolean  A folder, not a link to one: the script adds its files up (`Test-Fits`).
+---@field long integer    How many characters its path is longer than written (a short name like `RUNNER~1`).
 
 ---@internal
 ---@param path string
@@ -572,9 +581,12 @@ end
 ---@return Filetree.Trash.NeedsBin?
 local function needs_bin(path, letter)
   if not letter then return nil end
-  local stat = (vim.uv or vim.loop).fs_lstat(path)
+  local uv = vim.uv or vim.loop
+  local stat, dir = uv.fs_lstat(path), vim.fs.dirname(path)
   return {
     letter = letter,
+    -- bytes against characters, so rather too much
+    long = math.max(0, #(uv.fs_realpath(dir) or dir) - vim.fn.strchars(dir)),
     size = stat and stat.type == "file" and stat.size or 0,
     folder = stat ~= nil and stat.type == "directory",
   }

@@ -153,6 +153,22 @@ return {
     },
 
     {
+      lua = [[local top = _G.work .. "/" .. _G.name("deep")
+      local dir = top
+      while #dir < 215 do dir = dir .. "/" .. ("n"):rep(40) end
+      vim.fn.mkdir(dir, "p")
+      _G.deep = dir .. "/" .. ("f"):rep(260 - #dir - 1)
+      vim.fn.writefile({ "deep" }, _G.deep)
+      require("filetree.features.fileops.trash.guard").send({ top }, function(r) _G.deep_said = r[1] end)]],
+      note = "a folder with a file whose path has 260 characters",
+    },
+    { wait = [[_G.deep_said ~= nil]], timeout = 20000 },
+    {
+      expect = [[_G.deep_said.no_trash == "unsure" and vim.uv.fs_stat(_G.deep) ~= nil]],
+      note = "Windows would delete it for good: it stays",
+    },
+
+    {
       lua = [[_G.notes = {}
       for i = 0, 9 do _G.on(_G.name("many" .. i .. ".txt")); vim.api.nvim_feedkeys("m", "xm", false) end]],
       note = "mark ten files",

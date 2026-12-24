@@ -2,7 +2,8 @@
 ---@brief Nothing that was to go to the Windows Recycle Bin is deleted for good without a word.
 ---@description
 --- Windows reports success for an item it deleted for good, because the drive has no Recycle Bin (a network drive with
---- a letter, a USB stick), the bin is switched off, or the item is larger than the bin. So:
+--- a letter, a USB stick), the bin is switched off, the item is larger than the bin, or something in a folder has a path
+--- of 260 characters or more. So:
 ---
 ---   * A file gets a second hard link beside it while the program runs. A move into the bin keeps both links; after a
 ---     delete the one beside is one short, and becomes the file again.
@@ -199,6 +200,30 @@ local function in_hand(path)
   return false
 end
 
+---Whether Windows takes `path` for another item: it drops a dot or a blank at the end of a name, and `x.`, made in WSL,
+---would send the `x` beside it.
+---@param path string
+---@return boolean
+local function read_differently(path)
+  for name in path:gmatch("[^/\\]+") do
+    if name:find("[. ]$") and name ~= "." and name ~= ".." then return true end
+  end
+  return false
+end
+
+---Leaving Neovim waits for the program, 10 s at most: otherwise the second links stay behind.
+local function wait_on_leave()
+  vim.api.nvim_create_autocmd("VimLeavePre", {
+    group = vim.api.nvim_create_augroup("FiletreeTrashGuard", { clear = true }),
+    desc = "filetree: wait for the Recycle Bin",
+    callback = function()
+      vim.wait(10000, function()
+        return next(busy) == nil
+      end, 20)
+    end,
+  })
+end
+
 ---`trash.platform.send`/`send_batch` for all of `paths`, except that nothing is deleted for good. An item that stays
 ---for want of a bin has `no_trash` set in its result.
 ---@param paths string[]
@@ -207,7 +232,12 @@ function M.send(paths, cb)
   local results, sent, index, drives = {}, {}, {}, {}
   local drives_of = {} ---@type table<integer, string>  for those that are only sent when their drive has a bin
   for i, path in ipairs(paths) do
-    if in_hand(path) then results[i] = { ok = false, err = "it is being deleted already" } end
+    if in_hand(path) then
+      results[i] = { ok = false, err = "it is being deleted already" }
+    elseif M.windows_side(path) and read_differently(path) then
+      results[i] =
+        { ok = false, err = "Windows reads a name that ends in a dot or a blank as another one" }
+    end
   end
   for i, path in ipairs(paths) do
     if not results[i] and M.windows_side(path) and not M.counts_links(path) then
@@ -237,6 +267,7 @@ function M.send(paths, cb)
   for _, path in ipairs(taken) do
     busy[path] = true
   end
+  if #taken > 0 then wait_on_leave() end
 
   local answered = false
   local function settle(said)
