@@ -131,4 +131,36 @@ t.eq("move: the first item is not overwritten by the second", t.cat("both/init.l
 t.eq("... which stays where it was, too", t.cat("two/init.lua"), "TWO")
 features.load = real_load
 
+-- ── something else staged while the reference scan still runs ─────────────────
+
+local refs = require("filetree.refs")
+local real_prefetch, go = refs.prefetch, nil
+refs.prefetch = function(paths, ctx)
+  local handle = real_prefetch(paths, ctx)
+  return {
+    await = function(cb)
+      go = function()
+        handle.await(cb)
+      end
+    end,
+  }
+end
+t.put("late/first", { "1" })
+t.put("late/second", { "2" })
+vim.fn.mkdir(t.path("late/to"))
+paste("cut", "late/first", "late/to")
+local first_paste = go
+t.at("late/second")
+copy_move.stage("copy")
+first_paste()
+refs.prefetch = real_prefetch
+t.eq("the paste takes what was staged when it was asked for", t.ls("late/to"), { "first" })
+t.at("late/to")
+copy_move.paste()
+t.eq(
+  "... and what was staged since is still there to paste",
+  t.ls("late/to"),
+  { "first", "second" }
+)
+
 t.finish("paste_overwrite_spec")

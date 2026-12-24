@@ -361,10 +361,13 @@ end
 ---  the item.
 local function do_paste_impl(dst_dir, conflict_mode, overrides)
   overrides = overrides or {}
+  -- What is pasted is what was staged when it was asked for: something else staged (or the clipboard
+  -- cleared) while the reference scan below still runs is for the next paste.
+  local items = _clipboard
   if _cfg.use_safety then
     local ok_s, safety = require("filetree.features").load("safety")
     if ok_s and safety then
-      for _, e in ipairs(_clipboard) do
+      for _, e in ipairs(items) do
         pcall(safety.before_move, e.path, dst_dir .. "/" .. vim.fn.fnamemodify(e.path, ":t"))
       end
     end
@@ -375,7 +378,7 @@ local function do_paste_impl(dst_dir, conflict_mode, overrides)
   -- sources at their old locations, and the copy/move loop runs only inside
   -- this continuation, so no move happens before the scan is complete.
   local cut_paths = {}
-  for _, e in ipairs(_clipboard) do
+  for _, e in ipairs(items) do
     if e.op ~= "copy" then cut_paths[#cut_paths + 1] = e.path end
   end
   local refs_handle = _cut_prefetch or refs.prefetch(cut_paths, { op = "move" })
@@ -400,12 +403,12 @@ local function do_paste_impl(dst_dir, conflict_mode, overrides)
     local claimed = {} -- names already handed out by "Keep both" this batch
     local landed = {} -- targets this batch wrote itself
 
-    for i, e in ipairs(_clipboard) do
+    for i, e in ipairs(items) do
       if prog then
         prog:update({
           text = vim.fn.fnamemodify(e.path, ":t"),
           current = i - 1,
-          total = #_clipboard,
+          total = #items,
         })
       end
       local name = vim.fn.fnamemodify(e.path, ":t")
@@ -498,12 +501,8 @@ local function do_paste_impl(dst_dir, conflict_mode, overrides)
       end
     end
 
-    local msg = string.format(
-      "Pasted %d/%d item(s) into %s",
-      done,
-      #_clipboard,
-      vim.fn.fnamemodify(dst_dir, ":t")
-    )
+    local msg =
+      string.format("Pasted %d/%d item(s) into %s", done, #items, vim.fn.fnamemodify(dst_dir, ":t"))
     if skipped > 0 then msg = msg .. string.format(" (%d skipped)", skipped) end
     if relocated > 0 then
       msg = msg .. string.format(" (%d open buffer(s) repointed)", relocated)
