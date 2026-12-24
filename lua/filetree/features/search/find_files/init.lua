@@ -22,6 +22,8 @@
 local notify = require("filetree.util.notify").create("[filetree.find_files]")
 
 local ui_select = require("filetree.util.select")
+local buffer = require("filetree.util.buffer")
+local window = require("filetree.util.window")
 local globbable = require("lib.nvim.fs.globbable")
 local ignore = require("filetree.util.ignore")
 local M = {}
@@ -119,6 +121,13 @@ local function on_select(path)
   if vim.fn.filereadable(path) == 0 then
     notify.warn("file not readable: " .. path)
     return
+  end
+  -- The picker gives the focus back to where it was opened from. From the tree that is the tree's own
+  -- window, which takes no file (E1513), or would lose the tree to it.
+  local tree_win = _adapter and _adapter.get_winid and _adapter.get_winid() or nil
+  if tree_win and vim.api.nvim_get_current_win() == tree_win then
+    local win = buffer.find_editor_win(tree_win) or window.open_editor_window(_adapter)
+    if win then vim.api.nvim_set_current_win(win) end
   end
   vim.cmd("edit " .. vim.fn.fnameescape(path))
   reveal(path)
