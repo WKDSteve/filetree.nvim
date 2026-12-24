@@ -82,7 +82,7 @@ local _last_group = 0
 ---@type table<integer, string[]>
 local _lost = {}
 ---The groups a restore has started on: nothing more of them is to be deleted.
----@type table<integer, true>
+---@type table<integer, true?>
 local _taken_back = {}
 
 ---A new id for items that are deleted together.
@@ -671,7 +671,7 @@ local function labels(paths)
 end
 
 ---@class Filetree.TrashUndo.GroupCtx
----@field older fun(place: string): TrashEntry?  What "Skip" would go on with when the question is about `place`.
+---@field older fun(places: string[]): TrashEntry?  What "Skip" would go on with when `places` are taken.
 ---@field skip fun(places: string[])            Leave the group for later.
 ---@field late boolean
 
@@ -686,6 +686,9 @@ local function restore_group(group, ctx, done)
   local open = {} ---@type table<TrashEntry, string>  why it stays in the history
   local replace = {} ---@type table<TrashEntry, true>
   local restored = {} ---@type TrashEntry[]
+  -- from here on, not only once the questions are answered: the assets may still be going while one is open
+  local was_taken_back = _taken_back[group]
+  _taken_back[group] = true
 
   local function report()
     local back = vim.tbl_map(function(e)
@@ -726,47 +729,55 @@ local function restore_group(group, ctx, done)
   end
 
   local i = 0
+  ---A loop, not a call per item: a restore that fails at once answers at once, and a document with a
+  ---thousand assets and an emptied trash would overflow the stack and leave the queue blocked.
   local function bring()
-    i = i + 1
-    local entry = members[i]
-    if not entry then return report() end
-    if open[entry] then return bring() end
-    local answered = false
-    local function settled(ok, err)
-      if answered then return end
-      answered = true
-      if ok then
-        forget(entry)
-        restored[#restored + 1] = entry
-      else
-        open[entry] = err or "unknown error"
+    while true do
+      i = i + 1
+      local entry = members[i]
+      if not entry then return report() end
+      if not open[entry] then
+        local answered, waiting = false, false
+        local function settled(ok, err)
+          if answered then return end
+          answered = true
+          if ok then
+            forget(entry)
+            restored[#restored + 1] = entry
+          else
+            open[entry] = err or "unknown error"
+          end
+          if waiting then bring() end
+        end
+        local started, raised = pcall(M.restore, entry, settled, replace[entry], true)
+        if not started then settled(false, tostring(raised)) end
+        if not answered then
+          waiting = true
+          return
+        end
       end
-      bring()
     end
-    local started, raised = pcall(M.restore, entry, settled, replace[entry], true)
-    if not started then settled(false, tostring(raised)) end
   end
 
   local taken = vim.tbl_filter(function(e)
     return conflict.exists(e.original_path)
   end, members)
+  local taken_places = vim.tbl_map(function(e)
+    return e.original_path
+  end, taken)
 
   local n = 0
   local function ask()
     n = n + 1
     local entry = taken[n]
-    if not entry then
-      _taken_back[group] = true
-      return bring()
-    end
+    if not entry then return bring() end
     local answered = false
     local function answered_with(accepted, skip)
       if answered then return end
       answered = true
       if skip then
-        return ctx.skip(vim.tbl_map(function(e)
-          return e.original_path
-        end, taken))
+        _taken_back[group] = was_taken_back
+        return ctx.skip(taken_places)
       end
       if accepted then
         replace[entry] = true
@@ -775,7 +786,7 @@ local function restore_group(group, ctx, done)
       end
       ask()
     end
-    local older = ctx.older(entry.original_path)
+    local older = ctx.older(taken_places)
     local started, raised =
       pcall(ask_replace, entry, older, answered_with, ctx.late or n > 1, #members)
     if not started then
@@ -800,15 +811,15 @@ function M.restore_last(cb)
   -- by place, not by entry: an earlier delete from the same place finds it taken just the same
   local skipped = {} ---@type table<string, true>
   local skipped_groups = {} ---@type table<integer, true>
-  ---The newest entry that was not skipped. `but_place` and `but_group` count as skipped for this look.
-  ---@param but_place string?
+  ---The newest entry that was not skipped. `but_places` and `but_group` count as skipped for this look.
+  ---@param but_places string[]?
   ---@param but_group integer?
   ---@return TrashEntry?
-  local function newest(but_place, but_group)
+  local function newest(but_places, but_group)
     -- a group is passed over as a whole: when skipped, or when every place it came from is
     local alive = {} ---@type table<integer, true>
     local function free(place)
-      return not skipped[place] and place ~= but_place
+      return not skipped[place] and not vim.tbl_contains(but_places or {}, place)
     end
     for _, e in ipairs(_history) do
       if e.group and free(e.original_path) then alive[e.group] = true end
@@ -852,8 +863,8 @@ function M.restore_last(cb)
     if group then
       return guarded(restore_group, group, {
         late = late,
-        older = function(place)
-          return newest(place, group)
+        older = function(places)
+          return newest(places, group)
         end,
         skip = function(places)
           skipped_groups[group] = true
@@ -869,7 +880,7 @@ function M.restore_last(cb)
       end)
     end
     if not conflict.exists(entry.original_path) then return guarded(M.restore, entry, finished) end
-    guarded(ask_replace, entry, newest(entry.original_path), function(accepted, skip)
+    guarded(ask_replace, entry, newest({ entry.original_path }), function(accepted, skip)
       if skip then
         skipped[entry.original_path] = true
         notify.info("Skipped, still in the history: " .. entry.original_path)
