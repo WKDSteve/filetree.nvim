@@ -13,9 +13,13 @@
 ---      (`filetree.refs`'s own `scan`), just without `for_delete`'s
 ---      `delete_target` filtering, since "is this referenced at all" is a
 ---      broader question than "which refs need a dangling-link marker";
----   4. that search could look everywhere. One that was cut short, could not
+---   4. no file so much as names it either, apart from links that lead to
+---      another file (`filetree.refs.mentions`: other file types, syntaxes no
+---      provider reads, unsaved buffers);
+---   5. both searches could look everywhere. One that was cut short, could not
 ---      read a file or a folder, or did not cover the asset at all proves
 ---      nothing: the asset is kept, with `keep_reason` saying why.
+--- What is searched is the project, or the git repository around it.
 --- What passes is compared once more right before it is deleted (`M.unchanged`).
 ---
 --- Reads no shared `refs` config itself — `roots`/`extensions` are passed in
@@ -25,6 +29,8 @@
 
 local outgoing = require("filetree.refs.outgoing")
 local pathutil = require("filetree.refs.pathutil")
+local mentions = require("filetree.refs.mentions")
+local symlink = require("filetree.util.symlink")
 local ftpath = require("filetree.util.path")
 local notify = require("filetree.util.notify").create("[filetree.refs]")
 
@@ -82,20 +88,43 @@ local function leads_outside(resolved, dirs)
       return nil
     end
   end
-  return "a link leads it outside the assets folder"
+  return "a link leads it outside the assets folder, to " .. real
 end
 
 ---@internal
 ---Whether the reference search under `root` can have seen who links to `resolved`. It cannot when the
----asset lies outside (`refs.scan.root = "cwd"` and a file from elsewhere): finding nothing there says
----nothing.
+---file lies outside (`refs.scan.root = "cwd"` and a file from elsewhere, or a linked folder leading
+---out of the project): finding nothing there says nothing. Where it is on disk counts, not how the
+---path is written.
 ---@param resolved string
 ---@param root string
 ---@return boolean
 local function searched(resolved, root)
-  if pathutil.under(resolved, root) then return true end
   local real, real_root = uv.fs_realpath(resolved), uv.fs_realpath(root)
   return real ~= nil and real_root ~= nil and pathutil.under(real, real_root)
+end
+
+---@internal
+---The git repository `root` lies in, or `root` itself: a project inside a repository (a package of its
+---own) does not see who else in the repository uses its files. A submodule counts to the repository
+---around it; a repository that is the whole home folder does not count.
+---@param root string
+---@return string
+local function repository_of(root)
+  local dirs = { pathutil.abs(root) }
+  for dir in vim.fs.parents(dirs[1]) do
+    dirs[#dirs + 1] = dir
+  end
+  local home = uv.os_homedir() or ""
+  for _, dir in ipairs(dirs) do
+    local stat = uv.fs_stat(dir .. "/.git")
+    if stat and not pathutil.same(dir, home) then
+      if stat.type == "directory" then return dir end
+      local lines = mentions.disk_lines(dir .. "/.git")
+      if not (lines and (lines[1] or ""):find("/modules/", 1, true)) then return dir end
+    end
+  end
+  return root
 end
 
 ---What lies at `path` and where it leads: two equal answers mean nothing was swapped or rewritten in
@@ -144,9 +173,6 @@ local function extension_allowed(resolved, extensions)
   return false
 end
 
--- How many unreadable files `blind_spot` names.
-local MAX_NAMED = 3
-
 ---@internal
 ---Why a finished search may have missed references, nil when it saw everything.
 ---@param refs table  `filetree.refs`
@@ -158,15 +184,10 @@ local function blind_spot(refs, result)
   end
   local unreadable = refs.unreadable_files(result)
   if #unreadable == 0 then return nil end
-  local names = {}
-  for i = 1, math.min(#unreadable, MAX_NAMED) do
-    names[i] = ftpath.relative(unreadable[i])
-  end
-  if #unreadable > MAX_NAMED then names[#names + 1] = "…" end
   return string.format(
     "the reference search could not read %d file(s): %s",
     #unreadable,
-    table.concat(names, ", ")
+    mentions.name_some(unreadable)
   )
 end
 
@@ -208,9 +229,12 @@ local function still_referenced_batch(asset_paths, exclude_file, root, cb)
     -- was built for (see `providers/markdown.lua`'s `plan`), so one merged
     -- scan result still resolves back to the specific asset it's about.
     local seen = {}
+    local excluded = uv.fs_realpath(exclude_file)
     for _, r in ipairs(result.refs) do
       local bucket = r.source and by_asset[r.source]
-      if bucket and not pathutil.same(r.file, exclude_file) then
+      local own = pathutil.same(r.file, exclude_file)
+        or (excluded ~= nil and pathutil.same(uv.fs_realpath(r.file) or r.file, excluded))
+      if bucket and not own then
         local key = r.source .. "\0" .. r.file
         if not seen[key] then
           seen[key] = true
@@ -227,6 +251,8 @@ end
 ---existing file, checks root + extension; only candidates passing both go
 ---through the (comparatively expensive) incoming-safety recheck.
 ---
+---A `path` that is itself a symlink takes nothing along: only the link goes, the document stays.
+---
 ---A link whose target does not currently exist on disk is left out of the
 ---result entirely — there is no file to cascade-delete for it, and it is
 ---`filetree.refs.outgoing`'s job, not this classifier's, to surface a
@@ -239,6 +265,8 @@ function M.classify(path, opts, cb)
   local roots = opts.roots or M.DEFAULT_ROOTS
   local extensions = opts.extensions or M.DEFAULT_EXTENSIONS
 
+  if symlink.is_link(path) then return cb({}) end
+
   outgoing.scan(path, opts, function(links, unreadable)
     if unreadable then
       notify.warn(
@@ -249,6 +277,7 @@ function M.classify(path, opts, cb)
       )
     end
     local root = opts.root or outgoing.resolve_root(path)
+    local search_root = opts.root or repository_of(root)
     local candidates = {}
     local asset_candidates = {}
     -- One candidate per file: `outgoing.scan` returns one entry per link occurrence, and a file
@@ -274,8 +303,9 @@ function M.classify(path, opts, cb)
           -- taken before the search: what changes from here on is noticed by `M.unchanged`
           candidate.identity = M.identity(link.resolved)
           local why = leads_outside(link.resolved, dirs)
-          if not why and not searched(link.resolved, root) then
-            why = "it lies outside the folder that is searched for references"
+          if not why and not searched(link.resolved, search_root) then
+            why = "it lies outside the folder that is searched for references, "
+              .. ftpath.relative(search_root)
           end
           if not why and not candidate.identity then why = "it cannot be looked at" end
           if why then
@@ -287,25 +317,115 @@ function M.classify(path, opts, cb)
       end
     end
 
-    if #asset_candidates == 0 then return cb(candidates) end
+    local function done()
+      local _, kept = M.split(candidates)
+      M.report_kept(kept)
+      cb(candidates)
+    end
+
+    if #asset_candidates == 0 then return done() end
 
     local asset_paths = {}
     for _, c in ipairs(asset_candidates) do
       asset_paths[#asset_paths + 1] = c.resolved
     end
 
-    still_referenced_batch(asset_paths, path, root, function(by_asset, blind)
+    local by_asset, blind, found, unsearched
+    local pending = 2
+    local function judge()
+      pending = pending - 1
+      if pending > 0 then return end
+      -- the one that names the folder or file, when there is one
+      local missed = unsearched and "the reference search could not look everywhere: " .. unsearched
+        or blind
       for _, c in ipairs(asset_candidates) do
-        local by = by_asset[c.resolved] or {}
+        local hits = found[c.resolved] or { linked = {}, named = {} }
+        local by, listed = {}, {}
+        for _, list in ipairs({ by_asset[c.resolved] or {}, hits.linked }) do
+          for _, file in ipairs(list) do
+            local key = ftpath.slashify(file)
+            if not listed[key] then
+              listed[key] = true
+              by[#by + 1] = file
+            end
+          end
+        end
         c.referenced_by = by
         -- `still_referenced` also for "cannot be ruled out": every consumer buckets on it, and
         -- only a proven orphan may be deleted.
-        c.keep_reason = #by == 0 and blind or nil
-        c.still_referenced = #by > 0 or blind ~= nil
+        local why
+        if #by == 0 and #hits.named > 0 then
+          why = "its name appears where no link can be followed, in "
+            .. mentions.name_some(hits.named)
+        elseif #by == 0 then
+          why = missed
+        end
+        c.keep_reason = why
+        c.still_referenced = #by > 0 or why ~= nil
       end
-      cb(candidates)
+      done()
+    end
+
+    still_referenced_batch(asset_paths, path, search_root, function(referrers, why)
+      by_asset, blind = referrers, why
+      judge()
+    end)
+    mentions.search(asset_paths, {
+      doc = path,
+      root = search_root,
+      link_root = root,
+      cfg = require("filetree.refs").config(),
+    }, function(hits, why)
+      found, unsearched = hits, why
+      judge()
     end)
   end)
+end
+
+---Say which assets are not offered, and why: linked from which file, or not provably an orphan. Here
+---and not in a dialog, so every consumer's user hears it.
+---@param kept FiletreeAssetCandidate[]
+function M.report_kept(kept)
+  local referenced, reasons, by_reason = {}, {}, {}
+  for _, c in ipairs(kept) do
+    local why = c.keep_reason
+    if not why then
+      referenced[#referenced + 1] = c
+    else
+      if not by_reason[why] then
+        reasons[#reasons + 1] = why
+        by_reason[why] = {}
+      end
+      table.insert(by_reason[why], c)
+    end
+  end
+  if #referenced > 0 then
+    local parts = {}
+    for _, c in ipairs(referenced) do
+      parts[#parts + 1] = string.format(
+        "%s (linked from %s)",
+        M.basenames({ c })[1],
+        mentions.name_some(c.referenced_by)
+      )
+    end
+    notify.info(
+      string.format(
+        "%d asset(s) still referenced elsewhere, left alone: %s",
+        #referenced,
+        table.concat(parts, ", ")
+      )
+    )
+  end
+  for _, why in ipairs(reasons) do
+    notify.warn(
+      string.format(
+        "%d asset(s) kept, %s: %s",
+        #by_reason[why],
+        why,
+        table.concat(M.basenames(by_reason[why]), ", ")
+      )
+    )
+  end
 end
 
 ---Split classified candidates into what's actually safe to delete vs. what

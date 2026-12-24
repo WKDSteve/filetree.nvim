@@ -493,25 +493,39 @@ denylist — an unrecognized extension is never offered by accident), and no
 OTHER surviving file may still reference it.
 
 **An asset is only offered when it is a proven orphan.** Anything less keeps
-it, names it with the reason, and never deletes it, in `on_delete = "auto"`
-too:
+it, says which file or folder stands in the way and why, and never deletes it,
+in `on_delete = "auto"` too:
 
-- the reference search was cut short (the walk without ripgrep reached
-  `refs.scan.max_files` or was cancelled), met a file or a folder it could not
-  read, or a reference provider failed;
-- the asset lies outside the folder that is searched (for example with
-  `refs.scan.root = "cwd"` and a document from elsewhere);
-- a symlink or junction on the way leads out of the assets folder (an assets
-  folder that is itself a link counts as the folder it points at).
+- another file links to it;
+- another file so much as **names** it. Beyond the link syntax the reference
+  providers know, every text file is searched for the file name: HTML, style
+  sheets, source code, front matter, wiki embeds, hidden files, ignored
+  Markdown files and buffers with unsaved changes. A name is harmless only
+  where it is part of a Markdown or HTML link that leads to another file (a
+  second `shot.png` in another note's `assets/`);
+- a search was cut short (timeout, `refs.scan.max_files` without ripgrep,
+  cancelled), met a file or a folder it could not read, or a reference provider
+  failed;
+- the asset really lies outside the folder that is searched: a document from
+  elsewhere with `refs.scan.root = "cwd"`, or a symlink or junction leading out
+  of the project (also an assets folder shared between projects);
+- a symlink or junction on the way leads out of the assets folder.
+
+What is searched is the project, or the git repository around it (a submodule
+counts to the repository that holds it). A document that is itself a symlink
+takes no asset along: only the link goes.
 
 Right before each asset goes it is compared with what was checked (`lstat`:
 type, file identity, size, times; and where the path leads). One that was
 rewritten or swapped while the question was open is left in place and named.
 A document that cannot be read offers no asset and says so.
 
-What the search does not look at cannot keep an asset: files ripgrep skips as
-hidden or ignored, links from file types no provider reads, and unsaved
-changes in other buffers. Check the list in the dialog; an asset sent to the
+What nobody looks at cannot keep an asset: files outside the repository,
+linked folders and files ripgrep does not follow, installed packages and caches
+(`node_modules`, `.venv`, `__pycache__`, `.cache`, `.next`), coding agents'
+checkouts under `.claude/worktrees`, ignored files that are no Markdown,
+binary documents (`.docx`, `.pdf`) and names written without their extension
+or put together by code. Check the list in the dialog; an asset sent to the
 trash comes back with `U`.
 
 **Off by default** (`refs.outgoing_assets.enabled = false`), independently
