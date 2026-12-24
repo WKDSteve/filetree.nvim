@@ -116,6 +116,37 @@ eq(
   { "git:staged:/repo/lua/a.lua", "git:changes:/repo/lua/a.lua", "/repo/lua/a.lua" }
 )
 eq("a rename keeps where it came from", nodes[1].children[2].data.git.orig_path, "older.txt")
+-- `git rm --cached`: lib.nvim gives the untracked entry with the staged code in `index_code`
+local function cached(entry)
+  return git.groups({ ["kept.txt"] = entry }, "/repo", "/repo")
+end
+local function brief(groups)
+  return vim.tbl_map(function(group)
+    local file = group.children[1]
+    return { group.label, #group.children, file.columns[1], file.data.git.code, file.path }
+  end, groups)
+end
+local both = cached({ code = "??", index_code = "D " })
+eq("taken out of the index, still on disk: staged and untracked", brief(both), {
+  { "Staged", 1, "D", "D ", "/repo/kept.txt" },
+  { "Untracked", 1, "?", "??", "/repo/kept.txt" },
+})
+eq(
+  "a lib.nvim without index_code: untracked only",
+  brief(cached({ code = "??" })),
+  { { "Untracked", 1, "?", "??", "/repo/kept.txt" } }
+)
+for _, action in ipairs(git.source().actions) do
+  if action.name == "git.unstage" then
+    eq(
+      "gu is offered on the staged entry only",
+      vim.tbl_map(function(group)
+        return action.when(group.children[1])
+      end, both),
+      { true, false }
+    )
+  end
+end
 eq(
   "a clean tree says so in one line",
   vim.tbl_map(function(node)
