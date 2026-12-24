@@ -184,6 +184,17 @@ do
   ok("... and the next build may start", not helper.building())
 end
 
+-- ── cargo is killed ──────────────────────────────────────────────────────────
+do
+  starts, outcome = {}, nil
+  write(built, "the program of an earlier build")
+  helper.build_async({}, on_done)
+  exit(starts[1], { code = 0, signal = 9 }) -- how vim.system reports it (out of memory)
+  settle()
+  eq("a cargo ended by a signal: not ok", outcome and outcome.ok, false)
+  eq("... what lies in the target folder is not installed", read(target), "the built program")
+end
+
 -- ── cancelled ────────────────────────────────────────────────────────────────
 do
   starts, outcome = {}, nil
