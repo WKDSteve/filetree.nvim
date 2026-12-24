@@ -517,6 +517,19 @@ function View:operation_done()
   end)
 end
 
+---What a folder that could not be read again is in the tree: gone when it is gone from the disk, an
+---empty folder when it is still there (no permission any more, too many open files). Taking it out
+---in that case hid a folder that exists; with the next read that works its entries are back.
+---@param id string
+---@return table[] changes
+function View:_unread(id)
+  local node = self.main:node(id)
+  local stat = node and node.path and vim.uv.fs_stat(node.path)
+  if stat and stat.type == "directory" then return self.main:merge_children(id, {}) end
+  self._loaded[id] = nil
+  return self.main:remove(id)
+end
+
 ---Read one folder again, without blocking, and take over what changed. At most one read per folder
 ---runs; a change that arrives meanwhile is answered by one more read after it, however many there were.
 ---@param id string  The id of a folder this view has read.
@@ -546,8 +559,7 @@ function View:refresh_dir(id)
       if nodes then
         self:_apply_main(self.main:merge_children(id, nodes))
       elseif id ~= self.root then
-        self._loaded[id] = nil
-        self:_apply_main(self.main:remove(id))
+        self:_apply_main(self:_unread(id))
       end
       if again then self:refresh_dir(id) end
     end
@@ -1498,8 +1510,7 @@ function View:refresh()
       if entries then
         changes = self.main:merge_children(id, self:_nodes(node.path, entries, self._loader_fn))
       else
-        self._loaded[id] = nil
-        changes = self.main:remove(id)
+        changes = self:_unread(id)
       end
       -- applied per folder: the splices of one operation are in terms of the rows as that operation
       -- left them, and the next folder's would be read against a tree that has moved on
