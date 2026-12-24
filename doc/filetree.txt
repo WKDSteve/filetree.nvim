@@ -1556,6 +1556,26 @@ Windows Recycle Bin, a file of the Linux file system to the Linux trash
 (Windows sees it as a `wsl.localhost` network path, which has no Recycle Bin
 and would be deleted for good); `U` restores from the same place.
 
+Windows deletes for good, and calls it a success, where there is no Recycle
+Bin: on a network drive with a letter, on many USB sticks, when the bin is
+switched off, for an item larger than the bin. `d` does not let that pass, for
+one item or many, also on a Windows drive seen from WSL:
+
+• A file has a second hard link beside it (`name.keep-…`) while the
+  program
+runs. When it would have been lost it is put back.
+• A folder, a symlink, or a file where there are no hard links (exFAT) is
+  only
+sent when the drive is sure to have a bin: a local fixed drive (as Windows
+reports it) whose bin is not switched off. Otherwise it stays where it is. Two
+gaps remain for these: a folder larger than the bin, and a USB hard disk,
+which Windows reports as fixed.
+
+What stays is then listed in one question, "Delete for good?", with "Cancel"
+focused. Without a yes, or without a UI to ask in, it stays and the message
+says why. This question also comes with `confirm = false`. What is deleted
+that way has no `U`.
+
 `U` only brings back the item of that very delete. The trash holds files of
 every folder, so a name alone never decides: Windows and Linux are asked for
 the recorded original path and the time of the delete, macOS for the file

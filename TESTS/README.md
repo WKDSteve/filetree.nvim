@@ -69,6 +69,7 @@ Everything CI runs, plus the manual pass it cannot.
 | [`git_status_folder_spec.lua`](git_status_folder_spec.lua) | unit: an untracked folder has its badge on every tree plugin |
 | [`trash_undo_skip_spec.lua`](trash_undo_skip_spec.lua) | unit: `U` and "Skip": the delete before the last one, which stays in the history |
 | [`size_info_partial_spec.lua`](size_info_partial_spec.lua) | unit: the size of a folder `du` could not read in full, or not at all (process stubbed) |
+| [`trash_delete_kept_spec.lua`](trash_delete_kept_spec.lua) | unit: `d` on a Windows drive without a Recycle Bin, one item or several, also from WSL: a file comes back, a folder and a symlink are not sent unless the drive is sure to have one, and only a yes deletes for good (PowerShell is a stand-in) |
 | [`watchers_feature_spec.lua`](watchers_feature_spec.lua) | unit: `file_watcher` and `watcher_quarantine`: what they leave behind in `vim.notify`, a refused watch |
 | [`native_unread_spec.lua`](native_unread_spec.lua) | integration, own tree: a folder that cannot be read any more, a tree in an editor window that stays on screen, one reader of several that raises |
 | [`native_preview_bytes_spec.lua`](native_preview_bytes_spec.lua) | integration, own tree: the preview of a text file with a NUL byte in it |
