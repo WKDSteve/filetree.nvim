@@ -76,4 +76,42 @@ t.eq(
 )
 t.eq("... and the file is renamed", vim.uv.fs_stat(t.path("neu.ts")) ~= nil, true)
 
+-- ── servers that do not answer ────────────────────────────────────────────────
+
+local function there(rel)
+  vim.wait(1000, function()
+    return vim.uv.fs_stat(t.path(rel)) ~= nil
+  end, 10)
+  return vim.uv.fs_stat(t.path(rel)) ~= nil
+end
+smart_rename.LSP_TIMEOUT_MS = 50
+local silent = server("utf-16", "one.ts", 0, 3, "xxx")
+local late
+silent.request = function(_, _, _, handler)
+  late = handler
+  return true
+end
+clients = { silent }
+rename("neu.ts", "n1.ts")
+t.eq("a server that hangs does not keep the file from being renamed", there("n1.ts"), true)
+if late then late(nil, { documentChanges = {} }) end
+t.eq("... and its late answer changes nothing", there("n1.ts"), true)
+
+smart_rename.LSP_TIMEOUT_MS = 60000
+silent.request = function()
+  return false
+end
+rename("n1.ts", "n2.ts")
+t.eq("nor does one that is shutting down", there("n2.ts"), true)
+
+-- ── a dangling link ───────────────────────────────────────────────────────────
+
+if vim.fn.has("win32") == 0 then
+  clients = {}
+  assert(vim.uv.fs_symlink("nowhere", t.path("dangling")))
+  t.answer = "Cancel"
+  rename("one.ts", "dangling")
+  t.eq("a dangling link is not replaced unasked", vim.uv.fs_readlink(t.path("dangling")), "nowhere")
+end
+
 t.finish("smart_rename_lsp_spec")
