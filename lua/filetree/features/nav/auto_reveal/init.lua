@@ -10,20 +10,19 @@
 ---      provider (`filetree.roots`) gives a narrower root inside it (a case
 ---      folder inside the repository the tree shows): then the tree re-roots
 ---      there, as the tree toggle does.
----   3. When the file lives OUTSIDE the current root: re-roots the tree to
----      wherever filetree.util.target_dir resolves for that file (the same
----      resolver cwd_sync uses, so both agree on the target), unless
----      `follow_root = false`. Skipped when cwd_sync is already doing its
----      own reveal for this switch (cwd_sync.reveal_active()) -- no cwd
----      change happens here either way, this only moves the tree's display;
+---   3. When the file lives OUTSIDE the current root, it belongs to another
+---      project than the one the tree shows: the tree stays as it is. With
+---      `follow_root = true` it re-roots to wherever
+---      filetree.util.target_dir resolves for that file (the same resolver
+---      cwd_sync uses, so both agree on the target), except when cwd_sync is
+---      already doing its own reveal for this switch
+---      (cwd_sync.reveal_active()). No cwd change happens here either way;
 ---      getting Neovim's own cwd there too is still cwd_sync's job (or the
 ---      tree plugin's native cwd-follow, e.g. neo-tree's bind_to_cwd +
 ---      follow_current_file).
 ---
----      follow_root defaults to true so "the tree follows the current
----      buffer, however it got focused" holds out of the box; set it to
----      false in features.auto_reveal to restore the old behaviour of
----      silently doing nothing outside the current root.
+---      `:Filetree reveal` is asked for by hand, so it re-roots for a file
+---      outside as well, unless `follow_root = false`.
 ---
 --- Debounced to avoid spam during rapid buffer switching. Automatically
 --- pauses when the cursor is inside the tree window to prevent feedback
@@ -47,8 +46,10 @@
 ---   only_if_open   boolean   Only reveal when tree window is visible (default true).
 ---   sync_on_enter  boolean   Move the tree cursor onto the current file's node
 ---                            when the tree window is entered (default true).
----   follow_root    boolean   Re-root the tree for a file outside its current
----                            root instead of doing nothing (default true).
+---   follow_root    boolean?  Unset (default): a file outside the tree's root
+---                            leaves the tree alone; a root provider's narrower
+---                            root inside it is followed. true: re-root for a
+---                            file outside too. false: never re-root.
 ---
 --- User commands:
 ---   :FiletreeAutoRevealPause [ms]   Pause for N ms (default 2000).
@@ -58,7 +59,7 @@
 local bufevents = require("filetree.util.bufevents")
 local au = require("filetree.util.autocmd")
 local lib_debounce = require("lib.nvim.debounce")
-local lib_is_subpath = require("lib.nvim.fs.is_subpath")
+local path_util = require("filetree.util.path")
 local target_dir_util = require("filetree.util.target_dir")
 local place_cursor = require("filetree.util.place_cursor")
 local M = {}
@@ -86,7 +87,7 @@ local DEFAULTS = {
   },
   only_if_open = true,
   sync_on_enter = true,
-  follow_root = true,
+  -- follow_root: unset on purpose, see the module header
 }
 
 ---@type FiletreeAutoRevealConfig
@@ -195,26 +196,6 @@ local function should_ignore(bufnr)
   return false
 end
 
----@internal
----Whether `path` lives under `root` (lib.nvim.fs.is_subpath, a hard dependency).
----
----The `{}` third argument makes is_subpath canonicalize both sides through
----`lib.nvim.fs.normkey` instead of `vim.fs.normalize`. Neither side is ours:
----`path` comes from a buffer name and `root` from whatever resolved the
----project, so on Windows they can differ in drive-letter case or in 8.3 short
----vs long form and a plain string compare then answers false — auto-reveal
----silently never fires.
----@param path string
----@param root string
----@return boolean
-local function under_root(path, root)
-  local ok, result = pcall(lib_is_subpath, path, root, {})
-  if ok then return result end
-  local p = path:gsub("\\", "/")
-  local r = root:gsub("\\", "/"):gsub("/$", "")
-  return p == r or p:sub(1, #r + 1) == r .. "/"
-end
-
 -- ── Reveal logic ──────────────────────────────────────────────────────────────
 
 ---Ask the cwd_mode feature what its active policy wants for this file.
@@ -267,12 +248,16 @@ end
 ---@param root string  the tree's current root
 ---@return string?
 local function provided_root(path, root)
-  if not _cfg.follow_root then return nil end
+  if _cfg.follow_root == false then return nil end
   local roots = require("filetree.roots")
   if not roots.any() then return nil end
   local dir = roots.resolve(path)
   if type(dir) ~= "string" or dir == "" then return nil end
-  if under_root(root, dir) or not under_root(dir, root) or not under_root(path, dir) then
+  if
+    path_util.is_under(root, dir)
+    or not path_util.is_under(dir, root)
+    or not path_util.is_under(path, dir)
+  then
     return nil
   end
   local cwd_sync = require("filetree.features").require("cwd_sync")
@@ -285,7 +270,8 @@ end
 ---guards: every caller has already decided that a reveal is wanted.
 ---@internal
 ---@param path string
-local function reveal_to(path)
+---@param by_hand boolean?  asked for by the person, not by a buffer switch: a file outside the root counts too
+local function reveal_to(path, by_hand)
   if not _adapter then return end
 
   -- A root provider's narrower root first: a case folder inside the repository the tree shows is the root
@@ -319,17 +305,18 @@ local function reveal_to(path)
 
   -- Within the tree's CURRENT root: the node is not currently visible (a
   -- parent dir is collapsed) — expand to reveal it, root unchanged.
-  if under_root(path, root) then
+  if path_util.is_under(path, root) then
     do_open_reveal(path, root)
     return
   end
 
-  -- Outside the current root: re-root to wherever the file actually belongs,
-  -- unless told not to, or unless cwd_sync is already handling this switch
+  -- Outside the current root the file is of another project: opening it must not
+  -- throw the tree over. Only with `follow_root`, or when asked for by hand:
+  -- re-root to wherever the file belongs, unless cwd_sync is already handling this switch
   -- with its own reveal (both resolve the identical directory via
   -- filetree.util.target_dir, so this is only ever redundant work to skip,
   -- never a conflict to avoid).
-  if not _cfg.follow_root then return end
+  if _cfg.follow_root == false or not (_cfg.follow_root or by_hand) then return end
   local cwd_sync = require("filetree.features").require("cwd_sync")
   if cwd_sync and cwd_sync.reveal_active() then return end
 
@@ -345,13 +332,14 @@ end
 ---@internal
 ---@param path string
 ---@param tab integer?  the tab the file was entered in; the tree of another tab has another project
-local function do_reveal(path, tab)
+---@param by_hand boolean?  see `reveal_to`
+local function do_reveal(path, tab, by_hand)
   if not _adapter then return end
   if tab and tab ~= vim.api.nvim_get_current_tabpage() then return end
   if is_paused() or tree_paused() then return end
   if cursor_in_tree() then return end
   if _cfg.only_if_open and not tree_is_open() then return end
-  reveal_to(path)
+  reveal_to(path, by_hand)
 end
 
 ---@internal
@@ -444,11 +432,11 @@ function M.resume()
   _paused_until = 0
 end
 
----Force-reveal the current buffer right now.
+---Reveal the current buffer right now (`:Filetree reveal`), a file outside the tree's root too.
 function M.reveal_current()
   local bufnr = vim.api.nvim_get_current_buf()
   local path = vim.api.nvim_buf_get_name(bufnr)
-  if path and path ~= "" and vim.fn.filereadable(path) == 1 then do_reveal(path) end
+  if path and path ~= "" and vim.fn.filereadable(path) == 1 then do_reveal(path, nil, true) end
 end
 
 ---@return boolean

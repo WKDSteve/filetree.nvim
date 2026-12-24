@@ -8,6 +8,12 @@
 --- buffer is open, that window is redirected to it and the stray buffer is
 --- deleted outright; otherwise it's left alone (nothing else to show).
 ---
+--- Next to an open tree only a file below the tree's root counts: showing a
+--- file of another project, which the user did not ask for, would take the
+--- cwd and the tree along (cwd_sync, auto_reveal, the tree plugin's own
+--- follow). Without a tree in that tab there is nothing to protect, and any
+--- real buffer will do.
+---
 --- Two complementary passes:
 ---
 ---   `handle()` reacts to THIS window's own BufWinEnter, tying the action
@@ -52,6 +58,28 @@ M.SCHEMA = {}
 ---@type integer?
 local _augroup = nil
 
+---@type FiletreeAdapter?
+local _adapter = nil
+
+---The root of the tree shown in the tab of `winid`, or nil when that tab has none. Asked from inside
+---that window: adapters answer for the current tab, and the sweep visits every tab.
+---@param winid integer
+---@return string?
+local function tree_root(winid)
+  local adapter = _adapter
+  if not adapter or type(adapter.get_root_path) ~= "function" then return nil end
+  local ok, root = pcall(vim.api.nvim_win_call, winid, function()
+    local tree = adapter.get_winid()
+    if type(tree) ~= "number" or tree <= 0 or not vim.api.nvim_win_is_valid(tree) then
+      return nil
+    end
+    -- some adapters fall back to the tree of another tab
+    if vim.api.nvim_win_get_tabpage(tree) ~= vim.api.nvim_win_get_tabpage(winid) then return nil end
+    return adapter.get_root_path()
+  end)
+  return ok and type(root) == "string" and root ~= "" and root or nil
+end
+
 ---Redirect `winid` (currently showing `bufnr`) to a real buffer and wipe the
 ---stray one, if `bufnr` is still a legitimate stray [No Name] buffer and a
 ---real buffer exists to redirect to. Shared by `handle()` (one window, tied
@@ -65,10 +93,11 @@ local function redirect_if_stray(winid, bufnr)
   if vim.api.nvim_win_get_buf(winid) ~= bufnr then return end -- moved on since
   if not buffer.is_stray_no_name(bufnr) then return end -- e.g. typed into it since
 
-  local repl = buffer.find_named_buffer({ [bufnr] = true })
+  local repl = buffer.find_named_buffer({ [bufnr] = true }, tree_root(winid))
   if not repl then
     -- No real buffer to switch to -- this IS the legitimate case (e.g. the
-    -- last file buffer just closed). Leave the [No Name] buffer as-is.
+    -- last file buffer just closed, or only files of other projects are open).
+    -- Leave the [No Name] buffer as-is.
     return
   end
 
@@ -106,6 +135,7 @@ end
 ---@param adapter FiletreeAdapter
 function M.setup(config, adapter)
   if not config.enabled then return end
+  _adapter = adapter
 
   au.del_group(_augroup)
   _augroup = au.group("filetree_no_name_guard", true)
@@ -129,6 +159,7 @@ function M.setup(config, adapter)
 end
 
 function M.teardown()
+  _adapter = nil
   if _augroup then
     au.del_group(_augroup)
     _augroup = nil

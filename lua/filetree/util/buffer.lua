@@ -153,8 +153,9 @@ end
 ---policy. Deliberately only ever returns a *named* buffer — swapping one
 ---blank buffer for another blank one would defeat the point.
 ---@param exclude table<integer, true>  Buffer numbers to skip (e.g. the one just deleted).
+---@param root string?  Only a file below this folder.
 ---@return integer?
-function M.find_named_buffer(exclude)
+function M.find_named_buffer(exclude, root)
   local function usable(b)
     return b
       and b > 0
@@ -164,6 +165,7 @@ function M.find_named_buffer(exclude)
       and vim.bo[b].buflisted
       and vim.bo[b].buftype == ""
       and vim.api.nvim_buf_get_name(b) ~= ""
+      and (not root or path.is_under(vim.api.nvim_buf_get_name(b), root))
   end
   local alt = vim.fn.bufnr("#")
   if usable(alt) then return alt end

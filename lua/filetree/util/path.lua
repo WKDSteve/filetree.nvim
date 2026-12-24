@@ -13,6 +13,7 @@ local platform = require("filetree.util.platform")
 -- because each is its own lib.nvim submodule.
 local cross_unify = require("lib.nvim.cross.fs.separators.unify_slashes")
 local lib_relpath = require("lib.nvim.fs.relpath")
+local lib_is_subpath = require("lib.nvim.fs.is_subpath")
 local lib_expand_path = require("lib.nvim.cross.fs.expand_path")
 
 local M = {}
@@ -76,6 +77,22 @@ end
 ---@return string
 function M.parent(p)
   return M.slashify(vim.fn.fnamemodify(p, ":h"))
+end
+
+---Whether `p` is `root` or lies below it: "is this file of the project the tree shows".
+---
+---As spelled first: a file in a linked folder of the tree is in the tree, wherever the link leads. Then with
+---both sides resolved (the `{}` makes is_subpath go through `lib.nvim.fs.normkey`): `p` comes from a buffer
+---name and `root` from a tree plugin, so on Windows they can differ in drive-letter case or in 8.3 short
+---form, and elsewhere in a link above the root.
+---@param p string
+---@param root string
+---@return boolean
+function M.is_under(p, root)
+  local q, r = M.slashify(p), M.slashify(root)
+  if lib_is_subpath(q, r, { realpath = false }) then return true end
+  local ok, under = pcall(lib_is_subpath, q, r, {})
+  return ok and under or false
 end
 
 ---Return the filename (tail) of a path.
