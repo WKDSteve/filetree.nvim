@@ -48,7 +48,8 @@ handling the reveal for that switch, since both resolve the same directory.
 
 `cwd_sync` heeds the same option, also with `auto_reveal` disabled: while
 `follow_root` is unset, a file of another project moves the cwd but not the tree.
-With `true` or `false` it re-roots the tree along with the cwd.
+With `true` it re-roots the tree along with the cwd, with `false` it never
+re-roots an open tree: a file below the tree's root is revealed in it as it is.
 
 A root provider (`filetree.roots`, e.g. a plugin that manages case folders) also
 counts for a file INSIDE the current root: when it gives a narrower root (a

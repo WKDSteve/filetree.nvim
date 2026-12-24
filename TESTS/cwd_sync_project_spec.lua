@@ -1,8 +1,8 @@
 -- Test code: when something here comes back nil this file must crash and name it.
 ---@diagnostic disable: need-check-nil, missing-fields, duplicate-set-field
 -- TESTS/cwd_sync_project_spec.lua -- cwd_sync and a file of another project: the cwd goes there, the open
--- tree keeps its root while `auto_reveal.follow_root` is unset. Inside one project and with `follow_root` set
--- the root goes along as ever.
+-- tree keeps its root while `auto_reveal.follow_root` is unset. Inside one project and with `follow_root = true`
+-- the root goes along as ever; with `false` an open tree keeps it for every file.
 --
 --   nvim --clean --headless -u NONE -l TESTS/cwd_sync_project_spec.lua
 
@@ -84,15 +84,35 @@ eq("a project inside the tree is followed", enter(dir .. "/inner/x.md", dir .. "
   dir .. "/inner",
 })
 
-for _, follow in ipairs({ true, false }) do
-  features.auto_reveal.follow_root = follow
-  start(dir)
-  eq(
-    ("follow_root = %s: the tree goes along"):format(follow),
-    enter(other .. "/x.md", T.norm(other)),
-    { T.norm(other), T.norm(other) }
-  )
-end
+features.auto_reveal.follow_root = true
+start(dir)
+eq("follow_root = true: the tree goes along", enter(other .. "/x.md", T.norm(other)), {
+  T.norm(other),
+  T.norm(other),
+})
+
+features.auto_reveal.follow_root = false
+start(dir)
+eq("follow_root = false: another project, the tree stays", enter(other .. "/x.md", T.norm(other)), {
+  T.norm(other),
+  dir,
+})
+start(dir)
+eq(
+  "... a project inside the tree: only the cwd goes there",
+  enter(dir .. "/inner/x.md", dir .. "/inner"),
+  { dir .. "/inner", dir }
+)
+ok(
+  "... the file is revealed in the tree as it is",
+  T.adapter.get_node_line(dir .. "/inner/x.md") ~= nil
+)
+start(dir .. "/docs")
+eq(
+  "... a file beside the sub folder shown",
+  enter(dir .. "/lua/a.lua", dir),
+  { dir, dir .. "/docs" }
+)
 features.auto_reveal.follow_root = nil
 
 vim.cmd.cd(vim.fn.fnameescape(dir))
