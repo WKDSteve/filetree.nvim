@@ -30,6 +30,7 @@ local M = {}
 ---@field is_link? boolean
 ---@field link_to? string  Raw link target, as read.
 ---@field link_broken? boolean  The target of the link does not resolve.
+---@field hidden? Filetree.Sparse.Entry  Not on disk: a sparse checkout leaves it out (`filetree.native.sparse`).
 
 ---@type table<string, Filetree.Fs.Entry[]>
 local cache = {}

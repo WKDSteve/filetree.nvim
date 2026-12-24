@@ -36,6 +36,7 @@ local M = {}
 ---@field expand_all_max? integer  Folders "expand all" (`E`) opens at most; it says how many it left closed (default 200).
 ---@field sticky_parents? integer|false  While the tree is scrolled, the folders the top row lies in stay pinned on top: at most this many, the nearest ones (default 3; 0 or false: none).
 ---@field fs? { helper?: "auto"|false|string }  The helper process (`filetree.native.fs.helper`): `"auto"` (default) uses `stdpath("data")/filetree-helper/filetree-helper` when it is there and not on a machine with `NVIM_MACHINE_ROLE=workstation`; `false` never; a path uses that program.
+---@field sparse_checkout? Filetree.Sparse.Opts  What a sparse checkout leaves out: shown dimmed, `<CR>` shows a file as it is in HEAD (default on; `{ enabled = false }`: not shown).
 ---@field views? (string|Filetree.Native.ViewSpec)[]  The views of the tree, in the order of the view bar: `{ "files" }` is one view with one source, `{ name = "work", "buffers", "git" }` one view with two sections (default: the files, then one view per registered source).
 
 ---One entry of `native.views`: the sources of the view as list items, and its name.
@@ -75,6 +76,7 @@ function M.setup(opts)
   require("filetree.native.source").register()
   require("filetree.native.explorer").register()
   require("filetree.native.ai").setup(options.ai)
+  require("filetree.native.sparse").setup(options.sparse_checkout)
   M.hijack_netrw(options.hijack_netrw ~= false)
 end
 
@@ -326,6 +328,7 @@ function M.reset()
   service.invalidate()
   require("filetree.native.fs.watch").stop_all()
   require("filetree.native.decor").stop()
+  require("filetree.native.sparse").reset()
   require("filetree.native.action").reset()
   require("filetree.native.source").unregister()
   require("filetree.native.explorer").unregister()
@@ -341,7 +344,9 @@ local function editor_window(view)
     if not api.nvim_win_is_valid(win) or win == view.win then return false end
     if api.nvim_win_get_config(win).relative ~= "" then return false end
     local buf = api.nvim_win_get_buf(win)
-    return vim.bo[buf].buftype == "" and View.of_buf(buf) == nil
+    -- a file shown from HEAD (sparse checkout) is a special buffer in an ordinary editor window
+    local special = vim.bo[buf].buftype ~= "" and not vim.b[buf].filetree_hidden
+    return not special and View.of_buf(buf) == nil
   end
   local previous = vim.fn.win_getid(vim.fn.winnr("#"))
   if previous ~= 0 and usable(previous) then return previous end

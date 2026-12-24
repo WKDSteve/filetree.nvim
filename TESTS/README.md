@@ -76,6 +76,9 @@ Everything CI runs, plus the manual pass it cannot.
 | [`literal_cwd_spec.lua`](literal_cwd_spec.lua) | unit: a folder named `$NAME` while that variable is set is handed to `fs.chdir` as it is |
 | [`cwd_sync_tabs_spec.lua`](cwd_sync_tabs_spec.lua) | integration, own tree: the cwd follows the file of the tab one is in, not one just left |
 | [`native_project_scope_spec.lua`](native_project_scope_spec.lua) | integration, own tree: a file of another project leaves the tree alone (`auto_reveal`) and is not put into an empty window next to it (`no_name_guard`) |
+| [`sparse_repo.lua`](sparse_repo.lua) | not a spec: real, throwaway repositories for the `native_sparse_*_spec.lua` files, cut off from the git config of the machine, and the own tree on them |
+| [`native_sparse_tree_spec.lua`](native_sparse_tree_spec.lua) | integration, own tree, real git: without a sparse checkout no program is started and the tree is the same; hidden entries in their place, dimmed, without a path; one git per work tree; `enabled = false`; other rules, a file put there by hand; special names; a linked worktree, a submodule, a sparse index; an answer that was overtaken is dropped |
+| [`native_sparse_show_spec.lua`](native_sparse_show_spec.lua) | integration, own tree, real git: `<CR>` on a hidden file shows it from `HEAD`; eleven ways to write it write nothing; binary, large, LFS, symbolic link, submodule, only staged; no filter, `textconv`, file system monitor or transport of the repository runs |
 | [`cwd_sync_project_spec.lua`](cwd_sync_project_spec.lua) | integration, own tree: a file of another project moves the cwd, and the tree only with `follow_root` set |
 | [`editor_window_spec.lua`](editor_window_spec.lua) | integration, own tree: a file opened from the tree goes to an editor window of this tab |
 | [`refs/`](refs/) | fixture-based: real on-disk multi-file projects, described below |

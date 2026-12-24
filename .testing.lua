@@ -88,6 +88,8 @@ return {
       "filetree-helper",
       -- TESTS/grep_in_dir_fallback_spec.lua runs grep_in_dir's grep fallback for real (rg hidden).
       "grep",
+      -- TESTS/native_sparse_*_spec.lua: throwaway repositories with a sparse checkout (TESTS/sparse_repo.lua).
+      "git",
       -- draws the picture of a test sheet's `shot` step (TESTS/sheets/native-real-config.sheet.lua).
       "node",
     },

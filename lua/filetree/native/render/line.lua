@@ -101,7 +101,9 @@ function M.render(row, opts)
   end
   -- a group of a source opens like a folder and is none: no path, no slash
   -- nor is a node that says what it is (a describe block, a group that carries the path of its file)
-  local is_folder = row.node.kind == "dir" or (row.node.path ~= nil and row.node.kind == nil)
+  local is_folder = row.node.kind == "dir"
+    or (row.node.path ~= nil and row.node.kind == nil)
+    or (row.node.kind == "hidden" and row.expandable)
   if opts.trailing_slash and is_dir and is_folder then put("/", name_hl) end
 
   return {

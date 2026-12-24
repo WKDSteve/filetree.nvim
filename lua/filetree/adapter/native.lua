@@ -122,6 +122,15 @@ function M.get_current_node()
   return to_node(row, view.tree:row_of(row.id) or 1)
 end
 
+---The name of the entry under the cursor when a sparse checkout leaves it out: it is in the tree, and
+---`get_current_node` answers nil, because there is no file.
+---@return string|nil
+function M.hidden_at_cursor()
+  local view = native.current()
+  local row = view and view:current()
+  return row and row.node.kind == "hidden" and row.node.label or nil
+end
+
 ---@param filter? FiletreeFilterMode
 ---@param bufnr? integer
 ---@return FiletreeNode[]

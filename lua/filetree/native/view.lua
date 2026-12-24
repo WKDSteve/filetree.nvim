@@ -26,6 +26,7 @@ local decor = require("filetree.native.decor")
 local pane_mod = require("filetree.native.pane")
 local bar = require("filetree.native.bar")
 local sticky = require("filetree.native.sticky")
+local sparse = require("filetree.native.sparse")
 
 local api = vim.api
 
@@ -46,6 +47,8 @@ M.HL = {
   FiletreeRoot = "Title",
   FiletreeFolderIcon = "Directory",
   FiletreeMore = "Comment",
+  FiletreeHidden = "NonText",
+  FiletreeHiddenIcon = "NonText",
   FiletreeOpened = "Special",
   FiletreeModified = "DiagnosticWarn",
   FiletreeNameFloat = "NormalFloat",
@@ -110,6 +113,9 @@ local left_col = {}
 ---@field _name_shown { name: string, lnum: integer, col: integer }?  What that float says, and where.
 ---@field private _sync boolean
 ---@field private _loaded table<string, true>  Folder ids whose children were read.
+---@field private _hidden_open table<string, string>  Hidden folders that were opened: id -> path.
+---@field _has_hidden boolean?  It shows, or showed, something a sparse checkout leaves out.
+---@field private _unsubscribe_sparse fun()?
 ---@field private _alias table<string, string>  A folder inside a merged line -> the id of that line.
 ---@field private _chains table<string, string[]>  Listed folder -> the folders its listing put into `_alias`.
 ---@field private _kept table<string, true>  Paths shown although their folder is cut at `max_entries` before them (they were revealed).
@@ -186,6 +192,9 @@ local function icon_of(row)
   -- a source's own glyph for the node wins over what the name would get
   if type(node.icon) == "string" and node.icon ~= "" then return node.icon, nil end
   local nerd = require("lib.nvim.ui.nerd_font").available()
+  if node.kind == "hidden" then
+    return sparse.options().icon or (nerd and "" or "◌"), "FiletreeHiddenIcon"
+  end
   -- a file that has children (a file and its diagnostics) is drawn as the file it is
   if (row.expandable and node.kind ~= "file") or node.kind == "dir" then
     -- a group of a source (no path) is no folder: its expander says enough
@@ -244,6 +253,7 @@ local function line_of_row(self, row)
   -- the head of a section stands where the root of the files stands
   local head = row.id == self.root or (self._pane ~= nil and row.depth == 0)
   local whole = (QUIET[kind] and "FiletreeMore")
+    or (kind == "hidden" and "FiletreeHidden")
     or (head and "FiletreeRoot")
     -- the color a source gave the name of its node (the severity of a diagnostic)
     or (type(row.node.hl) == "string" and row.node.hl)
@@ -304,7 +314,19 @@ end
 ---@param loader function
 ---@return Filetree.Node[]
 function View:_nodes(dir, entries, loader)
+  local hidden = sparse.entries(dir, entries)
+  if #hidden > 0 then
+    entries = vim.list_extend(hidden, entries)
+    self:_shows_hidden()
+  end
   local nodes = files.nodes(entries, {
+    hidden_in = function(folder)
+      return sparse.partly(folder) ~= nil
+    end,
+    hidden_loader = function(node, cb)
+      self._hidden_open[node.id] = node.data.dir
+      cb(self:_nodes(node.data.dir, {}, loader))
+    end,
     dir = dir,
     max_entries = self._opts.max_entries,
     keep = self._kept,
@@ -344,6 +366,45 @@ function View:_nodes(dir, entries, loader)
   return nodes
 end
 
+---The tree has an entry a sparse checkout leaves out: from now on every key asks first whether it does
+---something with the node under the cursor (`filetree.native.action`).
+---@private
+function View:_shows_hidden()
+  if self._has_hidden then return end
+  self._has_hidden = true
+  vim.schedule(function()
+    if self.actions and self.buf and api.nvim_buf_is_valid(self.buf) then
+      require("filetree.native.action").sync(self)
+    end
+  end)
+end
+
+---What is hidden in the work tree `top` is something else now: list the folders of it again.
+---@private
+---@param top string
+function View:_hidden_changed(top)
+  for id in pairs(self._loaded) do
+    local node = self.main:node(id)
+    if node and node.path and (list.inside(top, node.path) or list.inside(node.path, top)) then
+      self:refresh_dir(id)
+    end
+  end
+  self:sync_cursor()
+  -- the open hidden folders, the outer ones first: listing one may take the next one out
+  local open = vim.tbl_keys(self._hidden_open)
+  table.sort(open, function(a, b)
+    return #a < #b
+  end)
+  for _, id in ipairs(open) do
+    if self.main:node(id) then
+      local nodes = self:_nodes(self._hidden_open[id], {}, self._loader_fn)
+      self:_apply_main(self.main:merge_children(id, nodes))
+    else
+      self._hidden_open[id] = nil
+    end
+  end
+end
+
 ---Run `fn` with folders read synchronously, so that what it expands is there when it returns.
 ---@private
 ---@param fn fun()
@@ -359,7 +420,7 @@ end
 function View:_build()
   self:_drop_search()
   self._loaded, self._alias, self._reading = {}, {}, {}
-  self._chains = {}
+  self._chains, self._hidden_open = {}, {}
   self._known, self._known_dirs = {}, {}
   self._generation = (self._generation or 0) + 1
   -- the handles belong to the folders of the old tree; a view that was following keeps following
@@ -1009,6 +1070,7 @@ end
 ---Give up everything this view holds: its handles and its buffer. The view is not usable afterwards.
 function View:dispose()
   self:_window_gone()
+  if self._unsubscribe_sparse then self._unsubscribe_sparse() end
   for _, pane in pairs(self._panes) do
     pane:stop()
   end
@@ -1543,10 +1605,20 @@ function View:_relist()
   end
   self:sync_cursor()
   local open = self:expanded_paths()
+  local hidden_open = {}
+  for id in pairs(self._hidden_open) do
+    if self.main:is_expanded(id) then hidden_open[#hidden_open + 1] = id end
+  end
+  table.sort(hidden_open, function(a, b)
+    return #a < #b
+  end)
   local cursor = self.cursor_id
   self:_build()
   self:_draw_all()
   self:expand_paths(open)
+  for _, id in ipairs(hidden_open) do
+    self:expand(id)
+  end
   if cursor and self.tree:row_of(cursor) then
     self.cursor_id = cursor
     self:_place_cursor()
@@ -1619,6 +1691,10 @@ function View:expand_all(id, max)
   local tree = self.tree
   ---@type table<any, true>  Asked once: a folder that cannot be read is not asked again and again.
   local tried = {}
+  -- what a sparse checkout leaves out was left out for a reason, and may be most of the repository:
+  -- only opened when the node asked for is hidden itself
+  local from = id ~= nil and tree:node(id) or nil
+  local with_hidden = from ~= nil and from.kind == "hidden"
   ---The closed folders in the subtree of `id` (all rows without it), shallowest first.
   ---@return any[]
   local function closed()
@@ -1643,6 +1719,7 @@ function View:expand_all(id, max)
         and not row.expanded
         and not row.loading
         and not link
+        and (with_hidden or node.kind ~= "hidden")
         and not tried[row.id]
       then
         out[#out + 1] = { id = row.id, depth = row.depth }
@@ -2061,6 +2138,9 @@ function M.new(opts)
     _deferred = {},
   }, View)
   self:_build()
+  self._unsubscribe_sparse = sparse.subscribe(function(top)
+    self:_hidden_changed(top)
+  end)
   return self
 end
 
