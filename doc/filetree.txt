@@ -1563,8 +1563,14 @@ from the system's trash then.
 
 When something lies at the old place again, `U` asks whether to replace it,
 with "No" focused. Without a yes (or without a UI to ask in) nothing is
-touched and the delete stays the next one to undo. With a yes, what lies there
-is deleted, but only once the item is back; when the restore fails, it stays.
+touched and the delete stays the next one to undo.
+
+With a yes, what lies there goes to the trash, as `name (replaced
+<time>).ext`. It is a delete of its own: the next `U` brings it back under
+that name, beside the restored item. When the trash does not take it, nothing
+is restored and both versions stay where they are. Where there is no trash for
+it (a Windows network path, `mode = "permanent"`), it is deleted for good, but
+only once the item is back. The question says which of the two it is.
 
 Set `features.trash.mode` to `"permanent"` to skip the OS trash and delete for
 good instead — no shell, same libuv/Vim-builtin primitive the "Overwrite"

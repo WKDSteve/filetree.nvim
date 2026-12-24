@@ -12,6 +12,8 @@ local platform = require("filetree.util.platform")
 local conflict = require("filetree.util.conflict")
 local path_util = require("filetree.util.path")
 local ui_confirm = require("filetree.util.confirm")
+local watchers = require("filetree.util.release")
+local fsops = require("lib.nvim.cross.fs.mutate")
 
 local kit = require("ui.kit")
 local one_line = require("filetree.util.one_line")
@@ -73,11 +75,11 @@ function M.before(path)
   return { since = os.time(), dev = stat and stat.dev, ino = stat and stat.ino }
 end
 
----Record a successful trash operation.
 ---@param original_path string
----@param before Filetree.TrashUndo.Before?  `M.before(original_path)`, taken before the delete.
-function M.record(original_path, before)
-  local entry = {
+---@param before Filetree.TrashUndo.Before?
+---@return TrashEntry
+local function new_entry(original_path, before)
+  return {
     original_path = original_path,
     name = vim.fn.fnamemodify(original_path, ":t"),
     trashed_at = os.date("%Y-%m-%d %H:%M:%S"),
@@ -87,9 +89,28 @@ function M.record(original_path, before)
     dev = before and before.dev,
     ino = before and before.ino,
   }
-  table.insert(_history, 1, entry)
+end
+
+---Take `entry` off the history. By identity: a delete while a restore ran may have put a newer one in front.
+---@param entry TrashEntry
+local function forget(entry)
+  for i, e in ipairs(_history) do
+    if e == entry then
+      table.remove(_history, i)
+      return
+    end
+  end
+end
+
+---Record a successful trash operation.
+---@param original_path string
+---@param before Filetree.TrashUndo.Before?  `M.before(original_path)`, taken before the delete.
+function M.record(original_path, before)
+  table.insert(_history, 1, new_entry(original_path, before))
   local cap = max_history()
-  if cap > 0 and #_history > cap then table.remove(_history, cap + 1) end
+  while cap > 0 and #_history > cap do
+    table.remove(_history)
+  end
 end
 
 ---Mark that `original_path`'s incoming-reference rewrite has started, so a
@@ -493,6 +514,17 @@ local function answer(cb, ok, err, entry)
   if not fine then notify.error("after the restore: " .. tostring(raised)) end
 end
 
+---Whether what lies at `path` can go to the trash when a restore replaces it. Not with `mode = "permanent"`:
+---whoever set that has no use for a trash.
+---@param path string
+---@return boolean
+local function goes_to_trash(path)
+  local ok, ft = pcall(require, "filetree.config")
+  local cfg = ok and ft.get and (ft.get().features or {}).trash or {}
+  if cfg.mode == "permanent" then return false end
+  return require("filetree.features.fileops.trash.platform").has_trash(path)
+end
+
 ---Something lies where the entry's item was: ask whether the item from the trash is to replace it. "No" is
 ---focused; a dismissed dialog is a "No", and so is a Neovim without a UI, where nobody could answer.
 ---@param entry TrashEntry
@@ -500,9 +532,11 @@ end
 local function ask_replace(entry, cb)
   local target = entry.original_path
   local what = vim.fn.isdirectory(target) == 1 and "folder" or "file"
+  local fate = goes_to_trash(target) and "What is there now goes to the trash."
+    or "What is there now is deleted for good: there is no trash for it."
   local question = ("A %s of this name is there again. Replace it with the one from the trash? "):format(
     what
-  ) .. "What is there now is deleted for good."
+  ) .. fate
   local shown = one_line(path_util.relative(target))
   if M.confirm then return M.confirm(shown .. "\n" .. question, "replace it", cb) end
   if #vim.api.nvim_list_uis() == 0 then return cb(false) end
@@ -526,15 +560,7 @@ function M.restore_last(cb)
       return release()
     end
     local function finished(ok, err)
-      if ok then
-        -- by identity: a delete while the restore ran put a newer entry in front of it
-        for i, e in ipairs(_history) do
-          if e == entry then
-            table.remove(_history, i)
-            break
-          end
-        end
-      end
+      if ok then forget(entry) end
       answer(cb, ok, err, entry)
       release()
     end
@@ -695,6 +721,123 @@ local function bring_back(entry, done)
   end
 end
 
+---@param from string
+---@param to string
+---@return boolean ok
+---@return string? err
+local function rename(from, to)
+  local resumes = {}
+  local ok, err = fsops.rename_file(from, to, {
+    on_retry = function()
+      local _, resume = watchers.path(from)
+      resumes[#resumes + 1] = resume
+    end,
+  })
+  for _, resume in ipairs(resumes) do
+    resume()
+  end
+  return ok and true or false, err
+end
+
+---A free name beside `path` for what is replaced there: `note (replaced 2026-01-31 12.00.00).md`.
+---@param path string
+---@return string
+local function name_beside(path)
+  local dir = path_util.parent(path)
+  local base, ext = path_util.basename(path), ""
+  if vim.fn.isdirectory(path) == 0 then
+    local stem, tail = base:match("^(.+)(%.[^.]+)$")
+    if stem then
+      base, ext = stem, tail
+    end
+  end
+  local name = ("%s (replaced %s)%s"):format(base, os.date("%Y-%m-%d %H.%M.%S"), ext)
+  if conflict.exists(dir .. "/" .. name) then
+    name = conflict.unique_name(dir, name, {}, ext == "")
+  end
+  return dir .. "/" .. name
+end
+
+---Bring the entry's item back to a place that is taken: what lies there goes to the trash first.
+---
+---It goes there under a name of its own (`name_beside`). Under the old one the trash would hold two items
+---of one place, and the restore could take the wrong one; and undoing this delete would find the place
+---taken by what was just restored, ask again, swap the two, and so on. So it gets an undo entry like any
+---delete, and the next `U` puts it beside the restored item, without a question.
+---
+---Nothing is deleted for good here. When the trash refuses, it is as before; when the restore fails, what
+---lay there comes back, or stays in the trash with its undo entry.
+---@param entry TrashEntry
+---@param done fun(ok: boolean, err: string?)
+local function swap(entry, done)
+  local target = entry.original_path
+  local aside = name_beside(target)
+  local _, resume = watchers.path(target)
+  local moved, move_err = rename(target, aside)
+  if not moved then
+    resume()
+    return done(false, "could not clear the place: " .. tostring(move_err))
+  end
+
+  ---Put it back where it lay; what to add to the message when that does not work.
+  ---@return string
+  local function put_back()
+    local ok, err = false, "something else lies there now"
+    if not conflict.exists(target) then
+      ok, err = rename(aside, target)
+    end
+    return ok and "" or ("; what lay there is now %s (%s)"):format(aside, tostring(err))
+  end
+  ---`bring_back`, with a raise before its program ran as a failure: nobody above would hear of it here.
+  local function bring(e, cb)
+    local started, raised = pcall(bring_back, e, cb)
+    if not started then cb(false, tostring(raised)) end
+  end
+
+  local before = M.before(aside)
+  local answered = false
+  ---@param result TrashResult
+  local function sent(result)
+    if answered then return end
+    answered = true
+    resume()
+    if conflict.exists(aside) then
+      local why = result.err or "it is still there"
+      return done(false, "the trash did not take what lies there now: " .. why .. put_back())
+    end
+    -- gone, so it is in the trash, whatever the program said
+    local replaced = new_entry(aside, before)
+    replaced.platform = entry.platform
+    if not result.ok then
+      table.insert(_history, 1, replaced)
+      return done(false, "the trash program failed: " .. tostring(result.err))
+    end
+    bring(entry, function(ok, err)
+      if ok and conflict.exists(target) then
+        forget(entry)
+        table.insert(_history, 1, replaced)
+        notify.info("What lay there is in the trash; undo again brings it back as " .. aside)
+        return done(true)
+      end
+      local why = tostring(err or ("nothing arrived at " .. target))
+      bring(replaced, function(back)
+        if back and conflict.exists(aside) then return done(false, why .. put_back()) end
+        table.insert(_history, 1, replaced)
+        done(
+          false,
+          why .. "; what lay there is in the trash, undo again brings it back as " .. aside
+        )
+      end)
+    end)
+  end
+  -- the trash program is another process: a watcher that was let go needs a moment to close
+  vim.defer_fn(function()
+    local trash = require("filetree.features.fileops.trash.platform")
+    local ran, raised = pcall(trash.send, aside, sent)
+    if not ran then sent({ ok = false, err = tostring(raised) }) end
+  end, 20)
+end
+
 ---Restore a specific history entry, together with the references that
 ---delete marked `REF!` (see `M.attach_refs`). In the background: returns at
 ---once, `cb(ok, err, entry)` follows when the system's program is done. Does not
@@ -703,8 +846,9 @@ end
 ---Something that lies at the old place is not touched and the restore fails, unless `replace` is set.
 ---@param entry TrashEntry
 ---@param cb? Filetree.TrashUndo.Done
----@param replace? boolean  The person agreed to replace what lies there now. It is only deleted once the
----  item is back, and stays when the restore fails.
+---@param replace? boolean  The person agreed to replace what lies there now: it goes to the trash (`swap`,
+---  with a history entry of its own). Without a trash it is deleted once the item is back, and stays when
+---  the restore fails.
 function M.restore(entry, cb, replace)
   local function done(ok, err)
     if ok then
@@ -718,6 +862,9 @@ function M.restore(entry, cb, replace)
       notify.error("Restore failed: " .. (err or "unknown error"))
     end
     answer(cb, ok, err, entry)
+  end
+  if replace and conflict.exists(entry.original_path) and goes_to_trash(entry.original_path) then
+    return swap(entry, done)
   end
   if replace then
     return conflict.replace_async(entry.original_path, function(written)

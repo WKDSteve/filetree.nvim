@@ -558,6 +558,23 @@ function M.send_batch(paths, cb)
   step()
 end
 
+---Whether `M.send` has a trash to put `path` in. Not `M.available`, which asks for a trash program: Linux
+---has a trash without one (`_xdg_batch`), and Windows has none for a network path -- what is sent to the
+---Recycle Bin there is deleted for good.
+---@param path string
+---@return boolean
+function M.has_trash(path)
+  local function can(name)
+    return vim.fn.executable(name) == 1
+  end
+  if platform.is_wsl() and M.wsl_windows_side(path) then
+    return can("wslpath") and can(platform.powershell_exe())
+  end
+  if platform.is_windows() then return path:match("^[/\\][/\\]") == nil end
+  if platform.is_mac() then return can("trash") or can("osascript") end
+  return can("gio") or can("trash-put") or can("mv")
+end
+
 ---Return true when a trash CLI is available on the current platform.
 ---@return boolean
 function M.available()
