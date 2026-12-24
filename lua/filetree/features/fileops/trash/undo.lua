@@ -10,6 +10,7 @@
 local notify = require("filetree.util.notify").create("[filetree.trash.undo]")
 local confirm_choice = require("filetree.util.confirm_choice")
 local platform = require("filetree.util.platform")
+local recycle = require("filetree.features.fileops.trash.recycle")
 local conflict = require("filetree.util.conflict")
 local path_util = require("filetree.util.path")
 local ui_confirm = require("filetree.util.confirm")
@@ -515,15 +516,12 @@ local function answer(cb, ok, err, entry)
   if not fine then notify.error("after the restore: " .. tostring(raised)) end
 end
 
----Whether what lies at `path` can go to the trash when a restore replaces it. Not with `mode = "permanent"`:
----whoever set that has no use for a trash.
----@param path string
+---Whether what a restore replaces is deleted for good: whoever set `mode = "permanent"` has no use for a trash.
 ---@return boolean
-local function goes_to_trash(path)
+local function permanent()
   local ok, ft = pcall(require, "filetree.config")
   local cfg = ok and ft.get and (ft.get().features or {}).trash or {}
-  if cfg.mode == "permanent" then return false end
-  return require("filetree.features.fileops.trash.platform").has_trash(path)
+  return cfg.mode == "permanent"
 end
 
 ---Something lies where the entry's item was: ask whether the item from the trash is to replace it. "No" is
@@ -535,8 +533,12 @@ end
 local function ask_replace(entry, older, cb)
   local target = entry.original_path
   local what = vim.fn.isdirectory(target) == 1 and "folder" or "file"
-  local fate = goes_to_trash(target) and "What is there now goes to the trash."
-    or "What is there now is deleted for good: there is no trash for it."
+  local fate = "What is there now stays beside it under a new name: there is no trash for it."
+  if permanent() then
+    fate = 'What is there now is deleted for good (mode = "permanent").'
+  elseif recycle.possible(target) then
+    fate = "What is there now goes to the trash, or stays beside it when that does not work."
+  end
   local question = ("A %s of this name is there again. Replace it with the one from the trash? "):format(
     what
   ) .. fate
@@ -785,22 +787,24 @@ local function name_beside(path)
       base, ext = stem, tail
     end
   end
-  local name = ("%s (replaced %s)%s"):format(base, os.date("%Y-%m-%d %H.%M.%S"), ext)
+  local stamp = (" (replaced %s)"):format(os.date("%Y-%m-%d %H.%M.%S"))
+  -- a file name has at most 255 bytes, and `unique_name` may add a number: cut on a character
+  local room = 245 - #stamp - #ext
+  if #base > room and room > 0 then base = base:sub(1, room + vim.str_utf_start(base, room + 1)) end
+  local name = base .. stamp .. ext
   if conflict.exists(dir .. "/" .. name) then
     name = conflict.unique_name(dir, name, {}, ext == "")
   end
   return dir .. "/" .. name
 end
 
----Bring the entry's item back to a place that is taken: what lies there goes to the trash first.
+---Bring the entry's item back to a place that is taken. What lies there is renamed aside (`name_beside`), the item
+---is restored, and only then the other one goes to the trash (`recycle.put`) -- or stays beside it, when there is no
+---trash that is sure to keep it. When the restore fails it goes back to its place. At no point is anything deleted.
 ---
----It goes there under a name of its own (`name_beside`). Under the old one the trash would hold two items
----of one place, and the restore could take the wrong one; and undoing this delete would find the place
----taken by what was just restored, ask again, swap the two, and so on. So it gets an undo entry like any
----delete, and the next `U` puts it beside the restored item, without a question.
----
----Nothing is deleted for good here. When the trash refuses, it is as before; when the restore fails, what
----lay there comes back, or stays in the trash with its undo entry.
+---In the trash it gets an undo entry like any delete. It went there under its name beside, so the next `U` puts it
+---next to the restored item, without a question. Under the old one that `U` would find the place taken, ask again,
+---swap the two, and so on.
 ---@param entry TrashEntry
 ---@param done fun(ok: boolean, err: string?)
 local function swap(entry, done)
@@ -813,63 +817,46 @@ local function swap(entry, done)
     return done(false, "could not clear the place: " .. tostring(move_err))
   end
 
-  ---Put it back where it lay; what to add to the message when that does not work.
-  ---@return string
-  local function put_back()
-    local ok, err = false, "something else lies there now"
-    if not conflict.exists(target) then
-      ok, err = rename(aside, target)
+  local before = M.before(aside)
+  local function recycled(result)
+    if result.ok then
+      local replaced = new_entry(aside, before)
+      replaced.platform = entry.platform
+      -- the entry leaves first, so that `max_history` does not drop one too many
+      forget(entry)
+      table.insert(_history, 1, replaced)
+      notify.info("What lay there is in the trash; undo again brings it back as " .. aside)
+    else
+      notify.warn(
+        ("What lay there is not in the trash (%s). It is now %s"):format(
+          tostring(result.err),
+          result.path or aside
+        )
+      )
     end
-    return ok and "" or ("; what lay there is now %s (%s)"):format(aside, tostring(err))
-  end
-  ---`bring_back`, with a raise before its program ran as a failure: nobody above would hear of it here.
-  local function bring(e, cb)
-    local started, raised = pcall(bring_back, e, cb)
-    if not started then cb(false, tostring(raised)) end
+    done(true)
   end
 
-  local before = M.before(aside)
   local answered = false
-  ---@param result TrashResult
-  local function sent(result)
+  local function restored(ok, err)
     if answered then return end
     answered = true
     resume()
-    if conflict.exists(aside) then
-      local why = result.err or "it is still there"
-      return done(false, "the trash did not take what lies there now: " .. why .. put_back())
+    local there = conflict.exists(target)
+    if ok and there then return recycle.put(aside, recycled) end
+    local why = tostring(err or ("nothing arrived at " .. target))
+    local back, back_err = false, "something else lies there now"
+    if not there then
+      back, back_err = rename(aside, target)
     end
-    -- gone, so it is in the trash, whatever the program said
-    local replaced = new_entry(aside, before)
-    replaced.platform = entry.platform
-    if not result.ok then
-      table.insert(_history, 1, replaced)
-      return done(false, "the trash program failed: " .. tostring(result.err))
+    if not back then
+      why = ("%s; what lay there is now %s (%s)"):format(why, aside, tostring(back_err))
     end
-    bring(entry, function(ok, err)
-      if ok and conflict.exists(target) then
-        forget(entry)
-        table.insert(_history, 1, replaced)
-        notify.info("What lay there is in the trash; undo again brings it back as " .. aside)
-        return done(true)
-      end
-      local why = tostring(err or ("nothing arrived at " .. target))
-      bring(replaced, function(back)
-        if back and conflict.exists(aside) then return done(false, why .. put_back()) end
-        table.insert(_history, 1, replaced)
-        done(
-          false,
-          why .. "; what lay there is in the trash, undo again brings it back as " .. aside
-        )
-      end)
-    end)
+    done(false, why)
   end
-  -- the trash program is another process: a watcher that was let go needs a moment to close
-  vim.defer_fn(function()
-    local trash = require("filetree.features.fileops.trash.platform")
-    local ran, raised = pcall(trash.send, aside, sent)
-    if not ran then sent({ ok = false, err = tostring(raised) }) end
-  end, 20)
+  -- a raise before the program ran is a failure like any other: nobody above knows of the one set aside
+  local started, raised = pcall(bring_back, entry, restored)
+  if not started then restored(false, tostring(raised)) end
 end
 
 ---Restore a specific history entry, together with the references that
@@ -880,9 +867,8 @@ end
 ---Something that lies at the old place is not touched and the restore fails, unless `replace` is set.
 ---@param entry TrashEntry
 ---@param cb? Filetree.TrashUndo.Done
----@param replace? boolean  The person agreed to replace what lies there now: it goes to the trash (`swap`,
----  with a history entry of its own). Without a trash it is deleted once the item is back, and stays when
----  the restore fails.
+---@param replace? boolean  The person agreed to replace what lies there now: it goes to the trash or stays
+---  beside the item (`swap`). With `mode = "permanent"` it is deleted once the item is back.
 function M.restore(entry, cb, replace)
   local function done(ok, err)
     if ok then
@@ -897,7 +883,7 @@ function M.restore(entry, cb, replace)
     end
     answer(cb, ok, err, entry)
   end
-  if replace and conflict.exists(entry.original_path) and goes_to_trash(entry.original_path) then
+  if replace and conflict.exists(entry.original_path) and not permanent() then
     return swap(entry, done)
   end
   if replace then
