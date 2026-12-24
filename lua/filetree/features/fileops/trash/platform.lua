@@ -117,6 +117,23 @@ local GET_BIN = table.concat({
   [[return $max } catch { return 0 } }; ]],
 }, " ")
 
+---@internal
+---PowerShell: `Test-Fits 'C:\dir' $max`, whether the files in a folder are smaller than that together. It stops at the
+---limit, and what cannot be read does not fit. A link or a junction to a folder is not followed: only the link goes to
+---the bin. Any other folder with a reparse point (OneDrive) holds files of its own and is counted; Windows PowerShell
+---tells the two apart since 5.0. What counts is the size of the bin, not what is free in it: Windows makes room by
+---throwing out the oldest items.
+---No double quote in here either.
+local TEST_FITS = table.concat({
+  [[function Test-Fits($path, $max) { $ErrorActionPreference = 'Stop'; try {]],
+  [[if ($PSVersionTable.PSVersion.Major -lt 5) { return $false };]],
+  [[$sum = [int64]0; $todo = New-Object Collections.Stack; $todo.Push((New-Object IO.DirectoryInfo $path));]],
+  [[while ($todo.Count -gt 0) { foreach ($e in $todo.Pop().EnumerateFileSystemInfos()) {]],
+  [[if ($e -is [IO.FileInfo]) { $sum += $e.Length; if ($sum -ge $max) { return $false } }]],
+  [[elseif (-not ($e.Attributes -band [IO.FileAttributes]::ReparsePoint) -or -not $e.LinkType) { $todo.Push($e) } } };]],
+  [[return $sum -lt $max } catch { return $false } }; ]],
+}, " ")
+
 ---@param path string  Absolute path. For the WSL caller below this is
 ---                    already the *converted* Windows-style path, so
 ---                    `isdirectory` on it would test the wrong filesystem --
@@ -160,10 +177,12 @@ local function trash_windows(path, cb, is_dir, timeout_ms, drive)
   )
   local answer = cb
   if drive then
-    script = ("%sif ((Get-Bin '%s') -le %d) { exit %d }; %s"):format(
-      GET_BIN,
+    local fits = drive.folder and (" -or -not (Test-Fits '%s' $max)"):format(win_path) or ""
+    script = ("%s$max = Get-Bin '%s'; if ($max -le %d%s) { exit %d }; %s"):format(
+      GET_BIN .. (drive.folder and TEST_FITS or ""),
       drive.letter,
       drive.size,
+      fits,
       NO_BIN,
       script
     )
@@ -195,19 +214,27 @@ end
 ---       backslash/quote-escaped, same as trash_windows above; `drive`: only with a bin.
 ---@param cb fun(results: TrashResult[])  one result per target, same order.
 local function run_windows_batch(targets, cb)
-  local items, test_bin, unless_bin = {}, "", ""
+  local items, test_bin, unless_bin, test_fits = {}, "", "", ""
   for _, t in ipairs(targets) do
     if t.drive then
       test_bin = GET_BIN .. "$bins = @{}; "
       unless_bin = "$d = $t.Drive; if ($d) { "
         .. "if (-not $bins.ContainsKey($d)) { $bins[$d] = Get-Bin $d }; "
-        .. "if ($bins[$d] -le $t.Size) { @{Ok=$false;NoBin=$true}; continue } }; "
+        .. "if ($bins[$d] -le $t.Size -or ($t.Folder -and -not (Test-Fits $t.Path $bins[$d]))) "
+        .. "{ @{Ok=$false;NoBin=$true}; continue } }; "
+      if t.drive.folder then test_fits = TEST_FITS end
     end
     items[#items + 1] = string.format(
       "@{Path='%s';IsDir=$%s%s}",
       t.win_path,
       t.is_dir and "true" or "false",
-      t.drive and (";Drive='%s';Size=%d"):format(t.drive.letter, t.drive.size) or ""
+      t.drive
+          and (";Drive='%s';Size=%d;Folder=$%s"):format(
+            t.drive.letter,
+            t.drive.size,
+            tostring(t.drive.folder)
+          )
+        or ""
     )
   end
 
@@ -219,6 +246,7 @@ local function run_windows_batch(targets, cb)
   -- PowerShell 5.1's usual "a 1-element pipeline collapses to a bare
   -- object" behaviour.
   local script = test_bin
+    .. test_fits
     .. "Add-Type -AssemblyName Microsoft.VisualBasic; "
     .. "$targets = @("
     .. table.concat(items, ",")
@@ -535,7 +563,8 @@ end
 
 ---@class Filetree.Trash.NeedsBin
 ---@field letter string  The drive.
----@field size integer   Of the item; 0 for a folder, whose size nobody has added up.
+---@field size integer   Of a file, else 0.
+---@field folder boolean  A folder, not a link to one: the script adds its files up (`Test-Fits`).
 
 ---@internal
 ---@param path string
@@ -544,7 +573,11 @@ end
 local function needs_bin(path, letter)
   if not letter then return nil end
   local stat = (vim.uv or vim.loop).fs_lstat(path)
-  return { letter = letter, size = stat and stat.type == "file" and stat.size or 0 }
+  return {
+    letter = letter,
+    size = stat and stat.type == "file" and stat.size or 0,
+    folder = stat ~= nil and stat.type == "directory",
+  }
 end
 
 ---@param path string

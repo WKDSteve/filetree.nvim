@@ -1567,15 +1567,22 @@ runs. When it would have been lost it is put back.
 • A folder, a symlink, or a file where there are no hard links (exFAT) is
   only
 sent when the drive is sure to have a bin: a local fixed drive (as Windows
-reports it) whose bin is not switched off, and is large enough for a file.
+reports it) whose bin is not switched off and is large enough for the item.
 When that cannot be found out it stays where it is.
+• The files in a folder are added up for that, up to the size of the bin, by
+  the
+PowerShell that deletes it: a folder with very many files takes some seconds
+longer. A linked folder in it is not followed. A file that cannot be read
+means "too large".
+• What counts is the size of the bin, not what is free in it: Windows makes
+  room
+by throwing out the oldest items.
 • On a network drive and from WSL the number of links can be out of date. A
 file is only sent there like a folder, so on a network drive never without the
 question, and when it is not clear what became of it the second link stays and
 the message names it.
 
-Two gaps remain: a folder larger than the bin, and a folder on a USB hard
-disk, which Windows reports as fixed.
+One gap remains: a folder on a USB hard disk, which Windows reports as fixed.
 
 What stays is then listed in one question, "Delete for good?", with "Cancel"
 focused. The other button only opens a line in which `delete` has to be typed,

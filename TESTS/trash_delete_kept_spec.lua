@@ -29,9 +29,17 @@ local scripts = {} ---@type string[]
 local wait_for ---@type (fun(done: fun()))?  the program answers when `done` is called
 vim.fn.mkdir(t.path("bin"), "p")
 local bin_size = 1000
-local function windows_deletes(win_path, drive, size)
-  if drive and (not has_bin or bin_size <= tonumber(size)) then return "no bin" end
+---@param adds_up boolean  the script asks how large the folder is
+local function windows_deletes(win_path, drive, size, adds_up)
   local path = (win_path:gsub("\\", "/"))
+  size = tonumber(size)
+  if adds_up then
+    assert(scripts[#scripts]:find("function Test-Fits(", 1, true), "no such function in the script")
+    for name, kind in vim.fs.dir(path, { depth = 9 }) do
+      if kind == "file" then size = size + vim.uv.fs_stat(path .. "/" .. name).size end
+    end
+  end
+  if drive and (not has_bin or bin_size <= size) then return "no bin" end
   if has_bin and not path:find("lost", 1, true) then
     assert(vim.uv.fs_rename(path, t.path("bin/" .. vim.fs.basename(path))))
   else
@@ -47,13 +55,22 @@ vim.system = function(argv, _, on_exit)
     scripts[#scripts + 1] = script
     local single = script:match("::Delete%a+%('([^']*)'")
     if single then
-      code = windows_deletes(single, script:match("%(Get%-Bin '(%a)'%) %-le (%d+)")) and 3 or 0
+      local looks, size = script:match("$max = Get%-Bin '(%a)'; if %($max %-le (%d+)")
+      local adds_up = script:find(("-or -not (Test-Fits '%s' $max)"):format(single), 1, true)
+      code = windows_deletes(single, looks, size, adds_up ~= nil) and 3 or 0
       if not claims then code = 1 end
     else
       local results = {}
       for item in script:gmatch("@{Path=[^}]*}") do
         local looks = script:find("Get-Bin $d", 1, true) and item:match("Drive='(%a)'")
-        local kept = windows_deletes(item:match("Path='([^']*)'"), looks, item:match("Size=(%d+)"))
+        local adds_up = item:find("Folder=$true", 1, true)
+          and script:find("$t.Folder -and -not (Test-Fits $t.Path $bins[$d])", 1, true)
+        local kept = windows_deletes(
+          item:match("Path='([^']*)'"),
+          looks,
+          item:match("Size=(%d+)"),
+          adds_up ~= nil
+        )
         results[#results + 1] = kept and { Ok = false, NoBin = true } or { Ok = claims }
       end
       out = vim.json.encode(results)
@@ -278,6 +295,38 @@ t.eq(
   (get_bin or ""):find("$LASTEXITCODE -ne 0 -or $volume -notmatch", 1, true) ~= nil,
   true
 )
+local fits = scripts[1]:match(
+  "function Test%-Fits.-return $sum %-lt $max } catch { return $false } }; "
+) or ""
+t.eq("... the size of a folder: what cannot be read is too large", fits ~= "", true)
+t.eq("... a linked folder is not followed", fits:find("-or -not $e.LinkType", 1, true) ~= nil, true)
+t.eq(
+  "... it stops at the limit",
+  fits:find("if ($sum -ge $max) { return $false }", 1, true) ~= nil,
+  true
+)
+
+-- a folder larger than the bin
+t.answer = "Cancel"
+t.put("c/big/a/in", { ("x"):rep(600) })
+t.put("c/big/b", { ("x"):rep(600) })
+t.put("c/small/in", { ("x"):rep(600) })
+t.eq(
+  "a folder larger than the bin stays",
+  delete({ "c/big" }),
+  { asked = 1, left = { "c/big" }, undo = 0 }
+)
+t.eq(
+  "... of several only that one",
+  delete({ "c/small", "c/big" }),
+  { asked = 1, left = { "c/big" }, undo = 1 }
+)
+t.eq("... one program for all", #scripts, 1)
+t.eq("... whole", { t.cat("c/big/a/in"), t.cat("c/big/b") }, { ("x"):rep(600), ("x"):rep(600) })
+if #items == 2 then
+  assert(vim.uv.fs_symlink(t.path("c/big"), t.path("c/to-big")))
+  t.eq("a link to it is small", delete({ "c/to-big" }), { asked = 0, left = {}, undo = 1 })
+end
 
 -- a file system without hard links: a file is no safer than a folder
 local real_link = vim.uv.fs_link
