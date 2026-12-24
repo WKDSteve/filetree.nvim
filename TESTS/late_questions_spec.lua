@@ -234,5 +234,16 @@ q = question(function()
 end)
 t.eq("... with a third answer", { first.how, q.how, q.o.default }, { "confirm", "ask", 1 })
 q.o.on_answer(nil)
+-- one delete in the history: two answers, another dialog
+package.loaded["filetree.features.fileops.trash.undo"] = nil
+undo = require("filetree.features.fileops.trash.undo")
+undo.record(t.path("to/a"), undo.before(t.path("to/a")))
+first = question(undo.restore_last)
+undo.restore_last()
+q = question(function()
+  first.o.on_answer(nil)
+end)
+t.eq("... with nothing to skip to", { first.how, q.how }, { "confirm", "ask" })
+q.o.on_answer(nil)
 
 t.finish("late_questions_spec")

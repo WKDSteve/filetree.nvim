@@ -464,6 +464,11 @@ for _, where in ipairs({ "wsl", "network" }) do
   through_cache(where .. ": the program says ok, the file is seen there", true, true)
   through_cache(where .. ": the program failed, the file is seen there", false, true)
 end
+vim.fn.delete(t.path("g"), "rf")
+t.put("g/x", { "X" })
+local refused = guard.settle(guard.hold({ t.path("g/x") }, {}), { { ok = false, err = "in use" } })
+t.eq("the program left it alone", refused, { { ok = false, path = t.path("g/x"), err = "in use" } })
+only("g", { "x" })
 t.put("g/x", { "X" })
 t.eq("both say it is in the bin", delete({ "g/x" }), { asked = 0, left = {}, undo = 1 })
 t.eq("... with the check for a bin", scripts[1]:find("Get-Bin 'C'", 1, true) ~= nil, true)
