@@ -131,6 +131,12 @@ the deepest directory holding one, and falls back to the file's own parent
 resolved — not just the query directory, every intermediate directory
 walked past en route — is cached for the session.
 
+A glob marker such as `*.rockspec` needs the folder listed. The listing runs off
+the main loop and one walk waits for it at most 200 ms altogether, so a large
+folder on a network path does not freeze the editor: a folder that has not
+answered counts as "no match", that result is not cached, and a later lookup
+uses the listing once it has arrived.
+
 `cwd_mode.resolve()` is the plugin's one canonical marker-based walk when
 `cwd_mode` is enabled; `project_root` (and `cwd_sync.root_markers`) is the
 fallback path for a `cwd_mode`-less setup, so a repo running both doesn't

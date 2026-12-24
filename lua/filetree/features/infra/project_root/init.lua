@@ -5,6 +5,12 @@
 --- Returns the deepest directory that contains a recognized marker file,
 --- or the original directory when no marker is found.
 ---
+--- A glob marker needs a folder's listing, and listing a large folder on a network
+--- path takes tens of seconds. The listing therefore runs off the main loop and a
+--- walk waits for it only up to `M.LISTING_BUDGET_MS`; a folder that has not
+--- answered by then is taken as "no match", and the walk's result is not cached.
+--- A later walk picks the answer up once it is there.
+---
 --- Integrates with cwd_sync: when enabled, open_reveal uses the project root
 --- as the tree root instead of the buffer's immediate parent directory.
 
@@ -73,6 +79,9 @@ M.SCHEMA = {
 -- many one-off directories can't grow this unboundedly.
 ---@type table<string, string|false>  dir -> root, or false for "no root found"
 local _cache = {}
+---Listings that have been asked for and not read yet, so that a slow folder is asked once.
+---@type table<string, FiletreeProjectRootListing>
+local _listings = {}
 ---@return integer
 local function max_cache_entries()
   local ok, ft = pcall(require, "filetree.config")
@@ -86,6 +95,66 @@ end
 ---added/removed under a directory already visited this session.
 function M.clear_cache()
   _cache = {}
+  _listings = {}
+end
+
+-- ── Listings ──────────────────────────────────────────────────────────────────
+
+---How long one walk waits for folder listings, all of them together.
+M.LISTING_BUDGET_MS = 200
+
+---@class FiletreeProjectRootListing
+---@field done? boolean
+---@field handle? uv.uv_fs_t  nil when the folder could not be read
+
+---@class FiletreeProjectRootWalk
+---@field left integer                   Nanoseconds this walk may still wait.
+---@field listed table<string, string[]> Listings this walk has read.
+---@field incomplete? boolean            A folder did not answer in time.
+
+---@internal
+---The entries of `dir`, or nil when it has not answered within the walk's budget.
+---@param dir string
+---@param walk FiletreeProjectRootWalk
+---@return string[]?
+local function list(dir, walk)
+  if walk.listed[dir] then return walk.listed[dir] end
+
+  local request = _listings[dir]
+  if not request then
+    -- A listing that is never read would only occupy one of libuv's few worker threads.
+    if walk.left <= 0 then
+      walk.incomplete = true
+      return nil
+    end
+    request = {}
+    _listings[dir] = request
+    uv.fs_scandir(dir, function(_, handle)
+      request.handle = handle
+      request.done = true
+    end)
+    local started = uv.hrtime()
+    -- `fast_only`: nothing that was scheduled runs in the middle of the caller.
+    vim.wait(math.ceil(walk.left / 1e6), function()
+      return request.done == true
+    end, 1, true)
+    walk.left = walk.left - (uv.hrtime() - started)
+  end
+
+  if not request.done then
+    walk.incomplete = true
+    return nil
+  end
+  if _listings[dir] == request then _listings[dir] = nil end
+
+  local names = {}
+  while request.handle do
+    local name = uv.fs_scandir_next(request.handle)
+    if not name then break end
+    names[#names + 1] = name
+  end
+  walk.listed[dir] = names
+  return names
 end
 
 -- ── Detection ─────────────────────────────────────────────────────────────────
@@ -113,24 +182,41 @@ local function matches(name, part)
 end
 
 ---@internal
+---The literal ending every name that matches `part` must have, "" when there is none to rely on.
+---It spares the regex for almost every entry of a large folder.
+---@param part string
+---@return string
+local function literal_tail(part)
+  if part:find("\\", 1, true) then return "" end
+  local tail = part:match("[^*?%[%]{}]*$") or ""
+  -- 'fileignorecase' folds more than string.lower() does, so only ASCII is compared here.
+  if vim.o.fileignorecase and tail:find("[\128-\255]") then return "" end
+  return tail
+end
+
+---@internal
 ---Whether `dir` holds an entry that the marker split into `parts` names. The folder is listed
 ---rather than handed to glob(), which would read its name as a pattern too.
 ---@param dir string
 ---@param parts string[]
+---@param walk FiletreeProjectRootWalk
 ---@param i? integer
 ---@return boolean
-local function has_match(dir, parts, i)
+local function has_match(dir, parts, walk, i)
   i = i or 1
   if not parts[i] then return true end
   if not parts[i]:find("[*?%[{]") then
     local path = dir .. "/" .. parts[i]
-    return uv.fs_stat(path) ~= nil and has_match(path, parts, i + 1)
+    return uv.fs_stat(path) ~= nil and has_match(path, parts, walk, i + 1)
   end
-  local handle = uv.fs_scandir(dir)
-  while handle do
-    local name = uv.fs_scandir_next(handle)
-    if not name then break end
-    if matches(name, parts[i]) and has_match(dir .. "/" .. name, parts, i + 1) then return true end
+  local tail = literal_tail(parts[i])
+  local fold = vim.o.fileignorecase
+  if fold then tail = tail:lower() end
+  for _, name in ipairs(list(dir, walk) or {}) do
+    local ending = tail == "" or (fold and name:lower() or name):sub(-#tail) == tail
+    if ending and matches(name, parts[i]) and has_match(dir .. "/" .. name, parts, walk, i + 1) then
+      return true
+    end
   end
   return false
 end
@@ -147,6 +233,8 @@ local function find_from(dir)
   local current = dir
   local prev = nil
   local found = nil
+  ---@type FiletreeProjectRootWalk
+  local walk = { left = M.LISTING_BUDGET_MS * 1e6, listed = {} }
 
   while current ~= prev do
     -- A directory on this walk may already be cached by an earlier walk (a
@@ -167,7 +255,7 @@ local function find_from(dir)
       -- Support simple glob patterns like "*.rockspec". Only `marker` is a pattern, `current` is
       -- the name of a real folder and is taken literally.
       if marker:find("*", 1, true) then
-        if has_match(current, vim.split(marker, "[/\\]+", { trimempty = true })) then
+        if has_match(current, vim.split(marker, "[/\\]+", { trimempty = true }), walk) then
           found = current
           break
         end
@@ -185,7 +273,8 @@ local function find_from(dir)
     if current ~= prev then visited[#visited + 1] = current end
   end
 
-  if _cfg.cache ~= false then
+  -- An answer given without having seen every folder is asked for again.
+  if _cfg.cache ~= false and not walk.incomplete then
     if vim.tbl_count(_cache) >= max_cache_entries() then _cache = {} end
     for _, d in ipairs(visited) do
       _cache[d] = found or false
