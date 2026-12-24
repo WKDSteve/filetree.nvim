@@ -4,7 +4,8 @@
 ---@description
 ---   local conflict = require("filetree.util.conflict")
 ---   conflict.exists(p)                                  -- file or directory
----   conflict.replace(p, write)                          -- for "Overwrite"
+---   conflict.replace(p, write, src)                     -- for "Overwrite"
+---   conflict.landed()                                   -- what one batch wrote itself
 ---   conflict.remove_existing(p)                         -- delete for good
 ---   conflict.unique_name(dir, "a.txt", claimed, false)  -- for "Keep both"
 
@@ -42,12 +43,15 @@ end
 ---Put something in the place of the existing `dst` -- the "Overwrite" resolution. The old entry is
 ---set aside under a name beside it and only deleted once `write` succeeded. When `write` fails (the
 ---source is gone or unreadable, the disk is full, a lock) it comes back, and what `write` left half
----done is removed: "Overwrite" agreed to a replacement, not to losing the file.
+---done is removed: "Overwrite" agreed to a replacement, not to losing the file. What lies at `dst`
+---after a failure is only removed while `src` is still there: with the source gone it may be the one
+---copy left, and then both versions stay.
 ---@param dst string  exists (`M.exists`)
 ---@param write fun(): boolean?, string?  copy or move onto `dst`; may raise
+---@param src string  what `write` copies or moves
 ---@return boolean ok
 ---@return string? err
-function M.replace(dst, write)
+function M.replace(dst, write, src)
   local aside = ("%s.replaced-%d-%d"):format(dst, vim.uv.os_getpid(), vim.uv.hrtime())
   local resumes = {}
   local freed, why = fsops.rename_file(dst, aside, {
@@ -70,8 +74,12 @@ function M.replace(dst, write)
       notify.warn("Replaced, but the old version could not be deleted: " .. aside)
     end
   elseif freed then
-    if M.exists(dst) then M.remove_existing(dst) end
-    local back, back_err = fsops.rename_file(aside, dst)
+    local only_copy = M.exists(dst) and not M.exists(src)
+    if M.exists(dst) and not only_copy then M.remove_existing(dst) end
+    local back, back_err = false, "the source is gone, what was written stays"
+    if not only_copy then
+      back, back_err = fsops.rename_file(aside, dst)
+    end
     if not back then
       err = ("%s; the old version is at %s (%s)"):format(err, aside, tostring(back_err))
     end
@@ -80,6 +88,28 @@ function M.replace(dst, write)
     resume()
   end
   return ok, err
+end
+
+---The targets one batch wrote itself. "Overwrite" was asked about what lay there before the batch, not
+---about an item it put there a moment ago. `README` and `readme` from two folders are one target
+---where the filesystem folds case, and two where it does not.
+---@return { add: fun(p: string), has: fun(p: string): boolean }
+function M.landed()
+  local by_name = {} ---@type table<string, string[]>
+  local same_file = require("filetree.util.case_clash").same_file
+  return {
+    add = function(p)
+      local key = vim.fn.tolower(p)
+      by_name[key] = by_name[key] or {}
+      table.insert(by_name[key], p)
+    end,
+    has = function(p)
+      for _, other in ipairs(by_name[vim.fn.tolower(p)] or {}) do
+        if other == p or same_file(other, p) then return true end
+      end
+      return false
+    end,
+  }
 end
 
 ---First `name (N).ext` that collides with neither an existing path in `dir`

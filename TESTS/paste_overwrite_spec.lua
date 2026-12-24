@@ -83,6 +83,31 @@ paste("copy", "from/a.txt", "to", "Overwrite")
 t.eq("Overwrite replaces", t.cat("to/a.txt"), "NEW")
 t.eq("... and leaves nothing beside it", t.ls("to"), { "a.txt" })
 
+-- the write ends with an error although the file has arrived: it is the only copy by then
+local conflict = require("filetree.util.conflict")
+t.put("raise/new", { "NEW" })
+t.put("raise/to/f", { "OLD" })
+local replaced, why = conflict.replace(t.path("raise/to/f"), function()
+  assert(vim.uv.fs_rename(t.path("raise/new"), t.path("raise/to/f")))
+  error("after the move")
+end, t.path("raise/new"))
+t.eq("an error after the move: what was moved stays", t.cat("raise/to/f"), "NEW")
+t.eq("... the old version as well", #t.ls("raise/to"), 2)
+t.eq(
+  "... and it is said where",
+  { replaced, tostring(why):find("old version is at", 1, true) ~= nil },
+  { false, true }
+)
+
+-- a folder link in the way: the link makes room, what it points to is not touched
+t.put("pointed/inner", { "IN" })
+t.put("src/lnk/x", { "X" })
+vim.fn.mkdir(t.path("over"))
+assert(vim.uv.fs_symlink(t.path("pointed"), t.path("over/lnk"), { junction = true }))
+paste("copy", "src/lnk", "over", "Overwrite")
+t.eq("a folder over a folder link replaces the link", t.cat("over/lnk/x"), "X")
+t.eq("... not what it points to", t.ls("pointed"), { "inner" })
+
 local move = require("filetree.features.fileops.move")
 move.setup({ enabled = true, use_safety = false, keymap = false }, t.adapter)
 t.put("to/a.txt", { "OLD" })
@@ -129,6 +154,28 @@ t.put("both/init.lua", { "OLD" })
 move.move(t.path("both"))
 t.eq("move: the first item is not overwritten by the second", t.cat("both/init.lua"), "ONE")
 t.eq("... which stays where it was, too", t.cat("two/init.lua"), "TWO")
+
+-- names that differ in case only: one target where the file system folds case, two where it does not
+local folds = vim.uv.fs_stat(t.path("ONE")) ~= nil
+local function two_cases()
+  vim.fn.delete(t.path("mixed"), "rf")
+  t.put("one/README", { "BIG" })
+  t.put("two/readme", { "small" })
+  t.put("mixed/readme", { "OLD" })
+end
+marked = { t.path("one/README"), t.path("two/readme") }
+two_cases()
+paste("copy", "one", "mixed", "Overwrite")
+t.eq("paste: README is not overwritten by readme", t.cat("mixed/README"), "BIG")
+t.eq("... both land where both can exist", #t.ls("mixed"), folds and 1 or 2)
+two_cases()
+move.move(t.path("mixed"))
+t.eq("move: README is not overwritten by readme", t.cat("mixed/README"), "BIG")
+t.eq(
+  "... readme has moved only where both can exist",
+  t.cat("two/readme"),
+  folds and "small" or nil
+)
 features.load = real_load
 
 -- ── something else staged while the reference scan still runs ─────────────────

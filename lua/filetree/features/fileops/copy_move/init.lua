@@ -291,7 +291,7 @@ local function do_copy(src, dst, replacing)
   if replacing then
     local ok, why = conflict.replace(dst, function()
       return copy_tree.copy(src, dst)
-    end)
+    end, src)
     rc, err = ok and 0 or 1, why
   else
     rc, err = do_copy_impl(src, dst)
@@ -320,7 +320,7 @@ local function do_move(src, dst, replacing)
   end
   local ok, err
   if replacing then
-    ok, err = conflict.replace(dst, move)
+    ok, err = conflict.replace(dst, move, src)
   else
     ok, err = move()
   end
@@ -401,7 +401,7 @@ local function do_paste_impl(dst_dir, conflict_mode, overrides)
     local copied_moves = {}
     local moved = {} -- entry -> true, once its cut has actually landed
     local claimed = {} -- names already handed out by "Keep both" this batch
-    local landed = {} -- targets this batch wrote itself
+    local landed = conflict.landed() -- targets this batch wrote itself
 
     for i, e in ipairs(items) do
       if prog then
@@ -443,7 +443,7 @@ local function do_paste_impl(dst_dir, conflict_mode, overrides)
       -- plain re-casing rename via do_move(); a copy can't happen and was
       -- already turned into an override above.
       if dst and conflict.exists(dst) and not case_clash.is_alias(e.path, dst) then
-        if conflict_mode == "Overwrite" and landed[dst] then
+        if conflict_mode == "Overwrite" and landed.has(dst) then
           -- two staged items of one name: what "Overwrite" was asked about is what lay there before,
           -- not the item pasted a moment ago
           notify.error("Two pasted items have this name, skipping the second: " .. e.path)
@@ -476,7 +476,7 @@ local function do_paste_impl(dst_dir, conflict_mode, overrides)
             errors = errors + 1
           else
             done = done + 1
-            landed[dst] = true
+            landed.add(dst)
             copied_moves[e.path] = dst
           end
         else
@@ -486,7 +486,7 @@ local function do_paste_impl(dst_dir, conflict_mode, overrides)
             errors = errors + 1
           else
             done = done + 1
-            landed[dst] = true
+            landed.add(dst)
             moved[e] = true
             -- Repoint any open buffer(s) at the old path (or nested under it, for
             -- a moved directory) so a stale buffer for the file's old location
