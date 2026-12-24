@@ -240,11 +240,9 @@ end
 ---@return boolean
 function M.open_file(path, mode)
   mode = mode or "edit"
-  local cmd_map = { edit = "edit", split = "split", vsplit = "vsplit", tab = "tabnew" }
+  local cmd_map = { edit = "edit", split = "split", vsplit = "vsplit", tab = "tabedit" }
   local cmd = cmd_map[mode] or "edit"
-  local ok = pcall(function()
-    vim.cmd(cmd .. " " .. vim.fn.fnameescape(path))
-  end)
+  local ok = pcall(require("filetree.util.open_literal").open, path, { cmd = cmd })
   return ok
 end
 
@@ -265,7 +263,15 @@ local function explore_in_tree_win(dir)
     vim.api.nvim_set_current_win(tree_win)
   end
   local ok = pcall(function()
-    vim.cmd("Explore " .. vim.fn.fnameescape(dir))
+    if dir:find("[$*]") then
+      -- `:Explore` itself expands a `$` and searches for a `*`; this is what it calls in the end
+      vim.fn["netrw#LocalBrowseCheck"](dir)
+    else
+      vim.api.nvim_cmd(
+        { cmd = "Explore", args = { dir }, magic = { file = false, bar = false } },
+        {}
+      )
+    end
   end)
   if tree_win and tree_win ~= cur_win and vim.api.nvim_win_is_valid(cur_win) then
     vim.api.nvim_set_current_win(cur_win)
