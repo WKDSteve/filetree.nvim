@@ -139,18 +139,17 @@ end
 
 ---Run one git command per file in the repository it lies in, then have the view read the status again.
 ---@param verb string  For the message.
----@param args string[]  What comes before `-- <path>`.
+---@param run fun(paths: string[], opts: table, on_done: fun(ok: boolean, err: string|nil))  A write of `lib.nvim.git`, which takes the paths literally.
 ---@param nodes Filetree.Node[]
 ---@param ctx table
-local function run_on(verb, args, nodes, ctx)
+local function run_on(verb, run, nodes, ctx)
   local notify = require("filetree.util.notify").create("[filetree.native]")
   local left = #nodes
   for _, node in ipairs(nodes) do
     local repo = M.repo_of(list.parent(node.path) or node.path)
-    local argv = vim.list_extend(vim.list_slice(args), { "--", node.path })
-    require("lib.nvim.git").run_async(argv, { dir = repo }, function(result)
-      if (result.code or 1) ~= 0 then
-        notify.warn(("git %s %s: %s"):format(verb, node.label, vim.trim(result.stderr or "failed")))
+    run({ node.path }, { dir = repo }, function(done, err)
+      if not done then
+        notify.warn(("git %s %s: %s"):format(verb, node.label, vim.trim(err or "failed")))
       end
       left = left - 1
       if left == 0 then
@@ -204,7 +203,7 @@ local function actions()
         return state ~= nil and state.group ~= "staged"
       end,
       run = function(nodes, ctx)
-        run_on("add", { "add" }, nodes, ctx)
+        run_on("add", require("lib.nvim.git").stage_async, nodes, ctx)
       end,
     },
     {
@@ -218,7 +217,7 @@ local function actions()
         return state ~= nil and state.group == "staged"
       end,
       run = function(nodes, ctx)
-        run_on("reset", { "reset", "-q" }, nodes, ctx)
+        run_on("reset", require("lib.nvim.git").unstage_async, nodes, ctx)
       end,
     },
     {

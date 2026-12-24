@@ -62,7 +62,7 @@ Everything CI runs, plus the manual pass it cannot.
 | [`exact_buffer_spec.lua`](exact_buffer_spec.lua) | unit: "the buffer of this file" is that one, not one whose name contains it |
 | [`safety_backup_spec.lua`](safety_backup_spec.lua) | unit: the backups before a destructive operation: two of one name in one second |
 | [`trash_nested_spec.lua`](trash_nested_spec.lua) | unit: a folder and a file in it, both marked and deleted at once, and the undo |
-| [`literal_names_spec.lua`](literal_names_spec.lua) | unit: names of real files and folders are taken literally, whatever characters they hold — the marker walk of `project_root` and the builtin backend of `find_files`, the winbar and statusline text of `breadcrumbs`, `term_run` (a control character is refused); ordinary names (spaces, umlauts, `~`) work as before |
+| [`literal_names_spec.lua`](literal_names_spec.lua) | unit: names of real files and folders are taken literally, whatever characters they hold — the marker walk of `project_root` and the builtin backend of `find_files`, the winbar and statusline text of `breadcrumbs`, `term_run` (a control character is refused), stage and unstage in the view `git`; ordinary names (spaces, umlauts, `~`) work as before |
 | [`line_break_name_spec.lua`](line_break_name_spec.lua) | unit: a file name with a line break does not keep a list from opening |
 | [`git_status_folder_spec.lua`](git_status_folder_spec.lua) | unit: an untracked folder has its badge on every tree plugin |
 | [`size_info_partial_spec.lua`](size_info_partial_spec.lua) | unit: the size of a folder `du` could not read in full, or not at all (process stubbed) |
