@@ -10,6 +10,8 @@ local _adapter = nil
 
 local notify = require("filetree.util.notify").create("[filetree.tree_traverse]")
 local bind = require("filetree.util.bind")
+-- not `:cd`, which replaces a `$NAME` in the path even when it is escaped
+local chdir = require("lib.nvim.fs.chdir")
 
 ---Change the tree root and optionally sync cwd.
 ---@param path string   Absolute directory path to navigate to.
@@ -20,18 +22,18 @@ local function go_to(path)
     pcall(_adapter.set_root, path)
   else
     -- Fallback: set cwd first, then re-open at cwd
-    pcall(function()
-      vim.cmd("cd " .. vim.fn.fnameescape(path:gsub("\\", "/")))
-    end)
+    chdir(path)
     pcall(_adapter.open_cwd)
   end
 
   if _cfg.sync_cwd then
     local safe_path = path:gsub("\\", "/")
-    pcall(function()
-      vim.cmd("cd " .. vim.fn.fnameescape(safe_path))
-    end)
-    notify.info("cwd → " .. safe_path)
+    local ok, err = chdir(path)
+    if ok then
+      notify.info("cwd → " .. safe_path)
+    else
+      notify.warn(err or ("could not change cwd to: " .. safe_path))
+    end
   end
 
   -- Re-rooting here is a deliberate act, and it is the one thing a cwd lock
