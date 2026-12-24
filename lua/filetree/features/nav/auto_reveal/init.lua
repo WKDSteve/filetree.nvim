@@ -338,7 +338,8 @@ end
 local function do_reveal(path, tab, by_hand)
   if not _adapter then return end
   if tab and tab ~= vim.api.nvim_get_current_tabpage() then return end
-  if is_paused() or tree_paused() then return end
+  -- the pauses are there to keep the tree from moving by itself; asked for by hand, it moves
+  if not by_hand and (is_paused() or tree_paused()) then return end
   if cursor_in_tree() then return end
   if _cfg.only_if_open and not tree_is_open() then return end
   reveal_to(path, by_hand)
@@ -435,6 +436,7 @@ function M.resume()
 end
 
 ---Reveal the current buffer right now (`:Filetree reveal`), a file outside the tree's root too.
+---Works during a pause as well, and leaves the pause as it is.
 function M.reveal_current()
   local bufnr = vim.api.nvim_get_current_buf()
   local path = vim.api.nvim_buf_get_name(bufnr)
