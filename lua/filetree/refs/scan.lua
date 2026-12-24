@@ -473,7 +473,8 @@ function git_listing(root, timeout, depth, deadline, walk)
       "--cached",
       "--others",
       "--exclude-standard",
-    }, { dir = root, timeout_ms = timeout })
+      -- git's warnings are read below, and they come translated
+    }, { dir = root, timeout_ms = timeout, env = { LC_ALL = "C" } })
   end)
   -- not `ok` as well for a git a signal ended, which listed a part of the files
   if not ok or not res.ok then return nil end

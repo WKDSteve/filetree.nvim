@@ -51,6 +51,32 @@ local CHUNK = 50
 -- How many files or folders a reason names.
 local MAX_NAMED = 3
 
+-- LaTeX sources: there an asset's name counts without its extension too.
+local TEX = { tex = true, ltx = true, sty = true, cls = true }
+
+---@class FiletreeRefsNamedAsset
+---@field path string
+---@field real string?
+---@field name string  the basename, lowered
+---@field needles string[]  the ways a link writes `name`
+---@field pieces FiletreeRefsPiece[]?  a line with none of these is not looked at (see `pieces_of`)
+---@field folded string?  `name` folded (see `fold`), if it is not ASCII
+---@field stem string?  `name` without its extension
+---@field folded_stem string?
+---@field linked table<string, boolean>
+---@field named table<string, boolean>
+
+---@class FiletreeRefsPiece
+---@field rx string  the pattern ripgrep looks for
+---@field has fun(low: string): boolean  the same for a lowered line
+
+---@class FiletreeRefsLineForm
+---@field text string
+---@field raw boolean?  the line as it stands, only lowered
+---@field folded boolean?
+---@field from (fun(column: integer): integer)?  the column in the line a column of `text` starts at
+---@field to (fun(column: integer): integer)?  and ends at
+
 ---The names of `paths` for a message, the first few of them.
 ---@param paths string[]
 ---@return string
@@ -83,6 +109,115 @@ end
 ---@return string
 local function percent(byte)
   return ("%%%02X"):format(byte:byte())
+end
+
+-- ── Spellings ─────────────────────────────────────────────────────────────────
+
+local ENTITIES = { amp = "&", quot = '"', apos = "'", lt = "<", gt = ">" }
+
+---The character the entity `&<body>;` stands for.
+---@param body string
+---@return string?
+local function entity(body)
+  local hex = body:match("^#[xX](%x+)$")
+  local code = hex and tonumber(hex, 16) or tonumber(body:match("^#(%d+)$"))
+  if not code then return ENTITIES[body] end
+  if code == 0 or code > 0x10FFFF then return nil end
+  return vim.fn.nr2char(code, true)
+end
+
+---`s` with the other ways to write a character undone: `%C3%BC`, `foo\_bar`, `a&amp;b`.
+---`from` and `to` give for a column of the result the first and the last column of `s` it stands for.
+---Only the places that change are noted, so a line of megabytes costs no more than a short one.
+---@param s string
+---@return string plain
+---@return fun(column: integer): integer from
+---@return fun(column: integer): integer to
+function M.plain(s)
+  local out, marks = {}, {}
+  local done, length = 1, 0 -- the next column of `s` to copy, and the bytes written so far
+  local i = s:find("[%%\\&]")
+  while i do
+    local char, text, last = s:sub(i, i), nil, i
+    if char == "%" then
+      local hex = s:match("^%x%x", i + 1)
+      local byte = hex and tonumber(hex, 16)
+      if byte and byte > 0 then
+        text, last = string.char(byte), i + 2
+      end
+    elseif char == "\\" then
+      text = s:match("^%p", i + 1)
+      if text then last = i + 1 end
+    else
+      local body, semicolon = s:match("^(#?%w+)();", i + 1)
+      text = body and entity(body)
+      if text then last = semicolon end
+    end
+    if text then
+      local before = s:sub(done, i - 1)
+      out[#out + 1], out[#out + 2] = before, text
+      length = length + #before
+      marks[#marks + 1] = { at = length + 1, upto = length + #text, from = i, to = last }
+      length = length + #text
+      done = last + 1
+    end
+    i = s:find("[%%\\&]", last + 1)
+  end
+  out[#out + 1] = s:sub(done)
+
+  ---@param column integer
+  ---@param key "from"|"to"
+  local function source(column, key)
+    -- the last replacement that starts at or before `column`
+    local low, high = 1, #marks
+    while low <= high do
+      local mid = math.floor((low + high) / 2)
+      if marks[mid].at <= column then
+        low = mid + 1
+      else
+        high = mid - 1
+      end
+    end
+    local mark = marks[high]
+    if not mark then return column end
+    if column <= mark.upto then return mark[key] end
+    return mark.to + column - mark.upto
+  end
+
+  return table.concat(out),
+    function(column)
+      return source(column, "from")
+    end,
+    function(column)
+      return source(column, "to")
+    end
+end
+
+---`s` with each character that is not ASCII, its combining marks with it, as one placeholder byte,
+---so that a name matches in both Unicode forms (`ü`, and `u` followed by U+0308).
+---`from` and `to` are the columns as for `M.plain`, carried over from those of `s`.
+---@param s string
+---@param from (fun(column: integer): integer)?
+---@param to (fun(column: integer): integer)?
+---@return string folded
+---@return fun(column: integer): integer from
+---@return fun(column: integer): integer to
+local function fold(s, from, to)
+  local out, first, last = {}, {}, {}
+  local at = 1
+  for i, char in ipairs(vim.fn.split(s, [[\zs]])) do
+    local stop = at + #char - 1
+    out[i] = char:find("[\128-\255]") and "\1" or char
+    first[i], last[i] = at, stop
+    at = stop + 1
+  end
+  return table.concat(out),
+    function(column)
+      return from and from(first[column]) or first[column]
+    end,
+    function(column)
+      return to and to(last[column]) or last[column]
+    end
 end
 
 ---The ways `path`'s name is written in a link, lowered.
@@ -124,22 +259,228 @@ function M.disk_lines(file)
   return vim.split((data:gsub("%z", "")), "\r?\n")
 end
 
+-- ── What a file has to hold ───────────────────────────────────────────────────
+
+---`s` as ripgrep's pattern syntax reads it literally.
+---@param s string
+---@return string
+local function escaped(s)
+  return (s:gsub("[\\%.%+%*%?%(%)|%[%]{}%^%$#&%-~]", "\\%0"))
+end
+
+---Whether what stands at `text:sub(s, e)` is an argument in braces, or ends one: `{figures/shot}`.
+---@param text string
+---@param s integer
+---@param e integer
+---@return boolean
+local function in_braces(text, s, e)
+  return text:sub(math.max(1, s - 20), s - 1):match("[{/,]%s*$") ~= nil
+    and text:match("^%s*[},]", e + 1) ~= nil
+end
+
+---@param s string
+---@return FiletreeRefsPiece
+local function literal(s)
+  return {
+    rx = escaped(s),
+    has = function(low)
+      return low:find(s, 1, true) ~= nil
+    end,
+  }
+end
+
+---The `parts` in this order, `gaps[i]` bytes at most between part `i` and the next. With `braces`,
+---all of it is an argument in braces, `braces[1]` bytes at most before it and `braces[2]` after.
+---@param parts string[]
+---@param gaps integer[]
+---@param braces integer[]?
+---@return FiletreeRefsPiece
+local function chain(parts, gaps, braces)
+  local rx = { escaped(parts[1]) }
+  for i = 2, #parts do
+    rx[#rx + 1] = ("(?-u:.){0,%d}"):format(gaps[i - 1]) .. escaped(parts[i])
+  end
+  if braces then
+    local filler = "(?-u:[^{}/,]){0,%d}"
+    table.insert(rx, 1, "[{/,]\\s*" .. filler:format(braces[1]))
+    rx[#rx + 1] = filler:format(braces[2]) .. "\\s*[},]"
+  end
+
+  -- read backwards from the name: a pattern anchored at the end would be tried from every column
+  local function opened(low, s)
+    local head = low:sub(math.max(1, s - braces[1] - 20), s - 1):reverse()
+    local inside = head:match("^([^{}/,]*)[{/,]")
+    return inside ~= nil and #(inside:match("^(.-)%s*$")) <= braces[1]
+  end
+  local function closed(low, e)
+    local inside = low:sub(e + 1, e + braces[2] + 20):match("^([^{}/,]*)[},]")
+    return inside ~= nil and #(inside:match("^(.-)%s*$")) <= braces[2]
+  end
+
+  ---Whether the parts from `i` on follow the one that ends at `at`.
+  ---@param low string
+  ---@param i integer
+  ---@param at integer
+  local function follows(low, i, at)
+    if i > #parts then return not braces or closed(low, at) end
+    -- only as far as the part may start, not to the end of a long line
+    local window = low:sub(at + 1, at + gaps[i - 1] + #parts[i])
+    local s, e = window:find(parts[i], 1, true)
+    while s do
+      if follows(low, i + 1, at + e) then return true end
+      s, e = window:find(parts[i], s + 1, true)
+    end
+    return false
+  end
+
+  ---@param low string
+  local function has(low)
+    -- the cheap answer for almost every line
+    for i = #parts, 1, -1 do
+      if not low:find(parts[i], 1, true) then return false end
+    end
+    local s, e = low:find(parts[1], 1, true)
+    while s do
+      if (not braces or opened(low, s)) and follows(low, 2, e) then return true end
+      s, e = low:find(parts[1], s + 1, true)
+    end
+    return false
+  end
+
+  return { rx = table.concat(rx), has = has }
+end
+
+---`name` with a Markdown backslash before any of its signs: `my\-shot\.png`.
+---@param name string
+---@return FiletreeRefsPiece
+local function backslashed(name)
+  return {
+    rx = (name:gsub(".", function(char)
+      return char:match("%p") and "\\\\?" .. escaped(char) or char
+    end)),
+    has = function(low)
+      return low:find("\\", 1, true) ~= nil and low:gsub("\\(%p)", "%1"):find(name, 1, true) ~= nil
+    end,
+  }
+end
+
+---How many bytes the characters of a folded piece of a name take at most, however they are spelled
+---(`%E3%81%8B%E3%82%99` for one that is not ASCII, `&#x0028;` for one that is).
+---@param folded string
+---@return integer
+local function room(folded)
+  local _, foreign = folded:gsub("\1", "")
+  return 18 * foreign + 8 * (#folded - foreign)
+end
+
+---The runs of ASCII letters and digits of a folded name, which no spelling changes, and how far apart
+---one may put them. Folded, the letter a combining mark belongs to is no part of a run: the other
+---Unicode form lacks it.
+---@param folded string
+---@return string[] parts
+---@return integer[] gaps
+---@return integer lead  the room before the first run
+---@return integer rest  and behind the last
+local function runs_of(folded)
+  local parts, gaps, lead, last = {}, {}, 0, 1
+  for s, run, e in folded:gmatch("()(%w+)()") do
+    if parts[1] then
+      gaps[#parts] = room(folded:sub(last, s - 1))
+    else
+      lead = room(folded:sub(1, s - 1))
+    end
+    parts[#parts + 1] = run
+    last = e
+  end
+  return parts, gaps, lead, room(folded:sub(last))
+end
+
+---A name with no letter or digit before its extension, not ASCII: what stands before `.ext` is the
+---end of one of the spellings of such a character.
+---@param ext string
+---@return FiletreeRefsPiece
+local function after_foreign(ext)
+  local tail = "." .. ext
+  return {
+    rx = "(?:[^\\x00-\\x7F]|%[0-9a-f]{2}|&#x?[0-9a-f]+;)\\\\?" .. escaped(tail),
+    has = function(low)
+      local s = low:find(tail, 1, true)
+      while s do
+        local before = low:sub(math.max(1, s - 10), s - 1):gsub("\\$", "")
+        if before:find("[\128-\255]$") or before:find("%%%x%x$") or before:find("&#x?%x+;$") then
+          return true
+        end
+        s = low:find(tail, s + 1, true)
+      end
+      return false
+    end,
+  }
+end
+
+---What a line has to hold to be looked at for `asset`: its name as a link writes it, where another
+---spelling may change the name the pieces none does, and the name without its extension in braces.
+---@param asset FiletreeRefsNamedAsset
+---@return FiletreeRefsPiece[]
+local function pieces_of(asset)
+  local out = {}
+  for _, needle in ipairs(asset.needles) do
+    out[#out + 1] = literal(needle)
+  end
+  if asset.name:find("%p") then out[#out + 1] = backslashed(asset.name) end
+  local folded = fold(asset.name)
+  local folded_stem, ext = folded:match("^(.+)%.([^.]*)$")
+  if not (ext and ext:match("^%w+$")) then
+    folded_stem, ext = nil, nil
+  end
+  if not asset.name:match("^[%w%.%-]+$") then
+    local parts, gaps, _, rest = runs_of(folded_stem or folded)
+    if parts[1] then
+      if ext then
+        gaps[#parts] = rest
+        parts[#parts + 1] = "." .. ext
+      end
+      out[#out + 1] = chain(parts, gaps)
+    elseif ext then
+      -- nothing in the stem is certain to be spelled as it is, unless it ends in a sign
+      out[#out + 1] = folded_stem:sub(-1) == "\1" and after_foreign(ext) or literal("." .. ext)
+    end
+  end
+
+  if not asset.stem then return out end
+  if asset.stem:match("^[%w%.%-]+$") then
+    out[#out + 1] = chain({ asset.stem }, {}, { 0, 0 })
+    return out
+  end
+  local parts, gaps, lead, rest = runs_of(folded:match("^(.+)%.[^.]*$") or folded)
+  out[#out + 1] = parts[1] and chain(parts, gaps, { lead, rest }) or literal("includegraphics")
+  return out
+end
+
+---@param low string  a lowered line
+---@param pieces FiletreeRefsPiece[]
+---@return boolean
+local function has_one(low, pieces)
+  for _, piece in ipairs(pieces) do
+    if piece.has(low) then return true end
+  end
+  return false
+end
+
 -- ── Search ────────────────────────────────────────────────────────────────────
 
----One ripgrep run for the files under `root` that hold any of `needles`.
+---One ripgrep run for the files under `root` that match any of `patterns`.
 ---@param root string
----@param needles string[]
+---@param patterns string[]
 ---@param more string[]  further arguments
 ---@param skip table<string, boolean>  folders to leave out
 ---@param timeout integer
 ---@param cb fun(files: string[]?, problems: string[])  `files` nil: ripgrep is not usable here
-local function rg_pass(root, needles, more, skip, timeout, cb)
+local function rg_pass(root, patterns, more, skip, timeout, cb)
   local cmd = {
     scan.rg_binary(),
     -- the user's own configuration must not leave files out
     "--no-config",
     "--files-with-matches",
-    "--fixed-strings",
     "--ignore-case",
     "--color=never",
     "--hidden",
@@ -156,7 +497,7 @@ local function rg_pass(root, needles, more, skip, timeout, cb)
   local opts = {
     text = true,
     timeout = timeout,
-    stdin = table.concat(needles, "\n") .. "\n",
+    stdin = table.concat(patterns, "\n") .. "\n",
     cwd = root,
   }
   local started = scan.spawn_rg(cmd, opts, function(result)
@@ -192,18 +533,15 @@ local function rg_pass(root, needles, more, skip, timeout, cb)
   if not started then cb(nil, {}) end
 end
 
----Whether `file` holds any of `needles`. nil when it cannot be read.
+---Whether `file` holds any of `pieces`. nil when it cannot be read.
 ---@param file string
----@param needles string[]
+---@param pieces FiletreeRefsPiece[]
 ---@return boolean?
-local function holds(file, needles)
+local function holds(file, pieces)
   local lines = M.disk_lines(file)
   if not lines then return nil end
   for _, line in ipairs(lines) do
-    local low = lower(line)
-    for _, needle in ipairs(needles) do
-      if low:find(needle, 1, true) then return true end
-    end
+    if has_one(lower(line), pieces) then return true end
   end
   return false
 end
@@ -211,10 +549,10 @@ end
 ---The same search without ripgrep: the listing git gives (or a plain walk), plus the ignored Markdown
 ---files.
 ---@param root string
----@param needles string[]
+---@param pieces FiletreeRefsPiece[]
 ---@param cfg FiletreeRefsConfig
 ---@param cb fun(files: string[], problems: string[])
-local function walk(root, needles, cfg, cb)
+local function walk(root, pieces, cfg, cb)
   local problems = {}
   local tree = { prune = M.SKIP_DIRS, problems = {} }
   local respect = not (cfg.scan and cfg.scan.respect_gitignore == false)
@@ -260,7 +598,7 @@ local function walk(root, needles, cfg, cb)
   local function step()
     for j = i + 1, math.min(i + CHUNK, total) do
       local file = listed[j]
-      local hit = holds(file, needles)
+      local hit = holds(file, pieces)
       if hit then
         files[#files + 1] = file
       elseif hit == nil and not scan.is_gone(file) then
@@ -277,12 +615,12 @@ local function walk(root, needles, cfg, cb)
   vim.schedule(step)
 end
 
----The files under `root` that hold any of `needles`.
+---The files under `root` that hold any of `pieces`.
 ---@param root string
----@param needles string[]
+---@param pieces FiletreeRefsPiece[]
 ---@param cfg FiletreeRefsConfig
 ---@param cb fun(files: string[], problems: string[])
-local function find(root, needles, cfg, cb)
+local function find(root, pieces, cfg, cb)
   local respect = not (cfg.scan and cfg.scan.respect_gitignore == false)
   local timeout = (cfg.scan and cfg.scan.timeout_ms) or 3000
   local passes = { { args = respect and {} or { "--no-ignore" }, skip = M.SKIP_DIRS } }
@@ -294,10 +632,13 @@ local function find(root, needles, cfg, cb)
     passes[2] = { args = documents, skip = scan.PRUNE_DIRS }
   end
 
+  local patterns = vim.tbl_map(function(piece)
+    return piece.rx
+  end, pieces)
   local files, seen, problems = {}, {}, {}
   local pending, unusable = #passes, false
   for _, pass in ipairs(passes) do
-    rg_pass(root, needles, pass.args, pass.skip, timeout, function(found, trouble)
+    rg_pass(root, patterns, pass.args, pass.skip, timeout, function(found, trouble)
       if not found then unusable = true end
       for _, file in ipairs(found or {}) do
         if not seen[file] then
@@ -310,7 +651,7 @@ local function find(root, needles, cfg, cb)
       end
       pending = pending - 1
       if pending > 0 then return end
-      if unusable then return walk(root, needles, cfg, cb) end
+      if unusable then return walk(root, pieces, cfg, cb) end
       cb(files, problems)
     end)
   end
@@ -336,12 +677,19 @@ end
 ---@return "linked"|"other"|"named"
 local function judge(target, file, asset, roots)
   local exists = false
+  local own = uv.fs_stat(asset.path)
   for _, root in ipairs(roots) do
     local candidates = pathutil.resolve_candidates(target, file, root)
     for _, cand in ipairs(candidates) do
       if same_file(cand, asset.path, asset.real) then return "linked" end
       local stat = uv.fs_stat(cand)
-      if stat and stat.type == "file" then exists = true end
+      if stat and stat.type == "file" then
+        -- one file under two paths: macOS finds a composed spelling of a decomposed name
+        if own and own.ino ~= 0 and stat.ino == own.ino and stat.dev == own.dev then
+          return "linked"
+        end
+        exists = true
+      end
     end
   end
   return exists and "other" or "named"
@@ -379,43 +727,125 @@ local function whole_name(line, s, e)
   return s > 3 and line:sub(s - 3, s - 1):match("^%%%x%x$") ~= nil
 end
 
----Note in `found` what the lines of `file` say about `asset`.
+---`judge`, also for a target that spells a character another way than a link decoder undoes.
+---@param link { decoded: string }
+---@param file string
+---@param asset FiletreeRefsNamedAsset
+---@param roots string[]
+---@return "linked"|"other"|"named"
+local function verdict_of(link, file, asset, roots)
+  local verdict = judge(link.decoded, file, asset, roots)
+  if verdict == "linked" then return verdict end
+  local spelled = M.plain(link.decoded)
+  if spelled == link.decoded then return verdict end
+  local other = judge(spelled, file, asset, roots)
+  return other ~= "named" and other or verdict
+end
+
+---Whether the link target `target` ends in the asset's name.
+---@param target string
+---@param asset FiletreeRefsNamedAsset
+---@return boolean
+local function ends_in_name(target, asset)
+  -- not folded: a label counts as another file's only for the very name
+  return lower(ftpath.basename(target)) == asset.name
+    or lower(ftpath.basename((M.plain(target)))) == asset.name
+end
+
+---The forms of `line` a name is looked for in: as it stands, with its spellings undone, and for a
+---name that is not ASCII both of these folded.
+---@param line string
+---@param low string  `line` lowered
+---@param folded boolean
+---@return FiletreeRefsLineForm[]
+local function forms_of(line, low, folded)
+  local out = { { text = low, raw = true } }
+  if line:find("[%%&\\]") then
+    local text, from, to = M.plain(line)
+    if text ~= line then out[2] = { text = lower(text), from = from, to = to } end
+  end
+  if folded and line:find("[\128-\255%%&]") then
+    for i = 1, #out do
+      local text, from, to = fold(out[i].text, out[i].from, out[i].to)
+      out[#out + 1] = { text = text, from = from, to = to, folded = true }
+    end
+  end
+  return out
+end
+
+---@param text string
+---@param needle string
+---@param on_hit fun(s: integer, e: integer)
+local function each_hit(text, needle, on_hit)
+  local s, e = text:find(needle, 1, true)
+  while s do
+    on_hit(s, e)
+    s, e = text:find(needle, s + 1, true)
+  end
+end
+
+---Note on each of `assets` what the lines of `file` say about it.
 ---@param lines string[]
 ---@param file string
 ---@param label string  what the message calls the file
----@param asset { path: string, real: string?, needles: string[], linked: table, named: table }
+---@param assets FiletreeRefsNamedAsset[]
 ---@param roots string[]
 ---@param cfg FiletreeRefsConfig
-local function look(lines, file, label, asset, roots, cfg)
+local function look(lines, file, label, assets, roots, cfg)
+  local tex = TEX[(file:match("%.(%a+)$") or ""):lower()]
+  local folded = false
+  for _, asset in ipairs(assets) do
+    folded = folded or asset.folded ~= nil
+  end
+
   for _, line in ipairs(lines) do
     local low = lower(line)
-    local links
-    for _, needle in ipairs(asset.needles) do
-      local s, e = low:find(needle, 1, true)
-      while s do
-        if whole_name(line, s, e) then
-          links = links or links_of(line, cfg)
-          local verdict = "named"
-          for _, link in ipairs(links) do
-            if s >= link.s and e <= link.e then
-              verdict = judge(link.decoded, file, asset, roots)
-              break
-            end
-            -- the label of a link to another file of this name: `![shot.png](other/shot.png)`
-            if
-              link.label_s
-              and s >= link.label_s
-              and e <= link.label_e
-              and lower(ftpath.basename(link.decoded)) == asset.needles[1]
-            then
-              verdict = judge(link.decoded, file, asset, roots)
-              break
-            end
-          end
-          if verdict == "linked" then asset.linked[label] = true end
-          if verdict == "named" then asset.named[label] = true end
+    local forms, links
+    for _, asset in ipairs(assets) do
+      local here = has_one(low, asset.pieces)
+      if here then forms = forms or forms_of(line, low, folded) end
+      for _, form in ipairs(here and forms or {}) do
+        local spellings, stem
+        if form.folded then
+          spellings, stem = { asset.folded }, asset.folded_stem
+        else
+          spellings, stem = form.raw and asset.needles or { asset.name }, asset.stem
         end
-        s, e = low:find(needle, s + 1, true)
+
+        for _, needle in ipairs(spellings) do
+          each_hit(form.text, needle, function(s, e)
+            if not whole_name(form.text, s, e) then return end
+            -- where this is in the line as it stands, which is where its links are
+            s, e = form.from and form.from(s) or s, form.to and form.to(e) or e
+            links = links or links_of(line, cfg)
+            local verdict = "named"
+            for _, link in ipairs(links) do
+              if s >= link.s and e <= link.e then
+                verdict = verdict_of(link, file, asset, roots)
+                break
+              end
+              -- the label of a link to another file of this name: `![shot.png](other/shot.png)`
+              if
+                link.label_s
+                and s >= link.label_s
+                and e <= link.label_e
+                and ends_in_name(link.decoded, asset)
+              then
+                verdict = verdict_of(link, file, asset, roots)
+                break
+              end
+            end
+            if verdict == "linked" then asset.linked[label] = true end
+            if verdict == "named" then asset.named[label] = true end
+          end)
+        end
+
+        -- LaTeX leaves the extension out: `\includegraphics{figures/shot}`
+        if tex and stem then
+          each_hit(form.text, stem, function(s, e)
+            if in_braces(form.text, s, e) then asset.named[label] = true end
+          end)
+        end
       end
     end
   end
@@ -437,20 +867,28 @@ end
 ---  files with a link to the asset; `named`: files that name it in a way that cannot be followed;
 ---  `blind`: why the search may have missed some.
 function M.search(assets, opts, cb)
-  local list, needles, seen = {}, {}, {}
+  local list, pieces, seen = {}, {}, {}
   for _, path in ipairs(assets) do
+    local name = lower(ftpath.basename(path))
+    local stem = name:match("^(.+)%.[^.]*$")
+    ---@type FiletreeRefsNamedAsset
     local asset = {
       path = path,
       real = uv.fs_realpath(path),
+      name = name,
       needles = needles_of(path),
+      folded = name:find("[\128-\255]") and fold(name) or nil,
+      stem = stem,
+      folded_stem = stem and stem:find("[\128-\255]") and fold(stem) or nil,
       linked = {},
       named = {},
     }
+    asset.pieces = pieces_of(asset)
     list[#list + 1] = asset
-    for _, n in ipairs(asset.needles) do
-      if not seen[n] then
-        seen[n] = true
-        needles[#needles + 1] = n
+    for _, piece in ipairs(asset.pieces) do
+      if not seen[piece.rx] then
+        seen[piece.rx] = true
+        pieces[#pieces + 1] = piece
       end
     end
   end
@@ -464,15 +902,15 @@ function M.search(assets, opts, cb)
   ---@param label string
   local function look_all(lines, file, label)
     if same_file(file, opts.doc, doc_real) then return end
+    local others = {}
     for _, asset in ipairs(list) do
       -- an SVG names itself
-      if not same_file(file, asset.path, asset.real) then
-        look(lines, file, label, asset, roots, opts.cfg)
-      end
+      if not same_file(file, asset.path, asset.real) then others[#others + 1] = asset end
     end
+    look(lines, file, label, others, roots, opts.cfg)
   end
 
-  find(opts.root, needles, opts.cfg, function(files, problems)
+  find(opts.root, pieces, opts.cfg, function(files, problems)
     local unreadable = {}
     for _, file in ipairs(files) do
       local lines = M.disk_lines(file)
