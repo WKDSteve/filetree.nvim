@@ -108,7 +108,7 @@ function M.rg_open_errors(stderr)
   for line in stderr:gmatch("[^\r\n]+") do
     local path = line:match("^rg: (.-): .*%(os error %d+%)%s*$")
     if not path then return nil end
-    local abs = ftpath.to_absolute(path)
+    local abs = ftpath.literal(path)
     local stat = vim.uv.fs_stat(abs)
     if stat and stat.type ~= "file" then return nil end
     if stat then files[#files + 1] = abs end
@@ -300,7 +300,7 @@ local function candidates_rg(root, needles, exts, cfg, cb)
         end
         local files = {}
         for line in stdout:gmatch("[^\r\n]+") do
-          files[#files + 1] = ftpath.to_absolute(line)
+          files[#files + 1] = ftpath.literal(line)
         end
         for _, file in ipairs(extra) do
           files[#files + 1] = file
