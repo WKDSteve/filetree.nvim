@@ -11,6 +11,7 @@ is the short version of all of it.
 | [quickstart.md](quickstart.md) | The first thing to run after installing |
 | [configuration.md](configuration.md) | Every option, and the rule behind the defaults: everything is on unless it is marked opt-in |
 | [troubleshooting.md](troubleshooting.md) | What `:checkhealth` asks, and what to do when the answer is a warning |
+| [GLOSSARY.md](GLOSSARY.md) | What the words used here mean, with references |
 
 ## Using it
 
