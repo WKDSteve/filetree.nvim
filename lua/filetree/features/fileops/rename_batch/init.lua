@@ -40,6 +40,7 @@ local mutate = require("filetree.util.mutate")
 -- Case-insensitive-FS guard: a case-only rename must not be blocked by the
 -- "target already exists" check (see filetree.util.case_clash).
 local case_clash = require("filetree.util.case_clash")
+local conflict = require("filetree.util.conflict")
 local bind = require("filetree.util.bind")
 
 local M = {}
@@ -202,8 +203,18 @@ local function execute_renames(entries, new_names, on_done)
 
   -- Conflict check
   local blocked = false
+  local taken = {} ---@type table<string, boolean>
   for _, op in ipairs(plan) do
-    local exists = vim.fn.filereadable(op.dst) == 1 or vim.fn.isdirectory(op.dst) == 1
+    -- Two lines with one name: neither target exists yet, and the second rename
+    -- would silently replace the file the first one put there.
+    local key = case_clash.case_insensitive_fs() and vim.fn.tolower(op.dst) or op.dst
+    if taken[key] then
+      notify.error("Two items would get the same name: " .. op.dst)
+      blocked = true
+    end
+    taken[key] = true
+    -- `conflict.exists`, not filereadable/isdirectory: a dangling link holds its name as well
+    local exists = conflict.exists(op.dst)
     -- A case-only rename (`Foo` → `FOO`) looks like a collision on a
     -- case-insensitive filesystem but is just an in-place re-casing.
     if exists and not case_clash.is_alias(op.src, op.dst) then

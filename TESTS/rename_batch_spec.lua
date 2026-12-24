@@ -1,0 +1,45 @@
+-- TESTS/rename_batch_spec.lua -- the batch rename: what is typed into its buffer is what happens on disk.
+--
+--   nvim --clean --headless -u NONE -l TESTS/rename_batch_spec.lua
+
+local t =
+  dofile(vim.fn.fnamemodify(debug.getinfo(1, "S").source:sub(2), ":p:h") .. "/fake_tree.lua")
+require("filetree.refs").setup({ enabled = false })
+local rename_batch = require("filetree.features.fileops.rename_batch")
+rename_batch.setup({ enabled = true, use_safety = false, keymap = false }, t.adapter)
+
+---Open the buffer for the nodes `rels`; its number and the lines below the head.
+local function open(rels)
+  t.said = {}
+  t.nodes = vim.tbl_map(t.node_of, rels)
+  rename_batch.open()
+  local buf = vim.api.nvim_get_current_buf()
+  return buf, vim.api.nvim_buf_get_lines(buf, 2, -1, false)
+end
+
+---Rename the nodes `rels` to `names` (nil: written as it is) and drop the buffer.
+local function rename(rels, names)
+  local buf = open(rels)
+  if names then vim.api.nvim_buf_set_lines(buf, 2, -1, false, names) end
+  vim.cmd("silent write")
+  if vim.api.nvim_buf_is_valid(buf) then vim.api.nvim_buf_delete(buf, { force = true }) end
+end
+
+-- ── a name that is taken ──────────────────────────────────────────────────────
+
+t.put("dup/one", { "1" })
+t.put("dup/two", { "2" })
+rename({ "dup/one", "dup/two" }, { "same", "same" })
+t.eq("two lines with one name: nothing is renamed", t.ls("dup"), { "one", "two" })
+t.eq("... and it is said", t.heard("same name"), true)
+rename({ "dup/one", "dup/two" }, { "uno", "due" })
+t.eq("two different names go through", { t.cat("dup/uno"), t.cat("dup/due") }, { "1", "2" })
+
+if vim.fn.has("win32") == 0 then
+  t.put("link/file", { "F" })
+  assert(vim.uv.fs_symlink("nowhere", t.path("link/dangling")))
+  rename({ "link/file" }, { "dangling" })
+  t.eq("a dangling link holds its name", vim.uv.fs_readlink(t.path("link/dangling")), "nowhere")
+end
+
+t.finish("rename_batch_spec")
