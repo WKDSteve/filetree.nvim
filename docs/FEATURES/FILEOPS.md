@@ -222,6 +222,11 @@ itself (its inode, noted before the delete). When nothing in the trash is
 certain to be it, nothing is moved and the message says so; restore it by hand
 from the system's trash then.
 
+A last delete that cannot go back does not block the ones before it: the question
+described next then has a third answer, "Skip", which goes on with the delete
+before it and names that one. The skipped one stays in the history, and the next
+`U` comes to it first.
+
 When something lies at the old place again, `U` asks whether to replace it, with
 "No" focused. Without a yes (or without a UI to ask in) nothing is touched and the
 delete stays the next one to undo.

@@ -8,6 +8,7 @@
 --- (`M.attach_refs`), which `M.restore` reverts once the file is back.
 
 local notify = require("filetree.util.notify").create("[filetree.trash.undo]")
+local confirm_choice = require("filetree.util.confirm_choice")
 local platform = require("filetree.util.platform")
 local conflict = require("filetree.util.conflict")
 local path_util = require("filetree.util.path")
@@ -527,9 +528,11 @@ end
 
 ---Something lies where the entry's item was: ask whether the item from the trash is to replace it. "No" is
 ---focused; a dismissed dialog is a "No", and so is a Neovim without a UI, where nobody could answer.
+---With an entry before it there is a third answer: leave this one and go on with that.
 ---@param entry TrashEntry
----@param cb fun(accepted: boolean)
-local function ask_replace(entry, cb)
+---@param older TrashEntry?  The one "Skip" goes on with.
+---@param cb fun(accepted: boolean, skip: boolean?)
+local function ask_replace(entry, older, cb)
   local target = entry.original_path
   local what = vim.fn.isdirectory(target) == 1 and "folder" or "file"
   local fate = goes_to_trash(target) and "What is there now goes to the trash."
@@ -540,19 +543,45 @@ local function ask_replace(entry, cb)
   local shown = one_line(path_util.relative(target))
   if M.confirm then return M.confirm(shown .. "\n" .. question, "replace it", cb) end
   if #vim.api.nvim_list_uis() == 0 then return cb(false) end
+  if older then
+    local skip = "Skip undoes the delete before it: "
+      .. one_line(path_util.relative(older.original_path))
+    return confirm_choice(
+      table.concat({ shown, question, skip }, "\n"),
+      { "No", "Yes", "Skip" }, -- the first is focused
+      function(choice)
+        cb(choice == "Yes", choice == "Skip")
+      end
+    )
+  end
   ui_confirm({ title = " Undo ", body = { shown }, question = question, on_choice = cb })
 end
 
 ---Restore the last trashed item, in the background: returns at once, `cb(ok, err, entry)` follows
 ---once the system's program is done. When its old place is taken meanwhile the person is asked first
----(`ask_replace`); without a yes nothing is touched and the entry stays for the next `U`. Called again
+---(`ask_replace`); without a yes nothing is touched and the entry stays for the next `U`. "Skip" goes on
+---with the entry before it; the skipped one keeps its place, so the next `U` comes to it first. Called again
 ---before that, the next one waits for it, so a row of `U` undoes the history newest first, exactly as
 ---one press after the other would.
 ---@param cb? Filetree.TrashUndo.Done
 function M.restore_last(cb)
-  _queue[#_queue + 1] = function(release)
+  -- by place, not by entry: an earlier delete from the same place finds it taken just the same
+  local skipped = {} ---@type table<string, true>
+  ---The newest entry that was not skipped, those from the place of `but` left out.
+  ---@param but TrashEntry?
+  ---@return TrashEntry?
+  local function newest(but)
+    for _, e in ipairs(_history) do
+      local place = e.original_path
+      if not skipped[place] and not (but and but.original_path == place) then return e end
+    end
+    return nil
+  end
+  local job
+  ---@param release fun()
+  function job(release)
     -- the newest entry when it is this one's turn: the one before may have taken its own off
-    local entry = _history[1]
+    local entry = newest()
     if not entry then
       -- `U` with nothing to undo said nothing at all, so a press looked like it was lost
       notify.info("Nothing to undo: the trash history is empty")
@@ -574,7 +603,12 @@ function M.restore_last(cb)
       release()
     end
     if not conflict.exists(entry.original_path) then return guarded(M.restore, entry, finished) end
-    guarded(ask_replace, entry, function(accepted)
+    guarded(ask_replace, entry, newest(entry), function(accepted, skip)
+      if skip then
+        skipped[entry.original_path] = true
+        notify.info("Skipped, still in the history: " .. entry.original_path)
+        return job(release)
+      end
       if accepted then return guarded(M.restore, entry, finished, true) end
       notify.warn(
         ("Not restored: %s is taken. The deleted one is still in the trash; undo again once the place is free"):format(
@@ -584,6 +618,7 @@ function M.restore_last(cb)
       finished(false, "the original place is taken")
     end)
   end
+  _queue[#_queue + 1] = job
   pump()
 end
 
