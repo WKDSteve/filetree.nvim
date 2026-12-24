@@ -249,6 +249,8 @@ function M.prefetch(paths, opts)
         result.plans[path][provider.name] = plan
         jobs[#jobs + 1] = { plan = plan, ctx = ctx }
       elseif not ok then
+        -- its references were never looked for: an empty list must not read as "none"
+        result.incomplete = true
         notify.debug(
           string.format(
             "provider '%s' failed to plan for %s: %s",

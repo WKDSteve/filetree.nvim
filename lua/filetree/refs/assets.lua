@@ -3,15 +3,20 @@
 --- outgoing links `filetree.refs.outgoing` found in a file that is about to be
 --- deleted, decide which of them are actually safe to offer for deletion.
 ---
---- "Safe" means all three:
----   1. the target resolves under a configured assets root;
+--- "Safe" means all of:
+---   1. the target resolves under a configured assets root, and still does once
+---      every symlink and junction on the way is followed;
 ---   2. its extension is on an allowlist (never a denylist — an unknown
 ---      extension must never be offered by accident);
 ---   3. no OTHER surviving file still links to it — reusing the same
 ---      incoming-scan primitive the rest of the engine already has
 ---      (`filetree.refs`'s own `scan`), just without `for_delete`'s
 ---      `delete_target` filtering, since "is this referenced at all" is a
----      broader question than "which refs need a dangling-link marker".
+---      broader question than "which refs need a dangling-link marker";
+---   4. that search could look everywhere. One that was cut short, could not
+---      read a file or a folder, or did not cover the asset at all proves
+---      nothing: the asset is kept, with `keep_reason` saying why.
+--- What passes is compared once more right before it is deleted (`M.unchanged`).
 ---
 --- Reads no shared `refs` config itself — `roots`/`extensions` are passed in
 --- per call (falling back to the built-in defaults below);
@@ -21,6 +26,9 @@
 local outgoing = require("filetree.refs.outgoing")
 local pathutil = require("filetree.refs.pathutil")
 local ftpath = require("filetree.util.path")
+local notify = require("filetree.util.notify").create("[filetree.refs]")
+
+local uv = vim.uv or vim.loop
 
 local M = {}
 
@@ -38,24 +46,88 @@ M.DEFAULT_EXTENSIONS = { "png", "jpg", "jpeg", "gif", "svg", "webp", "bmp", "ico
 -- rest of the reference engine's shared shapes — not re-declared here.
 
 ---@internal
----Whether `resolved` lives under one of `roots`, each tried first relative to
----`linking_file`'s own directory (the per-doc-folder convention `images.nvim`'s
----`paste.dir` already uses), then relative to the project `root`.
+---The folders among `roots` that `resolved` lies under, as written: each one tried first relative to
+---`linking_file`'s own directory (the per-doc-folder convention `images.nvim`'s `paste.dir` already
+---uses), then relative to the project `root`.
 ---@param resolved string
 ---@param linking_file string
 ---@param root string
 ---@param roots string[]
----@return boolean
-local function under_a_root(resolved, linking_file, root, roots)
+---@return string[] dirs  empty: not an asset by its location
+local function roots_above(resolved, linking_file, root, roots)
+  local out = {}
   for _, r in ipairs(roots) do
     local near = pathutil.abs(ftpath.parent(linking_file) .. "/" .. r)
-    if pathutil.under(resolved, near) then return true end
+    if pathutil.under(resolved, near) then out[#out + 1] = near end
     if root and root ~= "" then
       local far = pathutil.abs(root:gsub("/+$", "") .. "/" .. r)
-      if pathutil.under(resolved, far) then return true end
+      if pathutil.under(resolved, far) then out[#out + 1] = far end
     end
   end
-  return false
+  return out
+end
+
+---@internal
+---Why `resolved`, under `dirs` as written, is not under any of them on disk: a symlink or junction on
+---the way leads out. nil when it is inside one.
+---@param resolved string
+---@param dirs string[]
+---@return string?
+local function leads_outside(resolved, dirs)
+  local real = uv.fs_realpath(resolved)
+  if not real then return "its real location cannot be resolved" end
+  for _, dir in ipairs(dirs) do
+    local real_dir = uv.fs_realpath(dir)
+    if real_dir and pathutil.under(real, real_dir) and not pathutil.same(real, real_dir) then
+      return nil
+    end
+  end
+  return "a link leads it outside the assets folder"
+end
+
+---@internal
+---Whether the reference search under `root` can have seen who links to `resolved`. It cannot when the
+---asset lies outside (`refs.scan.root = "cwd"` and a file from elsewhere): finding nothing there says
+---nothing.
+---@param resolved string
+---@param root string
+---@return boolean
+local function searched(resolved, root)
+  if pathutil.under(resolved, root) then return true end
+  local real, real_root = uv.fs_realpath(resolved), uv.fs_realpath(root)
+  return real ~= nil and real_root ~= nil and pathutil.under(real, real_root)
+end
+
+---What lies at `path` and where it leads: two equal answers mean nothing was swapped or rewritten in
+---between. `lstat`, so a symlink answers for itself.
+---@param path string
+---@return FiletreeAssetIdentity?
+function M.identity(path)
+  local stat = uv.fs_lstat(path)
+  local real = stat and uv.fs_realpath(path)
+  if not stat or not real then return nil end
+  return {
+    type = stat.type,
+    dev = stat.dev,
+    ino = stat.ino,
+    size = stat.size,
+    mtime = stat.mtime,
+    birthtime = stat.birthtime,
+    real = real,
+  }
+end
+
+---Whether `candidate` is still what was classified. To be asked right before it is deleted.
+---@param candidate FiletreeAssetCandidate
+---@return boolean ok, string? why
+function M.unchanged(candidate)
+  if not candidate.identity then return false, "it was never looked at" end
+  local now = M.identity(candidate.resolved)
+  if not now then return false, "it cannot be looked at any more" end
+  if not vim.deep_equal(now, candidate.identity) then
+    return false, "it changed after it was checked"
+  end
+  return true
 end
 
 ---@internal
@@ -70,6 +142,32 @@ local function extension_allowed(resolved, extensions)
     if e:lower() == ext then return true end
   end
   return false
+end
+
+-- How many unreadable files `blind_spot` names.
+local MAX_NAMED = 3
+
+---@internal
+---Why a finished search may have missed references, nil when it saw everything.
+---@param refs table  `filetree.refs`
+---@param result FiletreeRefScanResult
+---@return string?
+local function blind_spot(refs, result)
+  if result.incomplete then
+    return "the reference search could not look everywhere (cut short, or an unreadable folder)"
+  end
+  local unreadable = refs.unreadable_files(result)
+  if #unreadable == 0 then return nil end
+  local names = {}
+  for i = 1, math.min(#unreadable, MAX_NAMED) do
+    names[i] = ftpath.relative(unreadable[i])
+  end
+  if #unreadable > MAX_NAMED then names[#names + 1] = "…" end
+  return string.format(
+    "the reference search could not read %d file(s): %s",
+    #unreadable,
+    table.concat(names, ", ")
+  )
 end
 
 ---@internal
@@ -88,7 +186,8 @@ end
 ---                     root-containment check — passed through explicitly so
 ---                     this scan doesn't re-resolve it (and risk resolving to
 ---                     something else) from any one asset's own path.
----@param cb fun(referenced_by: table<string, string[]>)  asset path -> referencing files
+---@param cb fun(referenced_by: table<string, string[]>, blind: string?)  asset path -> referencing
+---  files. `blind`: why the search may have missed some; then an empty list proves nothing.
 local function still_referenced_batch(asset_paths, exclude_file, root, cb)
   if #asset_paths == 0 then return cb({}) end
 
@@ -119,7 +218,7 @@ local function still_referenced_batch(asset_paths, exclude_file, root, cb)
         end
       end
     end
-    cb(by_asset)
+    cb(by_asset, blind_spot(refs, result))
   end)
 end
 
@@ -140,7 +239,15 @@ function M.classify(path, opts, cb)
   local roots = opts.roots or M.DEFAULT_ROOTS
   local extensions = opts.extensions or M.DEFAULT_EXTENSIONS
 
-  outgoing.scan(path, opts, function(links)
+  outgoing.scan(path, opts, function(links, unreadable)
+    if unreadable then
+      notify.warn(
+        string.format(
+          "%s could not be read: the assets it links to were not checked, none is offered",
+          ftpath.relative(path)
+        )
+      )
+    end
     local root = opts.root or outgoing.resolve_root(path)
     local candidates = {}
     local asset_candidates = {}
@@ -153,8 +260,8 @@ function M.classify(path, opts, cb)
       local key = link.exists and pathutil.key(link.resolved)
       if key and not seen[key] then
         seen[key] = true
-        local is_asset = under_a_root(link.resolved, path, root, roots)
-          and extension_allowed(link.resolved, extensions)
+        local dirs = roots_above(link.resolved, path, root, roots)
+        local is_asset = #dirs > 0 and extension_allowed(link.resolved, extensions)
 
         ---@type FiletreeAssetCandidate
         local candidate = vim.tbl_extend("force", {}, link)
@@ -163,7 +270,20 @@ function M.classify(path, opts, cb)
         candidate.referenced_by = {}
         candidates[#candidates + 1] = candidate
 
-        if is_asset then asset_candidates[#asset_candidates + 1] = candidate end
+        if is_asset then
+          -- taken before the search: what changes from here on is noticed by `M.unchanged`
+          candidate.identity = M.identity(link.resolved)
+          local why = leads_outside(link.resolved, dirs)
+          if not why and not searched(link.resolved, root) then
+            why = "it lies outside the folder that is searched for references"
+          end
+          if not why and not candidate.identity then why = "it cannot be looked at" end
+          if why then
+            candidate.still_referenced, candidate.keep_reason = true, why
+          else
+            asset_candidates[#asset_candidates + 1] = candidate
+          end
+        end
       end
     end
 
@@ -174,11 +294,14 @@ function M.classify(path, opts, cb)
       asset_paths[#asset_paths + 1] = c.resolved
     end
 
-    still_referenced_batch(asset_paths, path, root, function(by_asset)
+    still_referenced_batch(asset_paths, path, root, function(by_asset, blind)
       for _, c in ipairs(asset_candidates) do
         local by = by_asset[c.resolved] or {}
-        c.still_referenced = #by > 0
         c.referenced_by = by
+        -- `still_referenced` also for "cannot be ruled out": every consumer buckets on it, and
+        -- only a proven orphan may be deleted.
+        c.keep_reason = #by == 0 and blind or nil
+        c.still_referenced = #by > 0 or blind ~= nil
       end
       cb(candidates)
     end)
@@ -186,7 +309,8 @@ function M.classify(path, opts, cb)
 end
 
 ---Split classified candidates into what's actually safe to delete vs. what
----is being kept back because some OTHER surviving file still references it.
+---is being kept back: some OTHER surviving file still references it, or that could not be ruled out
+---(`keep_reason`).
 ---Every consumer of `refs.outgoing_assets` (filetree's own trash dialog,
 ---fileops.nvim's soft integration) needs exactly this bucketing, so it lives
 ---here once rather than being re-derived at each call site.
@@ -196,7 +320,7 @@ function M.split(candidates)
   local deletable, kept = {}, {}
   for _, c in ipairs(candidates) do
     if c.is_asset then
-      if c.still_referenced then
+      if c.still_referenced or c.keep_reason then
         kept[#kept + 1] = c
       else
         deletable[#deletable + 1] = c
