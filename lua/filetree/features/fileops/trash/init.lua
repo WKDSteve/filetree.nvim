@@ -657,6 +657,39 @@ local function finalize(ok_count, total, cancelled)
 end
 
 ---@internal
+---Split `paths` into what has to be sent to the trash and what goes along inside one of those: a
+---marked file in a marked folder. Sent on its own it only fails or, recorded as a delete of its own,
+---is an entry `U` can never bring back and never gets past. A link is no folder here: what is seen
+---through it lies elsewhere.
+---@param paths string[]
+---@return string[] sent
+---@return table<string, string> along  path → the sent path it lies in
+local function split_nested(paths)
+  local slashify = require("filetree.util.path").slashify
+  local folders = {}
+  for _, p in ipairs(paths) do
+    if vim.fn.isdirectory(p) == 1 and not symlink_util.is_link(p) then
+      folders[#folders + 1] = { path = p, prefix = slashify(p):gsub("/+$", "") .. "/" }
+    end
+  end
+  local sent, along = {}, {}
+  for _, p in ipairs(paths) do
+    local outer
+    for _, f in ipairs(folders) do
+      local inside = vim.startswith(slashify(p), f.prefix) and #slashify(p) > #f.prefix
+      -- the outermost one: that is the one that is sent
+      if inside and (not outer or #f.prefix < #outer.prefix) then outer = f end
+    end
+    if outer then
+      along[p] = outer.path
+    else
+      sent[#sent + 1] = p
+    end
+  end
+  return sent, along
+end
+
+---@internal
 ---Same contract/outcome as `run_all` below, for the case batching actually
 ---helps: real trash mode (not dry-run — nothing external to batch there),
 ---more than one path (a lone path gains nothing from building and parsing a
@@ -688,6 +721,8 @@ local function run_all_batched(paths, require_symlink)
       existing[#existing + 1] = p
     end
   end
+  local along
+  existing, along = split_nested(existing)
 
   if _cfg.use_safety then
     local ok_sf, safety = require("filetree.features").load("safety")
@@ -718,6 +753,9 @@ local function run_all_batched(paths, require_symlink)
         hooks.emit("after_delete", { path = p, ok = deleted == true })
         if deleted then
           ok_count = ok_count + 1
+          for _, outer in pairs(along) do
+            if outer == p then ok_count = ok_count + 1 end
+          end
           undo.record(p, before[i])
           buffer.close_for_path(p)
         else
