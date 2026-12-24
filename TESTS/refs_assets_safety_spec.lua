@@ -783,15 +783,23 @@ spelled(
 -- a name of repeated short runs and a long line of the same letters: the walk of the runs is linear,
 -- not one step per way to choose them
 do
+  ---CPU time of this process so far, user and system: what else the machine does is not counted.
+  ---@return number milliseconds
+  local function cpu_ms()
+    local used = vim.uv.getrusage()
+    return (used.utime.sec + used.stime.sec) * 1000 + (used.utime.usec + used.stime.usec) / 1000
+  end
   local name = "a" .. ("_a"):rep(7) .. ".png"
   t.put("runs/.luarc.json", { "{}" })
   t.put("runs/assets/" .. name, { "PNG" })
   t.put("runs/doc.md", { "![a](assets/" .. name .. ")" })
   t.put("runs/o.txt", { "see other/" .. name, ("a"):rep(120) .. " b.png" })
-  local started = vim.uv.hrtime()
+  local started = cpu_ms()
   local found = classify("runs/doc.md")
-  local ms = (vim.uv.hrtime() - started) / 1e6
+  local ms = cpu_ms() - started
+  print(("  info  repeated runs: %.0f ms CPU"):format(ms))
   t.eq("a name of repeated runs: kept", offered_and_kept(found), { {}, { name } })
+  -- with backtracking it took 17 s
   t.eq("... and without backtracking", ms < 3000 or ms, true)
 end
 spelled("r-enc", "a_a_b.png", "o.txt", "assets/a%5Fa%5Fb.png", "repeated runs, encoded: kept")
