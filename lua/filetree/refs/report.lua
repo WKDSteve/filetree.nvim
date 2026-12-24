@@ -41,7 +41,8 @@ end
 ---@param arg string?
 ---@return string? path  Absolute, forward slashes.
 function M.resolve_target(arg)
-  if arg and arg ~= "" then return ftpath.slashify(ftpath.to_absolute(vim.fn.expand(arg))) end
+  -- to_absolute resolves "~" and "$VAR", once; nothing else in the argument is special
+  if arg and arg ~= "" then return ftpath.slashify(ftpath.to_absolute(arg)) end
   local ad = adapter()
   if ad and buffer.is_tree_buffer() then
     local node = ad.get_current_node()
@@ -124,7 +125,7 @@ function M.references(arg, opts)
     notify.warn("Nothing to check: not on a tree node, no file buffer focused, and no path given")
     return
   end
-  if vim.fn.isdirectory(target) == 1 then return M.unused(target) end
+  if vim.fn.isdirectory(target) == 1 then return M.unused(nil, { dirs = { target } }) end
   if vim.uv.fs_stat(target) == nil then
     notify.warn("no such file: " .. ftpath.relative(target))
     return
@@ -274,14 +275,14 @@ end
 ---A file referenced only from a kind of file no enabled provider can read
 ---shows up as unused -- the summary names the providers that did run.
 ---@param arg string?  Directory; default the node under the cursor, else the asset roots.
----@param opts? { all?: boolean }
+---@param opts? { all?: boolean, dirs?: string[] }  `dirs`: the folders themselves, already resolved
 function M.unused(arg, opts)
   opts = opts or {}
   local refs = require("filetree.refs")
   local cfg = refs.config()
   local report_cfg = cfg.report or {}
 
-  local dirs = resolve_dirs(arg)
+  local dirs = opts.dirs or resolve_dirs(arg)
   for i = #dirs, 1, -1 do
     if vim.fn.isdirectory(dirs[i]) ~= 1 then
       notify.warn(
