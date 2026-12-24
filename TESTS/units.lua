@@ -30,6 +30,9 @@
 -- (units.lua was split in three, `units.lua`, `units_2.lua`, `units_3.lua`, so that a run under
 -- load stays well below the file limit of the runner; the three share this preamble.)
 
+-- never the clipboard of the machine, also when started directly (TESTS/fake_clipboard.lua)
+dofile(vim.fn.fnamemodify(debug.getinfo(1, "S").source:sub(2), ":p:h") .. "/fake_clipboard.lua")
+
 local this = debug.getinfo(1, "S").source:sub(2)
 local root = vim.fn.fnamemodify(this, ":p:h:h")
 vim.opt.rtp:prepend(root)
