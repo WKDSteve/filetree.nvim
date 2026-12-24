@@ -328,9 +328,11 @@ follow, not just the tree's display.
 
 A file of another project than the one the open tree shows moves the cwd only:
 the tree keeps its root as long as `features.auto_reveal.follow_root` is unset
-(that option counts here also with auto_reveal disabled). Set to true or false,
-the tree is re-rooted along with the cwd. A file below the tree's root, or one
-beside it in the same project, is revealed as described here in any case.
+(that option counts here also with auto_reveal disabled). A file below the
+tree's root, or one beside it in the same project, is revealed as described
+here. With `follow_root = true` the tree is re-rooted along with the cwd for
+every file, with `false` an open tree never is: it only reveals what lies below
+its root.
 
 The project root is resolved in this order:
   1. `root_markers` (default { ".git" }) — nearest ancestor directory holding
