@@ -48,7 +48,7 @@ function M.new(opts)
     local roots = require("filetree.roots")
     if roots.any() then
       local provided = roots.resolve(file)
-      if provided then return path.normalize(provided) end
+      if provided then return path.literal(provided) end
     end
     local mode = require("filetree.features").require("cwd_mode")
     if mode and type(mode.resolve) == "function" then
