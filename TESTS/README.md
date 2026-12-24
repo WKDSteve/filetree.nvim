@@ -52,6 +52,24 @@ Everything CI runs, plus the manual pass it cannot.
 | [`native_drive_rest_spec.lua`](native_drive_rest_spec.lua) | integration, own tree: `preview` (`<Tab>` shows the node in the editor window, follows the cursor, ends where it began), `open_variants` (`sg`, `sv`, `st`, `gb`), `window_size_cycler` (`w`, with a count), `tree_reset` (`<Esc>` clears the filter), the bulk and jump keys of `marks`, `]s` / `[s`, `broken_link_notify` |
 | [`native_explorer_spec.lua`](native_explorer_spec.lua) | integration, own tree as an explorer of `lib.nvim.explorer`: who owns the tree buffer, the path under the cursor (files and buffers view, a row without a path), `reload_all()`, and `User FileopsChanged` of fileops.nvim (one folder read, the reload after it skipped; a move read by the reload) |
 | [`native_crossplugin_spec.lua`](native_crossplugin_spec.lua) | integration, own tree: the calls other plugins make, made their way: `adapter().open_reveal(path)` (gopath, ui.kit, images), `open_reveal(file, 0)`, a root provider and a name suggestion (casedesk), `:Filetree open <dir>` as a command table (tasks), the filetype and the context-menu entries (ui), `filetree.refs` (fileops, gitsuite) |
+| [`fake_tree.lua`](fake_tree.lua) | not a spec: what the small feature specs share -- runtimepath, scratch folder, a stand-in adapter whose cursor the spec sets, the checks |
+| [`paste_overwrite_spec.lua`](paste_overwrite_spec.lua) | unit: "Overwrite" never costs a file that nothing takes the place of: pasting into the own folder, links, two items of one name, a failed copy |
+| [`copy_tree_spec.lua`](copy_tree_spec.lua) | unit: copying a folder (`util/copy_tree`): into itself, and where it may not |
+| [`rename_batch_spec.lua`](rename_batch_spec.lua) | unit: the batch rename: what is typed into its buffer is what happens on disk |
+| [`refs_moved_file_spec.lua`](refs_moved_file_spec.lua) | unit: a reference in a file that is moved in the same step as its target |
+| [`refs_apply_bytes_spec.lua`](refs_apply_bytes_spec.lua) | unit: rewriting a reference changes the reference and no other byte (CRLF, BOM, last line) |
+| [`smart_rename_lsp_spec.lua`](smart_rename_lsp_spec.lua) | unit: the edits language servers send for a rename (stand-in clients): offset encoding, several servers, a silent one |
+| [`exact_buffer_spec.lua`](exact_buffer_spec.lua) | unit: "the buffer of this file" is that one, not one whose name contains it |
+| [`safety_backup_spec.lua`](safety_backup_spec.lua) | unit: the backups before a destructive operation: two of one name in one second |
+| [`trash_nested_spec.lua`](trash_nested_spec.lua) | unit: a folder and a file in it, both marked and deleted at once, and the undo |
+| [`line_break_name_spec.lua`](line_break_name_spec.lua) | unit: a file name with a line break does not keep a list from opening |
+| [`git_status_folder_spec.lua`](git_status_folder_spec.lua) | unit: an untracked folder has its badge on every tree plugin |
+| [`size_info_partial_spec.lua`](size_info_partial_spec.lua) | unit: the size of a folder `du` could not read in full, or not at all (process stubbed) |
+| [`watchers_feature_spec.lua`](watchers_feature_spec.lua) | unit: `file_watcher` and `watcher_quarantine`: what they leave behind in `vim.notify`, a refused watch |
+| [`native_unread_spec.lua`](native_unread_spec.lua) | integration, own tree: a folder that cannot be read any more, a tree in an editor window that stays on screen, one reader of several that raises |
+| [`native_preview_bytes_spec.lua`](native_preview_bytes_spec.lua) | integration, own tree: the preview of a text file with a NUL byte in it |
+| [`cwd_sync_tabs_spec.lua`](cwd_sync_tabs_spec.lua) | integration, own tree: the cwd follows the file of the tab one is in, not one just left |
+| [`editor_window_spec.lua`](editor_window_spec.lua) | integration, own tree: a file opened from the tree goes to an editor window of this tab |
 | [`refs/`](refs/) | fixture-based: real on-disk multi-file projects, described below |
 | [`MANUAL.md`](MANUAL.md) | the manual checklist for what a headless run cannot reach — real neo-tree, real floats, real clipboard |
 
