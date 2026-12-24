@@ -6,6 +6,8 @@
 ---
 ---   * A file gets a second hard link beside it while the program runs. A move into the bin keeps both links; after a
 ---     delete the one beside is one short, and becomes the file again.
+---     That count is only believed where it is Windows' own, on a drive of this machine. Over the network and from WSL it
+---     can be an old one: there a file is only sent like a folder, and its second link stays when anything is unclear.
 ---   * A folder, a symlink, and a file on a file system without hard links have no such safety. They are only sent when
 ---     the drive is sure to have a bin: a fixed one (`drive_of` here, the drive's type and the settings of the bin in
 ---     the script of `trash.platform`). Otherwise they stay, and the caller asks.
@@ -26,6 +28,7 @@ local M = {}
 ---@field nlink integer   How many links there are while `path` is where it was, or in the bin.
 ---@field ino integer
 ---@field dev integer
+---@field sure boolean    Whether the link count is up to date at any time (`counts_links`).
 
 ---Whether deleting `path` is up to Windows.
 ---@param path string
@@ -33,6 +36,37 @@ local M = {}
 function M.windows_side(path)
   if platform.is_wsl() then return trash.wsl_windows_side(path) end
   return platform.is_windows() and true or false
+end
+
+---The folder `path` really lies in, and the letter of its drive. No letter for a network path, also behind a mapped
+---letter or a link.
+---@param path string
+---@return string? dir
+---@return string? letter
+local function drive(path)
+  if platform.is_windows() then path = (path:gsub("\\", "/")) end
+  local dir = uv.fs_realpath(vim.fs.dirname(path))
+  if not dir then return nil end
+  return dir, (dir .. "/"):match(platform.is_wsl() and "^/mnt/(%a)/" or "^(%a):[/\\]")
+end
+
+---Whether the number of links of `path` is always the true one: on a drive of this machine, seen from Windows. Over the
+---network (SMB) and in WSL (`/mnt/<letter>`) attributes are cached, and a file that is gone can still have two.
+---@param path string
+---@return boolean
+function M.counts_links(path)
+  return not platform.is_wsl() and select(2, drive(path)) ~= nil
+end
+
+---Whether `h.path` is there, asked for by opening it: attributes may be cached, an open is not.
+---@param h Filetree.Trash.Held
+---@return boolean
+local function opens(h)
+  local fd = uv.fs_open(h.path, "r", 0)
+  if not fd then return false end
+  local stat = uv.fs_fstat(fd)
+  uv.fs_close(fd)
+  return stat ~= nil and stat.ino == h.ino and stat.dev == h.dev
 end
 
 ---Give every regular file of `paths` a second link.
@@ -64,8 +98,14 @@ function M.hold(paths, skip)
   for i, guard in pairs(linked) do
     local here, there = uv.fs_lstat(paths[i]), uv.fs_lstat(guard)
     if here and there and there.nlink >= 2 and here.ino == there.ino and here.dev == there.dev then
-      held[i] =
-        { path = paths[i], guard = guard, nlink = there.nlink, ino = there.ino, dev = there.dev }
+      held[i] = {
+        path = paths[i],
+        guard = guard,
+        nlink = there.nlink,
+        ino = there.ino,
+        dev = there.dev,
+        sure = M.counts_links(paths[i]),
+      }
     else
       uv.fs_unlink(guard)
       why[i] = "no hard links"
@@ -84,12 +124,17 @@ function M.settle(held, results)
   -- all are looked at before the first link is touched: two of them can be links of one file
   for i, h in pairs(held) do
     local here, keep = uv.fs_lstat(h.path), uv.fs_lstat(h.guard)
+    local ok = results[i] ~= nil and results[i].ok
     if here and here.ino == h.ino and here.dev == h.dev then
-      fate[i] = "untouched"
+      -- not sure: only when it can be opened
+      fate[i] = (h.sure or opens(h)) and "untouched" or "unclear"
     elseif not keep then
       fate[i] = "unknown"
+    elseif keep.nlink < h.nlink then
+      fate[i] = "deleted" -- an old count is too high, never too low
     else
-      fate[i] = keep.nlink >= h.nlink and "kept" or "deleted"
+      -- not sure: only when the program says so, too; it was sent with the check for a bin
+      fate[i] = (h.sure or ok) and "kept" or "unclear"
     end
   end
   for i, h in pairs(held) do
@@ -101,6 +146,13 @@ function M.settle(held, results)
     elseif fate[i] == "kept" then
       uv.fs_unlink(h.guard)
       out[i] = { ok = true }
+    elseif fate[i] == "unclear" then
+      -- the last link there may be: never removed
+      out[i] = {
+        ok = false,
+        path = h.guard,
+        err = "nobody can tell whether it is in the trash; it is kept as " .. h.guard,
+      }
     elseif fate[i] == "unknown" then
       out[i] = { ok = false, err = "it is gone, and nobody can tell whether it is in the trash" }
     else
@@ -124,11 +176,8 @@ end
 ---@param path string
 ---@return string?
 function M.drive_of(path)
-  if platform.is_windows() then path = (path:gsub("\\", "/")) end
-  local dir = uv.fs_realpath(vim.fs.dirname(path))
-  if not dir then return nil end
-  local letter = (dir .. "/"):match(platform.is_wsl() and "^/mnt/(%a)/" or "^(%a):[/\\]")
-  if not letter then return nil end
+  local dir, letter = drive(path)
+  if not dir or not letter then return nil end
   local top = uv.fs_stat(platform.is_wsl() and "/mnt/" .. letter or letter .. ":/")
   local here = uv.fs_stat(dir)
   return top and here and top.dev == here.dev and letter:upper() or nil
@@ -156,20 +205,26 @@ end
 ---@param cb fun(results: TrashResult[])  One per path, same order.
 function M.send(paths, cb)
   local results, sent, index, drives = {}, {}, {}, {}
+  local drives_of = {} ---@type table<integer, string>  for those that are only sent when their drive has a bin
   for i, path in ipairs(paths) do
     if in_hand(path) then results[i] = { ok = false, err = "it is being deleted already" } end
   end
+  for i, path in ipairs(paths) do
+    if not results[i] and M.windows_side(path) and not M.counts_links(path) then
+      drives_of[i] = M.drive_of(path)
+      if not drives_of[i] then results[i] = trash.unsure() end
+    end
+  end
   local held = M.hold(paths, results)
   for i, path in ipairs(paths) do
-    local drive
-    if not results[i] and not held[i] and M.windows_side(path) then
-      drive = M.drive_of(path)
-      if not drive then results[i] = trash.unsure() end
+    if not results[i] and not held[i] and not drives_of[i] and M.windows_side(path) then
+      drives_of[i] = M.drive_of(path)
+      if not drives_of[i] then results[i] = trash.unsure() end
     end
     if not results[i] then
       sent[#sent + 1] = path
       index[#sent] = i
-      drives[#sent] = drive
+      drives[#sent] = drives_of[i]
     end
   end
   if #sent == 0 then return cb(results) end
@@ -189,6 +244,13 @@ function M.send(paths, cb)
     answered = true
     for n, i in ipairs(index) do
       results[i] = said[n] or { ok = false, err = "unknown error" }
+    end
+    -- not started for want of a bin: nothing to find out
+    for i, h in pairs(held) do
+      if results[i].no_trash then
+        uv.fs_unlink(h.guard)
+        held[i] = nil
+      end
     end
     for i, result in pairs(M.settle(held, results)) do
       results[i] = result

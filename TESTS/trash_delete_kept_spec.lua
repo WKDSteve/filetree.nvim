@@ -28,8 +28,9 @@ local after_program ---@type fun()?
 local scripts = {} ---@type string[]
 local wait_for ---@type (fun(done: fun()))?  the program answers when `done` is called
 vim.fn.mkdir(t.path("bin"), "p")
-local function windows_deletes(win_path, drive)
-  if drive and not has_bin then return "no bin" end
+local bin_size = 1000
+local function windows_deletes(win_path, drive, size)
+  if drive and (not has_bin or bin_size <= tonumber(size)) then return "no bin" end
   local path = (win_path:gsub("\\", "/"))
   if has_bin and not path:find("lost", 1, true) then
     assert(vim.uv.fs_rename(path, t.path("bin/" .. vim.fs.basename(path))))
@@ -46,13 +47,13 @@ vim.system = function(argv, _, on_exit)
     scripts[#scripts + 1] = script
     local single = script:match("::Delete%a+%('([^']*)'")
     if single then
-      code = windows_deletes(single, script:match("%-not %(Test%-Bin '(%a)'%)")) and 3 or 0
+      code = windows_deletes(single, script:match("%(Get%-Bin '(%a)'%) %-le (%d+)")) and 3 or 0
       if not claims then code = 1 end
     else
       local results = {}
       for item in script:gmatch("@{Path=[^}]*}") do
-        local looks = script:find("Test-Bin $d", 1, true) and item:match("Drive='(%a)'")
-        local kept = windows_deletes(item:match("Path='([^']*)'"), looks)
+        local looks = script:find("Get-Bin $d", 1, true) and item:match("Drive='(%a)'")
+        local kept = windows_deletes(item:match("Path='([^']*)'"), looks, item:match("Size=(%d+)"))
         results[#results + 1] = kept and { Ok = false, NoBin = true } or { Ok = claims }
       end
       out = vim.json.encode(results)
@@ -91,6 +92,10 @@ local drive = "C" ---@type string?
 guard.drive_of = function()
   return drive
 end
+local real_counts = guard.counts_links
+guard.counts_links = function()
+  return system == "windows" -- a drive of this machine; WSL and the network: below
+end
 trash.setup({ enabled = true, confirm = false }, t.adapter)
 
 ---Delete `names` in the tree; what became of it.
@@ -122,7 +127,7 @@ t.eq("a file with a bin: deleted, one undo", delete({ "a/x" }), { asked = 0, lef
 t.eq("... it is in the bin", t.cat("bin/x"), "X")
 t.eq("... as the only link", vim.uv.fs_lstat(t.path("bin/x")).nlink, 1)
 only("a", {})
-t.eq("... the drive was not looked at", scripts[1]:find("Test-Bin", 1, true), nil)
+t.eq("... the drive was not looked at", scripts[1]:find("Get-Bin", 1, true), nil)
 
 t.put("a/x", { "X" })
 has_bin = false
@@ -257,21 +262,20 @@ t.eq("... a symlink only as such", #items == 1 or t.cat("c/dir/in") == "IN", tru
 t.put("c/dir/in", { "IN" })
 has_bin = true
 t.eq("a fixed drive: no question", delete({ "c/dir" }), { asked = 0, left = {}, undo = 1 })
-t.eq("... the script asked for the drive", scripts[1]:find("Test-Bin 'C'", 1, true) ~= nil, true)
+t.eq("... the script asked for the drive", scripts[1]:find("Get-Bin 'C'", 1, true) ~= nil, true)
 t.eq("... without a double quote", scripts[1]:find('"', 1, true), nil)
 -- PowerShell runs on Windows only: here it is the text that is held to "in doubt, no bin"
-local test_bin =
-  scripts[1]:match("^.-function Test%-Bin.-return %$true } catch { return %$false } }; ")
-t.eq("... every failure in it is a no", select(2, (test_bin or ""):gsub("catch", "")), 1)
-t.eq("... one way to a yes, the last", select(2, (test_bin or ""):gsub("return %$true", "")), 1)
+local get_bin = scripts[1]:match("^.-function Get%-Bin.-return %$max } catch { return 0 } }; ")
+t.eq("... every failure in it is a no", select(2, (get_bin or ""):gsub("catch", "")), 1)
+t.eq("... one way to a yes, the last", select(2, (get_bin or ""):gsub("return %$max", "")), 1)
 t.eq(
   "... no error is passed over",
-  (test_bin or "SilentlyContinue"):find("SilentlyContinue", 1, true),
+  (get_bin or "SilentlyContinue"):find("SilentlyContinue", 1, true),
   nil
 )
 t.eq(
   "... a volume that cannot be named is a no",
-  (test_bin or ""):find("$LASTEXITCODE -ne 0 -or $volume -notmatch", 1, true) ~= nil,
+  (get_bin or ""):find("$LASTEXITCODE -ne 0 -or $volume -notmatch", 1, true) ~= nil,
   true
 )
 
@@ -358,6 +362,62 @@ t.eq("WSL: several, a folder too", delete(all), { asked = 1, left = all, undo = 
 only("d", { "folder", "x", "y" })
 has_bin = true
 t.eq("WSL: with a bin", delete(all), { asked = 0, left = {}, undo = 3 })
+has_bin = true
+bin_size = 1
+t.put("d/x", { "X" })
+t.eq(
+  "WSL: a file larger than the bin",
+  delete({ "d/x" }),
+  { asked = 1, left = { "d/x" }, undo = 0 }
+)
+only("d", { "x" })
+bin_size = 1000
+drive = nil
+t.eq("WSL: nobody knows the drive", delete({ "d/x" }), { asked = 1, left = { "d/x" }, undo = 0 })
+t.eq("... no program is started", #scripts, 0)
+only("d", { "x" })
+drive = "C"
+
+-- ── the count of links is an old one (WSL, network) ───────────────────────────
+local fs_lstat = vim.uv.fs_lstat
+---`d` on `g/x`, deleted for good by a program that answers `ok`, seen through a cache.
+local function through_cache(name, ok, seen_there)
+  vim.fn.delete(t.path("g"), "rf")
+  t.put("g/lost", { "L" })
+  local stat = fs_lstat(t.path("g/lost"))
+  claims = ok
+  after_program = function()
+    after_program = nil
+    vim.uv.fs_lstat = function(path)
+      local now = fs_lstat(path)
+      if path == t.path("g/lost") then return seen_there and stat or now end
+      if now and path:find("lost.keep-", 1, true) then now.nlink = 2 end
+      return now
+    end
+  end
+  asked, t.said = {}, {}
+  trash.delete_current({ paths = { t.path("g/lost") } })
+  vim.wait(5000, function()
+    return t.heard("to trash") -- the closing line
+  end, 5)
+  vim.uv.fs_lstat, claims = fs_lstat, true
+  local left = t.ls("g")
+  t.eq(name .. ": one link is left", #left, 1)
+  t.eq("... whole", t.cat("g/" .. left[1]), "L")
+  t.eq("... the message names it", t.heard(left[1]), true)
+end
+for _, where in ipairs({ "wsl", "network" }) do
+  system = where == "wsl" and "wsl" or "windows"
+  guard.counts_links = function()
+    return false
+  end
+  through_cache(where .. ": the program failed, the count says kept", false, false)
+  through_cache(where .. ": the program says ok, the file is seen there", true, true)
+  through_cache(where .. ": the program failed, the file is seen there", false, true)
+end
+t.put("g/x", { "X" })
+t.eq("both say it is in the bin", delete({ "g/x" }), { asked = 0, left = {}, undo = 1 })
+t.eq("... with the check for a bin", scripts[1]:find("Get-Bin 'C'", 1, true) ~= nil, true)
 platform.wsl_windows_side = real_side
 
 -- ── which drive it is ─────────────────────────────────────────────────────────
@@ -385,6 +445,10 @@ t.eq("a folder that is not there", real_drive_of("C:/none/x"), nil)
 system = "wsl"
 t.eq("WSL: a Windows drive", real_drive_of("/mnt/c/p/x"), "C")
 t.eq("WSL: a link out of it", real_drive_of("/mnt/c/home/x"), nil)
+t.eq("the count of links: not believed in WSL", real_counts("/mnt/c/p/x"), false)
+system = "windows"
+t.eq("... on a network drive with a letter", real_counts("Z:/x"), false)
+t.eq("... on a local one it is", real_counts("C:/p/x"), true)
 vim.uv.fs_realpath, vim.uv.fs_stat = real_path, real_stat
 
 -- ── mode = "permanent" ────────────────────────────────────────────────────────

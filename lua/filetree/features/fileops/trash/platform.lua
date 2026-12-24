@@ -92,26 +92,29 @@ end
 local NO_BIN = 3
 
 ---@internal
----PowerShell: `Test-Bin 'C'`, whether what is deleted on that drive is sure to go to a Recycle Bin. Only a fixed drive
----has one, unless it is switched off, for the drive ("Don't move files to the Recycle Bin") or by a policy. A key or a
+---PowerShell: `Get-Bin 'C'`, how many bytes an item may have to be sure to go to the Recycle Bin of that drive, 0 when
+---there is none. Only a fixed drive has one, unless it is switched off, for the drive ("Don't move files to the Recycle Bin") or by a policy. A key or a
 ---value that is not there is Windows' own default, the bin is on; whatever cannot be found out or read means no.
 ---`OpenSubKey` tells the two apart: nothing for a missing key, an exception for one that may not be read.
 ---No double quote in here: the script is one argument of a command line.
-local TEST_BIN = table.concat({
+local GET_BIN = table.concat({
   [[function Read-Setting($hive, $path, $name) {]],
   [[$key = $hive.OpenSubKey($path); if ($null -eq $key) { return 0 };]],
   [[$value = $key.GetValue($name); if ($null -eq $value) { return 0 }; return [int64]$value };]],
-  [[function Test-Bin($l) { $ErrorActionPreference = 'Stop'; try {]],
-  [[if ((New-Object IO.DriveInfo $l).DriveType -ne 'Fixed') { return $false };]],
+  [[function Get-Bin($l) { $ErrorActionPreference = 'Stop'; try {]],
+  [[$info = New-Object IO.DriveInfo $l; if ($info.DriveType -ne 'Fixed') { return 0 };]],
   [[$user = [Microsoft.Win32.Registry]::CurrentUser; $all = [Microsoft.Win32.Registry]::LocalMachine;]],
   [[$base = 'Software\Microsoft\Windows\CurrentVersion';]],
   [[foreach ($hive in $user, $all) {]],
-  [[if ((Read-Setting $hive ($base + '\Policies\Explorer') 'NoRecycleFiles') -ne 0) { return $false } };]],
+  [[if ((Read-Setting $hive ($base + '\Policies\Explorer') 'NoRecycleFiles') -ne 0) { return 0 } };]],
   [[$volume = (mountvol.exe ($l + ':\') /L | Out-String).Trim();]],
-  [[if ($LASTEXITCODE -ne 0 -or $volume -notmatch '^\\\\\?\\Volume(\{[0-9a-fA-F-]+\})\\$') { return $false };]],
+  [[if ($LASTEXITCODE -ne 0 -or $volume -notmatch '^\\\\\?\\Volume(\{[0-9a-fA-F-]+\})\\$') { return 0 };]],
   [[$path = $base + '\Explorer\BitBucket\Volume\' + $Matches[1];]],
-  [[if ((Read-Setting $user $path 'NukeOnDelete') -ne 0) { return $false };]],
-  [[return $true } catch { return $false } }; ]],
+  [[if ((Read-Setting $user $path 'NukeOnDelete') -ne 0) { return 0 };]],
+  [[$max = 1MB * (Read-Setting $user $path 'MaxCapacity');]],
+  -- not set yet: Windows starts with 5 % of the drive, and more on a small one
+  [[if ($max -le 0) { $max = [int64]($info.TotalSize / 20) };]],
+  [[return $max } catch { return 0 } }; ]],
 }, " ")
 
 ---@param path string  Absolute path. For the WSL caller below this is
@@ -121,7 +124,7 @@ local TEST_BIN = table.concat({
 ---@param cb fun(result: TrashResult)
 ---@param is_dir boolean?  Defaults to `vim.fn.isdirectory(path) == 1`.
 ---@param timeout_ms integer?
----@param drive string?  See `M.send`.
+---@param drive Filetree.Trash.NeedsBin?
 local function trash_windows(path, cb, is_dir, timeout_ms, drive)
   -- Paths need native backslash separators for the .NET APIs below, and
   -- PowerShell single-quoted strings escape an embedded quote by doubling it
@@ -157,7 +160,13 @@ local function trash_windows(path, cb, is_dir, timeout_ms, drive)
   )
   local answer = cb
   if drive then
-    script = ("%sif (-not (Test-Bin '%s')) { exit %d }; %s"):format(TEST_BIN, drive, NO_BIN, script)
+    script = ("%sif ((Get-Bin '%s') -le %d) { exit %d }; %s"):format(
+      GET_BIN,
+      drive.letter,
+      drive.size,
+      NO_BIN,
+      script
+    )
     answer = function(result)
       cb(result.code == NO_BIN and M.unsure() or result)
     end
@@ -182,23 +191,23 @@ end
 ---*inside* one already-running process is comparatively instant, so
 ---amortizing the startup cost across the batch is the actual win, not
 ---making each delete itself faster.
----@param targets { win_path: string, is_dir: boolean, drive: string? }[]  win_path already
----       backslash/quote-escaped, same as trash_windows above; `drive`: see `M.send`.
+---@param targets { win_path: string, is_dir: boolean, drive: Filetree.Trash.NeedsBin? }[]  win_path already
+---       backslash/quote-escaped, same as trash_windows above; `drive`: only with a bin.
 ---@param cb fun(results: TrashResult[])  one result per target, same order.
 local function run_windows_batch(targets, cb)
   local items, test_bin, unless_bin = {}, "", ""
   for _, t in ipairs(targets) do
     if t.drive then
-      test_bin = TEST_BIN .. "$bins = @{}; "
+      test_bin = GET_BIN .. "$bins = @{}; "
       unless_bin = "$d = $t.Drive; if ($d) { "
-        .. "if (-not $bins.ContainsKey($d)) { $bins[$d] = Test-Bin $d }; "
-        .. "if (-not $bins[$d]) { @{Ok=$false;NoBin=$true}; continue } }; "
+        .. "if (-not $bins.ContainsKey($d)) { $bins[$d] = Get-Bin $d }; "
+        .. "if ($bins[$d] -le $t.Size) { @{Ok=$false;NoBin=$true}; continue } }; "
     end
     items[#items + 1] = string.format(
       "@{Path='%s';IsDir=$%s%s}",
       t.win_path,
       t.is_dir and "true" or "false",
-      t.drive and (";Drive='%s'"):format(t.drive) or ""
+      t.drive and (";Drive='%s';Size=%d"):format(t.drive.letter, t.drive.size) or ""
     )
   end
 
@@ -524,9 +533,23 @@ function M.wsl_windows_side(path)
   return path:match("^/mnt/%a/") ~= nil or path:match("^/mnt/%a$") ~= nil
 end
 
+---@class Filetree.Trash.NeedsBin
+---@field letter string  The drive.
+---@field size integer   Of the item; 0 for a folder, whose size nobody has added up.
+
+---@internal
+---@param path string
+---@param letter string?
+---@return Filetree.Trash.NeedsBin?
+local function needs_bin(path, letter)
+  if not letter then return nil end
+  local stat = (vim.uv or vim.loop).fs_lstat(path)
+  return { letter = letter, size = stat and stat.type == "file" and stat.size or 0 }
+end
+
 ---@param path string
 ---@param cb fun(result: TrashResult)
----@param drive string?  See `M.send`.
+---@param drive Filetree.Trash.NeedsBin?
 local function trash_wsl(path, cb, drive)
   -- The Linux file system's own trash for a Linux-side path: the Windows route deleted it for good
   -- (see `wsl_windows_side`) while reporting it as trashed.
@@ -579,11 +602,13 @@ end
 ---@param cb fun(result: TrashResult)
 ---@param timeout_ms integer?  Windows only: end the program after this long.
 ---@param drive string?  Windows and WSL only: a drive letter. The item is left alone unless that drive is sure to have
----                      a Recycle Bin. Without it the item is sent in any case; see `trash.guard`.
+---                      a Recycle Bin, large enough for a file. Without it the item is sent in any case; see `trash.guard`.
 ---@return nil
 function M.send(path, cb, timeout_ms, drive)
-  if platform.is_wsl() then return trash_wsl(path, cb, drive) end
-  if platform.is_windows() then return trash_windows(path, cb, nil, timeout_ms, drive) end
+  if platform.is_wsl() then return trash_wsl(path, cb, needs_bin(path, drive)) end
+  if platform.is_windows() then
+    return trash_windows(path, cb, nil, timeout_ms, needs_bin(path, drive))
+  end
   if platform.is_mac() then return trash_mac(path, cb) end
   return trash_linux(path, cb)
 end
@@ -613,7 +638,7 @@ function M.send_batch(paths, cb, drives)
       targets[i] = {
         win_path = ps_escape((p:gsub("/", "\\"))),
         is_dir = vim.fn.isdirectory(p) == 1,
-        drive = drives[i],
+        drive = needs_bin(p, drives[i]),
       }
     end
     return run_windows_batch(targets, cb)
