@@ -229,6 +229,30 @@ function M.save()
   save_store(key)
 end
 
+---Put the cursor and the view of the tree window back where `entry` has them.
+---@internal
+---@param entry table  One project of the store.
+local function restore_view(entry)
+  local winid = _adapter.get_winid and _adapter.get_winid() or -1
+  if winid <= 0 or not vim.api.nvim_win_is_valid(winid) then return end
+
+  -- Persisted data is untrusted: anything but a positive whole number is line 1.
+  ---@param v any
+  ---@return integer
+  local function line_of(v)
+    return type(v) == "number" and v >= 1 and v < math.huge and math.floor(v) or 1
+  end
+  local last = vim.api.nvim_buf_line_count(vim.api.nvim_win_get_buf(winid))
+  -- Both in one call. `:normal! <n>zt` for the view would put the cursor on that line as well.
+  pcall(vim.api.nvim_win_call, winid, function()
+    vim.fn.winrestview({
+      topline = math.min(line_of(entry.topline), last),
+      lnum = math.min(line_of(entry.cursor), last),
+      col = 0,
+    })
+  end)
+end
+
 function M.restore()
   if not _adapter then return end
 
@@ -266,32 +290,17 @@ function M.restore()
         if type(p) == "string" then expanded[#expanded + 1] = p end
         if #expanded >= MAX_EXPANDED_DIRS then break end
       end
-      if #expanded > 0 then pcall(_adapter.expand_paths, expanded) end
-    end
-
-    -- Restore scroll / cursor. Both fields are untrusted persisted data too:
-    -- `cursor` going into `nvim_win_set_cursor` via the API (not a command
-    -- string) was already safe, pcall'd -- but `topline` is concatenated
-    -- straight into a `:normal!` string, where a string value replays as
-    -- literal keystrokes instead of moving the view, and any non-number
-    -- throws mid-restore: after the window switch but before switching
-    -- back, stranding the cursor in the tree window with nothing to explain
-    -- why. Both are validated to a plain positive integer first.
-    local winid = _adapter.get_winid and _adapter.get_winid() or -1
-    if winid > 0 and vim.api.nvim_win_is_valid(winid) then
-      local cursor_line = type(entry.cursor) == "number" and entry.cursor or 1
-      pcall(vim.api.nvim_win_set_cursor, winid, { cursor_line, 0 })
-
-      local topline = type(entry.topline) == "number" and math.floor(entry.topline) or 1
-      if topline < 1 then topline = 1 end
-
-      -- topline: use normal-mode command as there is no direct API
-      local prev_win = vim.api.nvim_get_current_win()
-      if pcall(vim.api.nvim_set_current_win, winid) then
-        pcall(vim.cmd, "normal! " .. topline .. "zt")
-        pcall(vim.api.nvim_set_current_win, prev_win)
+      if #expanded > 0 then
+        -- An adapter that opens them in the background says so and calls back: the lines the saved
+        -- cursor and view count from are only there after that.
+        local ok, _, waits = pcall(_adapter.expand_paths, expanded, function()
+          if gen == _restore_gen and _adapter then restore_view(entry) end
+        end)
+        if ok and waits then return end
       end
     end
+
+    restore_view(entry)
   end, 100)
 end
 

@@ -27,10 +27,10 @@
 --- Costs nothing extra per render: it reads `node.is_link`/`node.link_to`/
 --- `node.link_broken`, fields the neo-tree and nvim-tree adapters already
 --- populate from data their own backend held (see `adapter/neotree.lua`'s
---- `to_filetree_node` comment) — no `stat`/`readlink` call happens here. On
---- an adapter without `get_node_at_line` (netrw, oil.nvim, mini.files) this
---- silently draws nothing, the same "silently skipped" contract the other
---- line-resolved decorations use (see docs/FEATURES/BACKENDS.md).
+--- `to_filetree_node` comment) — no `stat`/`readlink` call happens here. The
+--- netrw and oil.nvim adapters fill `is_link` from their own listing (oil also
+--- `link_to`). mini.files does not say which entries are links, so nothing is
+--- marked there (see docs/FEATURES/BACKENDS.md).
 ---
 --- A symlink whose target the adapter could not resolve (a dangling link)
 --- gets the `broken` sign instead of `symlink` when the adapter can tell the

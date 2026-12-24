@@ -39,19 +39,16 @@
 --- Optional UI capabilities. Features degrade gracefully when an adapter omits
 --- these, so backends can adopt them incrementally.
 ---
---- `get_node_at_line` is implemented by the neo-tree and nvim-tree adapters --
---- the two that already had the other line-mapping methods -- which is what
---- lets git_status, lsp_diagnostics, copy_move's clipboard marker,
---- search.filter's dim fallback and ui.size_info actually decorate a tree.
---- netrw, oil and mini_files still omit it, and those five still return from
---- their `_render` right after clearing their namespace there.
+--- `get_node_at_line` is what lets git_status, lsp_diagnostics, copy_move's
+--- clipboard marker, link_marker, search.filter's dim fallback and ui.size_info
+--- decorate a tree. Every backend in this repo implements it; without it they
+--- return from their `_render` right after clearing their namespace.
 ---
---- **`get_expanded_paths`/`expand_paths` are declared here and implemented by
---- no backend yet**, so org.session saves and restores no expansion state.
---- They are declared rather than removed because the calling code is written
---- and waiting for them -- see the roadmap entry for the decision that is
---- still open.
+--- `get_expanded_paths`/`expand_paths` are what org.session saves and restores
+--- the open folders with. The native and the neo-tree adapter implement them.
+--- netrw, oil and mini_files show one folder at a time and have none to keep.
 ---@field filetypes? string[]                    Buffer filetypes this backend's tree uses (e.g. {"neo-tree"}).
+---@field no_links? boolean                  true: its nodes never carry `is_link`, so link_marker has nothing to mark (reported by `:checkhealth filetree`).
 ---@field hl_groups? table<string, string>       Tree HL group → editor group ("" = none), for `window_style.highlights_isolate`.
 ---@field toggle_at? fun(position: FiletreeTreePosition, opts?: FiletreeToggleOpts): boolean  Position-aware toggle; return false if unsupported.
 ---@field get_position? fun(): FiletreeTreePosition?  Where the tree is (or was last) shown. Must stay
@@ -62,12 +59,12 @@
 ---@field redraw_soon? fun(): boolean            Like `redraw`, but coalesces repeated calls arriving within a short window into one re-render. Only useful for a caller whose own trigger is NOT already debounced against itself -- a caller that already reduces a burst to one call (e.g. via its own `lib.nvim.debounce`, opened_sync's pattern) should call `redraw` directly instead: routing an already-singular call through a second debounce window adds a flat latency penalty with nothing left to coalesce. Only ever coalesces this backend's OWN redraw requests against each other; it cannot coordinate with the underlying tree plugin's own internal redraw timing.
 ---@field sign_node? fun(path: string, text: string, hl_group: string): boolean  Place a sign-column marker on a node's line (used by current_hl's icon).
 ---@field unsign_node? fun(path: string): boolean  Remove a previously placed sign marker.
----@field get_node_at_line? fun(bufnr: integer, linenr: integer): FiletreeNode?  Node rendered on a 0-based buffer line (nil for a line that renders no node, e.g. a root label or a message). `bufnr` must be the adapter's own tree buffer; a mismatch returns nil. Implemented by the neotree and nvimtree adapters.
+---@field get_node_at_line? fun(bufnr: integer, linenr: integer): FiletreeNode?  Node rendered on a 0-based buffer line (nil for a line that renders no node, e.g. a root label or a message). `bufnr` must be the adapter's own tree buffer; a mismatch returns nil. netrw answers nil outside its thin listing (`liststyle` 0).
 ---@field collapse_all? fun(keep_path?: string): boolean, string?  Collapse every expanded folder in one redraw; `keep_path` keeps the folders on the way to that path open. Returns false plus a reason when it does not apply (the flat netrw/oil/mini.files listings: "not applicable: …") or failed. neo-tree and nvim-tree implement it (`features.nav.collapse_all`, `tree_toggle.collapse_on_toggle`).
 ---@field set_sort? fun(kind: "name"|"size"|"mtime", descending?: boolean): boolean, string?  Sort the tree by a criterion and keep the cursor on the same entry. Returns false plus a reason when the backend cannot be driven. Only the neo-tree adapter implements it (`features.nav.sort_cycle`).
 ---@field get_sort? fun(): { kind: "name"|"size"|"mtime", descending: boolean }?  The sort criterion in force. Implemented together with `set_sort`.
----@field get_expanded_paths? fun(): string[]|nil  Absolute paths of the currently expanded directories. Only the native adapter implements it.
----@field expand_paths? fun(paths: string[]): boolean  Re-expand the given directories. Implemented together with `get_expanded_paths`.
+---@field get_expanded_paths? fun(): string[]|nil  Absolute paths of the currently expanded directories, a parent before what is in it; nil when nothing is known (no tree yet). Implemented by the native and the neotree adapter.
+---@field expand_paths? fun(paths: string[], on_done?: fun()): boolean, boolean?  Expand the given directories in addition to the expanded ones. A second `true` means they open in the background and `on_done` is called once afterwards; without it they are open on return and `on_done` is never called. Implemented together with `get_expanded_paths`.
 ---@field get_view? fun(): string|nil  Name of the view on screen ("files", "buffers", a view of registered sources). Only the native adapter implements it; a caller that stores "what the tree showed" asks for the function first.
 ---@field show_view? fun(name: string): boolean  Show a view by name; false for an unknown name and without a tree. Implemented together with `get_view`.
 ---@field get_open_nodes? fun(name?: string): (string|number)[]|nil  Ids of the open nodes of a view of registered sources (default: the view on screen), top to bottom, section heads among them. A list, also an empty one, says what is open; nil says nothing is known (the view was never shown and nothing was set for it), and is the answer for the files and without a tree. Only the native adapter implements it.

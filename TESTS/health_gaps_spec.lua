@@ -45,6 +45,13 @@ local full = {
 }
 check("a full adapter has no gap", #gaps.of(full, all) == 0, names(gaps.of(full, all)))
 
+local linkless = gaps.of(vim.tbl_extend("force", full, { no_links = true }), all)
+check(
+  "an adapter that cannot tell links: only the link marker is a gap",
+  #linkless == 1 and linkless[1].feature == "link_marker" and #linkless[1].missing == 1,
+  names(linkless)
+)
+
 local flat = gaps.of({}, all, function()
   return { icon = "*" }
 end)

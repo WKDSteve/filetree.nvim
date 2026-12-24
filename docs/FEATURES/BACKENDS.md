@@ -461,8 +461,6 @@ program of the system, the trash) is a stand-in.
 
 ### What it does that the other backends do not
 
-- `get_expanded_paths` / `expand_paths`: the first backend with them, so
-  [session](INTEGRATIONS.md) restores open folders here.
 - Folders show what lies below them: with `git_status` a closed folder carries the
   worst git state inside it, and any registered
   [decorator](../api.md#a-decorator) with `roll_up` does the same.
@@ -753,15 +751,17 @@ by line and asks the adapter which node is on a given line —
 `get_node_at_line(bufnr, linenr)`, with `linenr` 0-based, matching the
 extmark API they place through.
 
-Only the two adapters with a real line↔node mapping implement it:
-
 | Backend | `get_node_at_line` | The five decorations |
 |---|:-:|---|
 | neo-tree | ✓ | render |
 | nvim-tree | ✓ | render |
-| netrw | ✗ | silently skipped |
-| oil.nvim | ✗ | silently skipped |
-| mini.files | ✗ | silently skipped |
+| netrw | ✓ (thin listing) | render |
+| oil.nvim | ✓ | render |
+| mini.files | ✓ | render, except the symlink sign |
+
+netrw resolves a line only in its thin listing (`g:netrw_liststyle = 0`, the
+default). The long, wide and tree listings have no single bare name per line;
+there the decorations are silently skipped.
 
 "Silently skipped" is literal and deliberate: a feature whose adapter cannot
 resolve a line clears its namespace and returns, rather than guessing at an
@@ -797,10 +797,25 @@ go wrong by shifting every node by one — the failure mode above.
 A sixth feature, `filter`, has a dim-fallback that reads the same method, but
 it is only reached when the backend has no filter of its own. neo-tree and
 nvim-tree both do, so their filtering narrows the listing for real and never
-takes that path; the three backends that would take it are the three without
-`get_node_at_line`, so the fallback stays inert there. See
+takes that path; netrw, oil.nvim and mini.files take it. See
 [Search & paths](SEARCH_AND_PATHS.md) — including what it took to find that
 both native branches had been silently failing.
+
+## Open folders in a session
+
+[Session](INTEGRATIONS.md#session) saves and restores the open folders through
+`get_expanded_paths` / `expand_paths`:
+
+| Backend | Open folders |
+|---|---|
+| native | saved and restored |
+| neo-tree | saved and restored |
+| nvim-tree | not yet (root, cursor and view are); reported by `:checkhealth filetree` |
+| netrw, oil.nvim, mini.files | none to save: they show one folder at a time |
+
+neo-tree reads folders in the background. `expand_paths` therefore returns
+before they are on screen and calls `on_done` once they are, which is when
+session puts the cursor and the view back.
 
 ## Auto-resolution
 

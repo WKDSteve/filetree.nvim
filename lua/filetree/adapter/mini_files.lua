@@ -8,7 +8,12 @@ local pathutil = require("filetree.util.path")
 local registry = require("filetree.adapter")
 
 ---@class FiletreeMiniFilesAdapter : FiletreeAdapter
-local M = { name = "mini_files", filetypes = { "minifiles" } }
+local M = {
+  name = "mini_files",
+  filetypes = { "minifiles" },
+  -- Its entries carry only name, path and "file"/"directory": nothing says that one is a link.
+  no_links = true,
+}
 
 local _ns = nil
 
@@ -163,6 +168,35 @@ function M.get_visible_nodes(filter)
   end
 
   return nodes
+end
+
+---Entry on one line of a mini.files column. Any column answers, not only the last one
+---(`get_bufnr`): each is a buffer of its own, and mini.files resolves its lines from that buffer.
+---@param bufnr integer
+---@param linenr integer  0-based buffer line
+---@return FiletreeNode?
+function M.get_node_at_line(bufnr, linenr)
+  local mf = get_mf()
+  if not mf or not mf.get_fs_entry then return nil end
+  if not vim.api.nvim_buf_is_valid(bufnr) or vim.bo[bufnr].filetype ~= "minifiles" then
+    return nil
+  end
+  if linenr < 0 or linenr >= vim.api.nvim_buf_line_count(bufnr) then return nil end
+
+  local ok, entry = pcall(mf.get_fs_entry, bufnr, linenr + 1)
+  if not ok or not entry then return nil end
+  local is_dir = entry.fs_type == "directory"
+  local is_expanded ---@type boolean?
+  if is_dir then is_expanded = false end
+  return {
+    id = entry.path,
+    name = entry.name,
+    path = entry.path,
+    type = is_dir and "directory" or "file",
+    depth = 1,
+    line_number = linenr + 1,
+    is_expanded = is_expanded,
+  }
 end
 
 -- mini.files' entry.path may not match a forward-slash query path style-for-style
