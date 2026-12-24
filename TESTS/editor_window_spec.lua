@@ -34,4 +34,19 @@ eq(
   true
 )
 
+-- a second tab with nothing but a tree in it; the first tab has an editor window
+local tab1 = api.nvim_get_current_tabpage()
+vim.cmd("tabnew")
+local tab2 = api.nvim_get_current_tabpage()
+adapter.toggle_at("left", { dir = dir })
+T.settle(50)
+api.nvim_set_current_win(adapter.get_winid())
+vim.cmd("only")
+T.on("src")
+T.answer("select", 1)
+require("filetree.features.search.find_files").find()
+T.settle(300)
+eq("the file opens in the tab one is in", api.nvim_get_current_tabpage(), tab2)
+eq("... not in the first one", api.nvim_get_current_tabpage() ~= tab1 and shown(), "src/a.lua")
+
 T.finish()

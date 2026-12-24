@@ -226,7 +226,8 @@ function M.find_editor_win(exclude_win)
   local prev = vim.fn.win_getid(vim.fn.winnr("#"))
   if is_editor(prev) then return prev end
 
-  for _, win in ipairs(vim.api.nvim_list_wins()) do
+  -- this tab only: a window of another one would open the file out of sight and take the cursor there
+  for _, win in ipairs(vim.api.nvim_tabpage_list_wins(0)) do
     if is_editor(win) then return win end
   end
   return nil
