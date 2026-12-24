@@ -1073,18 +1073,35 @@ function M.delete_current(opts)
   end
 
   -- Multiple items → one chooser for the whole set (h/l to move, <CR> to
-  -- pick, <Esc>/q to cancel).
+  -- pick, <Esc>/q to cancel). `unprompted`: a second `d` pressed too quickly
+  -- must not answer it.
   confirm_choice(
-    string.format("Move %d items to trash", #paths),
+    string.format(
+      is_permanent() and "Permanently delete %d items (cannot be undone)"
+        or "Move %d items to trash",
+      #paths
+    ),
     { "Delete all at once", "Confirm individually", "Cancel" },
     function(choice)
-      if choice == "Delete all at once" then
-        run_all(paths, opts.require_symlink)
-      elseif choice == "Confirm individually" then
+      if choice == "Confirm individually" then
         run_individual(paths, opts.require_symlink)
+      elseif choice == "Delete all at once" then
+        -- no `U` and no second look at the single items: this one has to be typed
+        if is_permanent() and not _cfg.dry_run then
+          confirm_typed(
+            ("Delete %d items for good? U cannot bring them back."):format(#paths),
+            "delete",
+            function(yes)
+              if yes then run_all(paths, opts.require_symlink) end
+            end
+          )
+        else
+          run_all(paths, opts.require_symlink)
+        end
       end
       -- "Cancel" or nil (dismissed) → do nothing, marks stay.
-    end
+    end,
+    { unprompted = true, default = 3 }
   )
 end
 

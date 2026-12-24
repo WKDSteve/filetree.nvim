@@ -115,6 +115,46 @@ delay = 400
 q = question(trash.delete_current)
 t.eq("`d`, a slow scan, references are cleaned up unasked", q.how, "ask")
 
+-- ── `d` on several ─────────────────────────────────────────────────────────────
+delay, found = 0, {}
+local real_input = dialog.input
+---`d` on two files, "Delete all at once"; the question after that, if one comes.
+local function all_at_once(mode, dry_run)
+  trash.setup({ enabled = true, confirm = true, mode = mode, dry_run = dry_run }, t.adapter)
+  t.put("several/a", { "A" })
+  t.put("several/b", { "B" })
+  local first = question(function()
+    trash.delete_current({ paths = { t.path("several/a"), t.path("several/b") } })
+  end)
+  shown = nil
+  first.o.on_answer("Delete all at once", 1)
+  return first, shown
+end
+platform.send_batch = function(paths, cb)
+  cb(vim.tbl_map(function(path)
+    return { ok = os.remove(path) }
+  end, paths))
+end
+local several, typed = all_at_once("trash")
+t.eq("`dd` on several: cancel is focused", { several.how, several.o.default }, { "ask", 3 })
+t.eq("... no button has the `d`", several.o.choices:lower():find("&d", 1, true), nil)
+t.eq("... to the trash without a second question", typed, nil)
+several, typed = all_at_once("permanent")
+t.eq("for good: the question says so", several.o.question:find("Permanently", 1, true), 1)
+t.eq("... and one more comes", typed and { typed.how, typed.o.kind }, { "ask", "danger" })
+t.eq("... nothing is gone yet", t.ls("several"), { "a", "b" })
+for _, word in ipairs({ "d", "delete" }) do
+  dialog.input = function(_, cb)
+    cb(word)
+  end
+  typed.o.on_answer("Delete …", 2)
+  t.eq("... typed " .. word, t.ls("several"), word == "d" and { "a", "b" } or {})
+end
+dialog.input = real_input
+typed = select(2, all_at_once("permanent", true))
+t.eq("a dry run needs no word", typed, nil)
+trash.setup({ enabled = true, confirm = true, mode = "trash", dry_run = false }, t.adapter)
+
 -- ── `U` that had to wait ──────────────────────────────────────────────────────
 vim.api.nvim_list_uis = function()
   return { {} }
