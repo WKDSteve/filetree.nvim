@@ -3800,8 +3800,9 @@ do
   ---@param argv string[]
   ---@return boolean
   local function is_opener(argv)
-    if argv[1] == "explorer.exe" then return #argv == 2 end
-    return argv[1] == "rundll32.exe" and argv[2] == "url.dll,FileProtocolHandler" and #argv == 3
+    local program = (argv[1] or ""):match("[^/\\]*$")
+    if program == "explorer.exe" then return #argv == 2 end
+    return program == "rundll32.exe" and argv[2] == "url.dll,FileProtocolHandler" and #argv == 3
   end
 
   -- Regression: `{ "explorer.exe", path:gsub("/", "\\") }` -- gsub returns the
