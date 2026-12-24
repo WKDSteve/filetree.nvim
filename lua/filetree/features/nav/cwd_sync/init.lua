@@ -22,8 +22,8 @@
 ---      doc/filetree.txt §5.3 for the full per-adapter table.
 ---
 ---      This feature (cwd_sync) is itself opt-in (disabled by default). Only
----      while it is OFF (or paused) does auto_reveal's `follow_root` (on by
----      default) act as a fallback and reveal the file itself — see that
+---      while it is OFF (or paused) does auto_reveal's `follow_root` (when
+---      set to true) act as a fallback and re-root the tree itself — see that
 ---      module. Once cwd_sync is active, `reveal_active()` reports so
 ---      regardless of `reveal`'s own value: with `reveal = false` the intent
 ---      is "the adapter's native follow owns the tree UI here", and

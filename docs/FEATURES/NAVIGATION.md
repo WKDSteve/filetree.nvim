@@ -38,12 +38,13 @@ buffer switch, **without ever changing the cwd itself** — that stays
 `cwd_sync`'s job. Debounced (`debounce_ms`, default 150ms), auto-pauses
 while the cursor is inside the tree window to avoid feedback loops.
 
-For a file OUTSIDE the tree's current root, it re-roots the tree's own
-display (not the cwd) to wherever the file resolves via the same directory
-logic `cwd_sync` uses, by default (`follow_root`, default `true`) — skipped
-when `cwd_sync` is already handling the reveal for that switch, since both
-resolve the same directory. Set `follow_root = false` to go back to doing
-nothing for a file outside the current root.
+A file OUTSIDE the tree's current root is of another project than the one the
+tree shows: opening it leaves the tree alone. With `follow_root = true` the
+tree re-roots its own display (not the cwd) to wherever the file resolves via
+the same directory logic `cwd_sync` uses — skipped when `cwd_sync` is already
+handling the reveal for that switch, since both resolve the same directory.
+`:Filetree reveal` is asked for by hand and re-roots for such a file too.
+`follow_root = false` never re-roots, not even then.
 
 A root provider (`filetree.roots`, e.g. a plugin that manages case folders) also
 counts for a file INSIDE the current root: when it gives a narrower root (a
@@ -65,7 +66,7 @@ node info) leaves the cursor on the node that float belongs to: a right click
 acts on the node that was clicked, and a rename ends on the node it renamed.
 
 - **Module:** [`features/nav/auto_reveal/init.lua`](../../lua/filetree/features/nav/auto_reveal/init.lua)
-- **Config:** `enabled` (default `true`), `debounce_ms` (150), `ignore_ft`, `only_if_open` (default `true`), `sync_on_enter` (default `true`), `follow_root` (default `true`)
+- **Config:** `enabled` (default `true`), `debounce_ms` (150), `ignore_ft`, `only_if_open` (default `true`), `sync_on_enter` (default `true`), `follow_root` (default unset, see above)
 - **Usercmds:** `:Filetree reveal`, `:Filetree reveal pause [ms]`, `:Filetree reveal resume`
 
 ## Reveal Alt
@@ -374,6 +375,10 @@ these events can fire mid-transition before Neovim settles the window's
 replacement buffer. The tree's own window is always excluded, by
 construction, so this can never race the tree plugin's own buffer
 bookkeeping during open/close.
+
+Next to an open tree only a file below the tree's root is shown in such a
+window: a file of another project, which nobody asked for, would take the tree
+and the cwd along. With no such file open the `[No Name]` window stays.
 
 - **Module:** [`features/nav/no_name_guard/init.lua`](../../lua/filetree/features/nav/no_name_guard/init.lua)
 - **Config:** `opts.features.no_name_guard.enabled` (default `true`)
