@@ -373,8 +373,18 @@ local function open_in_editor(view, commands, arg, mode, win)
 
   if view.position == "current" and view:is_open() then
     -- the tree sits in an editor window: the file takes its place
+    local tree_win = view.win
     view.win = nil
     local ok = pcall(vim.cmd, (commands[mode] or commands.edit) .. " " .. arg)
+    -- a split leaves the tree where it is (and so does a file that could not be opened): without its
+    -- window the view would not follow the cursor any more and answer with the row of before
+    if
+      tree_win
+      and api.nvim_win_is_valid(tree_win)
+      and api.nvim_win_get_buf(tree_win) == view.buf
+    then
+      view.win = tree_win
+    end
     return ok, ok and api.nvim_get_current_win() or nil
   end
 
