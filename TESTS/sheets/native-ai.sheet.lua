@@ -117,6 +117,12 @@ return {
     },
     { input = ":Filetree ask trash the guide<CR>" },
     { wait = "_G.floats() >= 1", note = "it asks first" },
+    { lua = "_G.opened_at = vim.uv.now()" },
+    {
+      wait = "vim.uv.now() - _G.opened_at > 1000",
+      timeout = 10000,
+      note = "the file opened before is marked in the tree by now",
+    },
     { screen = "question", note = "the question names the file", masks = { { row = 1 } } },
     { input = "<Esc>", note = "No" },
     { wait = "_G.floats() == 0" },
