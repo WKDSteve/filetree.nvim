@@ -37,13 +37,16 @@ end
 
 ---Give every regular file of `paths` a second link.
 ---@param paths string[]
+---@param skip table<integer, any>?  Those with an entry here get none.
 ---@return table<integer, Filetree.Trash.Held> held  By the index in `paths`; nothing for one that has no such safety.
 ---@return table<integer, string> why  Why it has none.
-function M.hold(paths)
+function M.hold(paths, skip)
   local linked, held, why = {}, {}, {}
   for i, path in ipairs(paths) do
     local stat = uv.fs_lstat(path)
-    if not M.windows_side(path) then
+    if skip and skip[i] then
+      why[i] = "it is left out"
+    elseif not M.windows_side(path) then
       why[i] = "it is not on a Windows drive"
     elseif not stat or stat.type ~= "file" then
       why[i] = "it is not a regular file"
@@ -131,16 +134,35 @@ function M.drive_of(path)
   return top and here and top.dev == here.dev and letter:upper() or nil
 end
 
+---What the trash program has in hand: the items and their second links.
+---@type table<string, true>
+local busy = {}
+
+---Whether `path`, or something in it, is being deleted right now: a second `d` on it, or on its second link, which the
+---tree may show meanwhile, must not start another run.
+---@param path string
+---@return boolean
+local function in_hand(path)
+  if busy[path] then return true end
+  for other in pairs(busy) do
+    if vim.startswith(other, path .. "/") then return true end
+  end
+  return false
+end
+
 ---`trash.platform.send`/`send_batch` for all of `paths`, except that nothing is deleted for good. An item that stays
 ---for want of a bin has `no_trash` set in its result.
 ---@param paths string[]
 ---@param cb fun(results: TrashResult[])  One per path, same order.
 function M.send(paths, cb)
-  local held = M.hold(paths)
   local results, sent, index, drives = {}, {}, {}, {}
   for i, path in ipairs(paths) do
+    if in_hand(path) then results[i] = { ok = false, err = "it is being deleted already" } end
+  end
+  local held = M.hold(paths, results)
+  for i, path in ipairs(paths) do
     local drive
-    if not held[i] and M.windows_side(path) then
+    if not results[i] and not held[i] and M.windows_side(path) then
       drive = M.drive_of(path)
       if not drive then results[i] = trash.unsure() end
     end
@@ -152,6 +174,15 @@ function M.send(paths, cb)
   end
   if #sent == 0 then return cb(results) end
 
+  local taken = {}
+  for _, i in ipairs(index) do
+    if M.windows_side(paths[i]) then taken[#taken + 1] = paths[i] end
+    if held[i] then taken[#taken + 1] = held[i].guard end
+  end
+  for _, path in ipairs(taken) do
+    busy[path] = true
+  end
+
   local answered = false
   local function settle(said)
     if answered then return end
@@ -161,6 +192,9 @@ function M.send(paths, cb)
     end
     for i, result in pairs(M.settle(held, results)) do
       results[i] = result
+    end
+    for _, path in ipairs(taken) do
+      busy[path] = nil
     end
     cb(results)
   end

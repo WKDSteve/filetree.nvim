@@ -26,6 +26,7 @@ end
 local has_bin, claims = true, true
 local after_program ---@type fun()?
 local scripts = {} ---@type string[]
+local wait_for ---@type (fun(done: fun()))?  the program answers when `done` is called
 vim.fn.mkdir(t.path("bin"), "p")
 local function windows_deletes(win_path, drive)
   if drive and not has_bin then return "no bin" end
@@ -58,7 +59,14 @@ vim.system = function(argv, _, on_exit)
     end
     if after_program then after_program() end
   end
-  on_exit({ code = code, signal = 0, stdout = out, stderr = "" })
+  local function done()
+    on_exit({ code = code, signal = 0, stdout = out, stderr = "" })
+  end
+  if wait_for then
+    wait_for(done)
+  else
+    done()
+  end
   return {}
 end
 
@@ -137,6 +145,32 @@ someone = true
 t.eq("agreed: gone, nothing to undo", delete({ "a/x" }), { asked = 1, left = {}, undo = 0 })
 only("a", {})
 t.eq("... and it is not called trashed", t.heard("0/1 to trash, 1 deleted without it"), true)
+
+-- ── `d` again while the program runs ─────────────────────────────────────────
+t.put("a/x", { "X" })
+t.answer = "Cancel"
+local go
+wait_for = function(done)
+  go = done
+end
+scripts = {}
+trash.delete_current({ paths = { t.path("a/x") } })
+local link = t.ls("a")[1]
+t.eq("a second link while the program runs", link:find("^x%.keep%-") ~= nil, true)
+for _, again in ipairs({ "a/x", "a/" .. link, "a" }) do
+  t.said = {}
+  trash.delete_current({ paths = { t.path(again) } })
+  t.eq("`d` again on " .. again:gsub("%-.*", "") .. ": refused", #scripts, 1)
+end
+trash.delete_current({ paths = { t.path("a/" .. link), t.path("a") } })
+t.eq("... several, too", #scripts, 1)
+wait_for = nil
+go()
+vim.wait(5000, function()
+  return t.cat("a/x") ~= nil
+end, 5)
+only("a", { "x" })
+vim.fn.delete(t.path("a"), "rf")
 
 -- ── what the program says does not count ──────────────────────────────────────
 has_bin, claims = true, false
