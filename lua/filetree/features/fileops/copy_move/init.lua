@@ -398,6 +398,7 @@ local function do_paste_impl(dst_dir, conflict_mode, overrides)
     local copied_moves = {}
     local moved = {} -- entry -> true, once its cut has actually landed
     local claimed = {} -- names already handed out by "Keep both" this batch
+    local landed = {} -- targets this batch wrote itself
 
     for i, e in ipairs(_clipboard) do
       if prog then
@@ -439,7 +440,13 @@ local function do_paste_impl(dst_dir, conflict_mode, overrides)
       -- plain re-casing rename via do_move(); a copy can't happen and was
       -- already turned into an override above.
       if dst and conflict.exists(dst) and not case_clash.is_alias(e.path, dst) then
-        if conflict_mode == "Overwrite" then
+        if conflict_mode == "Overwrite" and landed[dst] then
+          -- two staged items of one name: what "Overwrite" was asked about is what lay there before,
+          -- not the item pasted a moment ago
+          notify.error("Two pasted items have this name, skipping the second: " .. e.path)
+          errors = errors + 1
+          dst = nil
+        elseif conflict_mode == "Overwrite" then
           if _cfg.use_safety then
             local ok_s, safety = require("filetree.features").load("safety")
             if ok_s and safety then pcall(safety.before_delete, dst) end
@@ -466,6 +473,7 @@ local function do_paste_impl(dst_dir, conflict_mode, overrides)
             errors = errors + 1
           else
             done = done + 1
+            landed[dst] = true
             copied_moves[e.path] = dst
           end
         else
@@ -475,6 +483,7 @@ local function do_paste_impl(dst_dir, conflict_mode, overrides)
             errors = errors + 1
           else
             done = done + 1
+            landed[dst] = true
             moved[e] = true
             -- Repoint any open buffer(s) at the old path (or nested under it, for
             -- a moved directory) so a stale buffer for the file's old location
