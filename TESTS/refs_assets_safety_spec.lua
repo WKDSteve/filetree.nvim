@@ -276,6 +276,35 @@ else
   print("  n/a  a linked assets root: no symlinks or junctions here")
 end
 
+-- ripgrep is told to leave a skipped folder alone, not only what is in it
+local argvs = {}
+vim.system = function(argv, opts, on_exit)
+  if argv[1] == scan.rg_binary() then argvs[#argvs + 1] = table.concat(argv, " ") end
+  return real_system(argv, opts, on_exit)
+end
+classify("plain/doc.md")
+vim.system = real_system
+local pruned_dirs = #argvs > 0
+for _, argv in ipairs(argvs) do
+  if not argv:find("!**/node_modules/ ", 1, true) then pruned_dirs = false end
+end
+t.eq("every search prunes the folder itself", pruned_dirs, true)
+
+git.run = function()
+  return {
+    ok = true,
+    code = 0,
+    stdout = "",
+    stderr = "warning: could not open directory 'node_modules/x/': Permission denied\n",
+  }
+end
+t.eq(
+  "git: a pruned folder it cannot open is no blind spot",
+  select(2, scan.git_listing(t.path("shut"), 1000)),
+  false
+)
+git.run = real_run
+
 -- ── `d` ───────────────────────────────────────────────────────────────────────
 trash.setup({ enabled = true, confirm = true }, t.adapter)
 
