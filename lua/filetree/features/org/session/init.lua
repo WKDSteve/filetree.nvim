@@ -127,8 +127,19 @@ local function load_store()
   )
 end
 
-local function save_store()
+---@param key string?  the project that changed; nil: the store as a whole (`clear_all`)
+local function save_store(key)
   ensure_dir()
+  -- Another Neovim may have saved its projects since this one read the file: take them over, or the
+  -- last editor to be closed brings back the state of the time it was started for all of them.
+  if key then
+    local ok_read, content = pcall(vim.fn.readfile, _store_path)
+    local ok_json, disk = pcall(vim.json.decode, ok_read and table.concat(content, "\n") or "")
+    if ok_json and type(disk) == "table" and (next(disk) == nil or not vim.islist(disk)) then
+      disk[key] = _sessions[key]
+      _sessions = disk
+    end
+  end
   -- Prune oldest if over limit
   local keys = vim.tbl_keys(_sessions)
   if #keys > _cfg.max_sessions then
@@ -215,7 +226,7 @@ function M.save()
     expanded = expanded,
     saved_at = os.time(),
   }
-  save_store()
+  save_store(key)
 end
 
 function M.restore()
@@ -294,7 +305,7 @@ end
 function M.clear()
   local key = project_key()
   _sessions[key] = nil
-  save_store()
+  save_store(key)
   notify.info("Session cleared for: " .. key)
 end
 

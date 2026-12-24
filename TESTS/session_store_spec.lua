@@ -111,6 +111,28 @@ check(
   vim.inspect(entry)
 )
 
+-- What another Neovim saved meanwhile stays -------------------------------------------------
+do
+  local disk = read_store(store)
+  disk["/other/project"] = { adapter = "stub", expanded = {}, saved_at = os.time() }
+  vim.fn.writefile({ vim.fn.json_encode(disk) }, store)
+  session.save()
+  check(
+    "another editor's project is still in the store",
+    read_store(store)["/other/project"] ~= nil
+  )
+  check("... next to the one saved here", vim.tbl_count(read_store(store)) == 2)
+  session.clear()
+  local left = vim.tbl_keys(read_store(store))
+  check(
+    "clear: only the entry of this project goes",
+    #left == 1 and left[1] == "/other/project",
+    vim.inspect(left)
+  )
+  session.clear_all()
+  check("clear_all: every entry goes", next(read_store(store)) == nil)
+end
+
 -- A restore somebody else took over is called off --------------------------------------------
 do
   expanded = { "a" }
