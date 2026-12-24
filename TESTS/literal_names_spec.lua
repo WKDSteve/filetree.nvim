@@ -231,6 +231,69 @@ do
   vim.api.nvim_feedkeys, vim.notify = real_feedkeys, real_notify
 end
 
+-- ── stage and unstage in the git view ─────────────────────────────────────────
+if vim.fn.executable("git") == 1 then
+  local repo = work .. "/repo"
+  vim.fn.mkdir(repo, "p")
+  ---@param ... string
+  ---@return string
+  local function git(...)
+    local argv = { "git", "-C", repo, "-c", "core.autocrlf=false", ... }
+    local res = vim.system(argv, { text = true }):wait(20000)
+    assert(res.code == 0, res.stderr)
+    return res.stdout
+  end
+  git("init", "-q")
+  ---@return string[]
+  local function staged()
+    local out = git("ls-files", "-z", "--cached")
+    return vim.split(out, "\0", { plain = true, trimempty = true })
+  end
+  local actions = {}
+  for _, a in ipairs(require("filetree.native.source.git").source().actions) do
+    actions[a.name] = a
+  end
+  ---@param action string
+  ---@param name string
+  local function run(action, name)
+    local done = false
+    actions[action].run({ { path = repo .. "/" .. name, label = name } }, {
+      tree = {
+        refresh = function()
+          done = true
+        end,
+      },
+    })
+    vim.wait(20000, function()
+      return done
+    end)
+    eq(action .. " ends: " .. name, done, true)
+  end
+
+  local files = { "[1].txt", "1.txt", "with space.txt", "ümläut.txt", "-a.txt", "a~b.txt" }
+  if not windows then vim.list_extend(files, { "*.txt", "a?b.txt", ":x.txt" }) end
+  for _, name in ipairs(files) do
+    touch(repo .. "/" .. name)
+  end
+  for _, name in ipairs(files) do
+    run("git.stage", name)
+    eq("git.stage takes this file only: " .. name, staged(), { name })
+    run("git.unstage", name)
+    eq("git.unstage takes it out again: " .. name, staged(), {})
+  end
+  git("add", "-A")
+  run("git.unstage", "[1].txt")
+  local rest = vim.tbl_filter(function(name)
+    return name ~= "[1].txt"
+  end, files)
+  local now = staged()
+  table.sort(rest)
+  table.sort(now)
+  eq("git.unstage leaves the other files staged", now, rest)
+else
+  print("  n/a  git.stage and git.unstage: no git on this machine")
+end
+
 vim.api.nvim_set_current_dir(root)
 vim.fn.delete(work, "rf")
 print(("\n%d passed, %d failed"):format(passed, failed))
