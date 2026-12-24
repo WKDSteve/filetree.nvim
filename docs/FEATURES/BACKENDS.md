@@ -270,7 +270,7 @@ another plugin's source (tests, tasks) is a view the same way.
 | --- | --- | --- | --- |
 | `files` | the directory tree | the watcher | everything above and below |
 | `buffers` | listed file buffers (relative to the root), unnamed buffers, terminals | buffer events | `dd` deletes the buffer (a modified one is kept and named) |
-| `git` | the changed files of the repository the root lies in, as `Conflicts` / `Staged` / `Changes` / `Untracked` | a write, focus, a file operation, files that came or went | `ga` stage, `gu` unstage; with gitsuite.nvim `gd` diff against HEAD, `gB` blame |
+| `git` | the changed files of the repository the root lies in, as `Conflicts` / `Staged` / `Changes` / `Untracked` (after `git rm --cached` a file is in `Staged` and `Untracked`) | a write, focus, a file operation, files that came or went | `ga` stage, `gu` unstage; with gitsuite.nvim `gd` diff against HEAD, `gB` blame |
 | `symbols` | the LSP document symbols of the editor buffer | another editor buffer, an edit; its cursor follows the editor's | `<CR>` goes to the symbol |
 | `diagnostics` | every diagnostic the editor holds, by folder and file, the worst first | `DiagnosticChanged` | `<CR>` goes to the place |
 

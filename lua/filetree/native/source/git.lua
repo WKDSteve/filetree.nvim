@@ -5,7 +5,8 @@
 --- `git status` (`lib.nvim.git.status_porcelain_async`, shared with the badges through
 --- `filetree.util.git_status`), never blocking, and its answer as groups
 --- `Conflicts`, `Staged`, `Changes`, `Untracked`. A file that is staged and changed again stands in
---- both groups. Every file node carries its absolute `path`.
+--- both groups, and so does one that `git rm --cached` took out of the index and left on disk (`Staged`
+--- and `Untracked`; needs a lib.nvim that reports `index_code`). Every file node carries its absolute `path`.
 ---
 --- Key responsibilities:
 --- - `groups(map, repo, root)`: pure, a status map to group nodes (specs call it without a repository)
@@ -81,7 +82,7 @@ function M.repo_of(dir)
 end
 
 ---A status map as the nodes below the root: one group per state that has files, the files by name.
----@param map table<string, { code: string, orig_path?: string }>  Paths relative to `repo`.
+---@param map table<string, { code: string, orig_path?: string, index_code?: string }>  Paths relative to `repo`.
 ---@param repo string  Normalized root of the repository.
 ---@param root string  The root directory of the view; a file below it is named relative to it.
 ---@return Filetree.Node[]
@@ -93,18 +94,23 @@ function M.groups(map, repo, root)
     local path = list.norm(repo .. "/" .. rel)
     local label = (path:sub(1, #prefix) == prefix and #path > #prefix) and path:sub(#prefix + 1)
       or rel
-    for _, state in ipairs(M.classify(entry.code or "")) do
-      by_group[state.group] = by_group[state.group] or {}
-      table.insert(by_group[state.group], {
-        id = ("git:%s:%s"):format(state.group, path),
-        label = label,
-        kind = "file",
-        path = path,
-        status = state.status,
-        columns = { state.letter },
-        data = { git = { group = state.group, code = entry.code, orig_path = entry.orig_path } },
-      })
+    local function add(code)
+      for _, state in ipairs(M.classify(code or "")) do
+        by_group[state.group] = by_group[state.group] or {}
+        table.insert(by_group[state.group], {
+          id = ("git:%s:%s"):format(state.group, path),
+          label = label,
+          kind = "file",
+          path = path,
+          status = state.status,
+          columns = { state.letter },
+          data = { git = { group = state.group, code = code, orig_path = entry.orig_path } },
+        })
+      end
     end
+    add(entry.code)
+    -- `git rm --cached`: git lists the path twice, `D ` and `??`
+    if entry.index_code then add(entry.index_code) end
   end
   local out = {}
   for _, group in ipairs(GROUPS) do
