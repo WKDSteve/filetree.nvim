@@ -916,3 +916,6 @@ one-liner if a future nui release fixes this upstream.
 - **Module:** [`features/infra/tree_integrity/init.lua`](../../lua/filetree/features/infra/tree_integrity/init.lua) (`M.sanitize`, `M.install`, `M.healed`)
 - **Config:** `opts.features.tree_integrity` — `enabled` (default **true**), `silent` (true — set false to get a debug note whenever a corrupt subtree is healed)
 - **Scope:** neo-tree adapter only (no other adapter uses nui); patched on the first tree buffer, so a session that never opens a tree never loads nui for it
+
+`:checkhealth filetree` lists under "adapter gaps" every enabled feature (or part of one) that does nothing on the active
+adapter, with the adapter method it lacks.

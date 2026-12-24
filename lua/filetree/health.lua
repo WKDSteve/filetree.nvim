@@ -439,6 +439,28 @@ function M.check()
     end
   end
 
+  -- ── Enabled, but inert on this adapter ────────────────────────────────────
+  local current = ok_reg and adapter_mod.get() or nil
+  if current then
+    vim.health.start("filetree.nvim — adapter gaps")
+    local found = require("filetree.health_gaps").of(current, is_enabled, function(name)
+      return feat_cfg[name] or {}
+    end)
+    for _, gap in ipairs(found) do
+      vim.health.warn(
+        ("%s: %s does nothing on %s (no %s)"):format(
+          gap.feature,
+          gap.of or "the feature",
+          current.name,
+          table.concat(gap.missing, ", ")
+        )
+      )
+    end
+    if #found == 0 then
+      vim.health.ok("every enabled feature has the adapter methods it needs")
+    end
+  end
+
   -- ── Optional dependencies ─────────────────────────────────────────────────
   vim.health.start("filetree.nvim — optional dependencies")
 
