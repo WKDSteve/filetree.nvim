@@ -188,6 +188,16 @@ function M.find_by_path(target)
   for _, bufnr in ipairs(vim.api.nvim_list_bufs()) do
     if key(vim.api.nvim_buf_get_name(bufnr)) == want then return bufnr end
   end
+  -- macOS folds case on most volumes, not on all of them: the filesystem has the last word
+  if platform.is_mac() then
+    local case_clash = require("filetree.util.case_clash")
+    for _, bufnr in ipairs(vim.api.nvim_list_bufs()) do
+      local name = vim.api.nvim_buf_get_name(bufnr)
+      if vim.fn.tolower(name) == vim.fn.tolower(want) and case_clash.same_file(name, target) then
+        return bufnr
+      end
+    end
+  end
   return -1
 end
 
