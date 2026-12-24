@@ -74,6 +74,52 @@ if vim.uv.fs_symlink(t.path("nowhere"), t.path("from/link")) then
     link_create.repair(t.path("from/link"))
   end)
   t.eq("a broken link: the delete is not focused", { q.how, q.o.default }, { "ask", 2 })
+
+  -- ... one was found: a list, the real one here
+  package.loaded["gopath.resolvers.common.tailsearch"] = {
+    sanitize = vim.fs.basename,
+    cache_lookup = function()
+      return { t.path("to/a") }
+    end,
+  }
+  local modal = require("lib.nvim.ui.kit.modal")
+  local function lists()
+    return #vim.tbl_filter(function(win)
+      return vim.bo[vim.api.nvim_win_get_buf(win)].filetype == "lib-kit-chooser"
+    end, vim.api.nvim_list_wins())
+  end
+  local function press(keys)
+    vim.api.nvim_feedkeys(vim.keycode(keys), "xt", false)
+  end
+  local function broken()
+    return vim.uv.fs_lstat(t.path("from/link")) ~= nil
+      and vim.uv.fs_stat(t.path("from/link")) == nil
+  end
+  local done = modal.hold()
+  link_create.repair(t.path("from/link"))
+  vim.wait(250)
+  t.eq("candidates for it: the list waits behind an open dialog", lists(), 0)
+  done()
+  vim.wait(5000, function()
+    return lists() == 1
+  end, 5)
+  t.eq("... and comes after it", lists(), 1)
+  press("k")
+  press("<CR>")
+  press("ggd")
+  press("<CR>")
+  t.eq("... a key pressed as it opens picks nothing", { lists(), broken() }, { 1, true })
+  press("G")
+  vim.wait(550) -- lib's dialogs ignore letters and digits for 500 ms
+  press("<CR>")
+  t.eq("... Enter leaves the link alone", { lists(), broken() }, { 0, true })
+  link_create.repair(t.path("from/link"))
+  t.eq("... the last item is focused", vim.api.nvim_win_get_cursor(0)[1], 3)
+  vim.wait(550)
+  press("k")
+  press("k")
+  press("<CR>")
+  t.eq("... a candidate that is picked is taken", { lists(), broken() }, { 0, false })
 else
   print("  n/a  a broken link: no symlinks here")
 end
