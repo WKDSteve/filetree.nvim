@@ -204,7 +204,7 @@ function M.run(path, as_json)
     return
   end
 
-  local bufnr = fn.bufnr(path)
+  local bufnr = require("filetree.util.buffer").find_by_path(path)
 
   if as_json then
     local probe_ok, probe_err = lock.probe(path)

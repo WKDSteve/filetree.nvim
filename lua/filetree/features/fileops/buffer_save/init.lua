@@ -131,7 +131,7 @@ function M.save_node()
     notify.warn("No file node under cursor")
     return
   end
-  local bufnr = vim.fn.bufnr(node.path)
+  local bufnr = bufutil.find_by_path(node.path)
   if bufnr < 0 then
     notify.warn("File not loaded: " .. vim.fn.fnamemodify(node.path, ":~:."))
     return
