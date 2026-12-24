@@ -137,8 +137,12 @@ function M.sheets()
       end
       for _, step in ipairs(sheet.steps or {}) do
         -- a click has a place, which only code knows
-        for button in (step.lua or ""):gmatch('nvim_input%(%(?"(<%w*Mouse>)') do
+        for button in (step.lua or ""):gmatch('nvim_input%(%(?"(<[%w-]*Mouse>)') do
           item.pressed[button] = true
+        end
+        -- nor can a step hold the path of the project a command is given
+        for command in (step.lua or ""):gmatch('nvim_input%(":(Filetree [%w ]-) "') do
+          item.typed[#item.typed + 1] = command
         end
         local keys = step.keys or step.input
         if keys then
@@ -160,6 +164,20 @@ function M.sheets()
   return out
 end
 
+---The command of a typed line without its arguments: `:Filetree sort reverse` is not `:Filetree sort`.
+---@param typed string
+---@return string|nil
+function M.command_of(typed)
+  local best
+  for _, path in ipairs(M.commands()) do
+    local command = "Filetree " .. path
+    if (typed == command or vim.startswith(typed, command .. " ")) and #command > #(best or "") then
+      best = command
+    end
+  end
+  return best
+end
+
 ---The sheets that press an entry as a step of its own AND whose functionality names it: `<CR>` in a dialog is not
 ---the `<CR>` of the tree.
 ---@param entry FiletreeTest.Surface.Entry
@@ -173,7 +191,7 @@ function M.pressed_by(entry, sheets)
     if sheet.surface[entry.id] then
       local hit = lhs and sheet.pressed[lhs]
       for _, typed in ipairs(command and sheet.typed or {}) do
-        hit = hit or typed == command or vim.startswith(typed, command .. " ")
+        hit = hit or M.command_of(typed) == command
       end
       if hit then out[#out + 1] = sheet.id end
     end
