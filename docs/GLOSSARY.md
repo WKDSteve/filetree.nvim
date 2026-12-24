@@ -14,7 +14,7 @@ more. The keys are listed in [BINDINGS.md](BINDINGS.md).
 
 | Term | Meaning here | More |
 | --- | --- | --- |
-| **Adapter** (backend) | The tree plugin filetree works on: neo-tree, nvim-tree, netrw, oil.nvim, mini.files or its own tree. `adapter = "auto"` picks the first one available. | [BACKENDS.md](FEATURES/BACKENDS.md) |
+| **Adapter** (backend) | The tree plugin filetree works on: neo-tree, nvim-tree, netrw, oil.nvim, mini.files or its own tree. `adapter = "auto"` picks the first tree plugin available, never the own tree. | [BACKENDS.md](FEATURES/BACKENDS.md) |
 | **Own tree** (`native`) | filetree.nvim's own tree, chosen with `adapter = "native"`; no tree plugin is needed. | [native adapter](FEATURES/BACKENDS.md#native-adapter-the-own-tree) |
 | **Node** | One entry of the tree, a file or a folder. Most keys act on the node under the cursor. | [CORE.md](FEATURES/CORE.md#backend-adapter-abstraction) |
 | **Feature** | One switchable part of the plugin (`features.<name>`). Most are on by default; the others are opt-in. | [FEATURES](FEATURES/README.md) |
@@ -47,7 +47,7 @@ more. The keys are listed in [BINDINGS.md](BINDINGS.md).
 | **`REF!`** | What a Markdown link to a trashed file can be replaced with, so the break stays visible. | [References](FEATURES/FILEOPS.md#references) |
 | **Trash** | `d` moves to the system's trash, `U` brings the file back. | [Trash](FEATURES/FILEOPS.md#trash) |
 | **Safety backup** | An opt-in copy of a file made before a destructive operation such as a smart rename or a delete, with a limit per file. | [Safety / Backup](FEATURES/CORE.md#safety--backup) |
-| **Dry run** | Copy/move and batch rename only log what they would do. | [FILEOPS.md](FEATURES/FILEOPS.md) |
+| **Dry run** | Copy/move, batch rename, trash and safety backup only say what they would do (`:Filetree trash dry-run` and the like). | [FILEOPS.md](FEATURES/FILEOPS.md) |
 
 ## In the tree window
 
@@ -55,7 +55,7 @@ more. The keys are listed in [BINDINGS.md](BINDINGS.md).
 | --- | --- | --- |
 | **Preview** | Shows the node under the cursor without opening it. | [UI.md](FEATURES/UI.md#preview) |
 | **Filter** / **live search** | `/` narrows the listing as you type; `gs` jumps between matches and keeps everything visible. | [SEARCH_AND_PATHS.md](FEATURES/SEARCH_AND_PATHS.md) |
-| **Link marker** | `⇢` on a symlinked node, `⇢!` when its target is gone. | [UI.md](FEATURES/UI.md#link-marker) |
+| **Link marker** | `⇢` on a symlinked node, `⇢!` when its target is gone (neo-tree only). | [UI.md](FEATURES/UI.md#link-marker) |
 | **Cheatsheet** | `?` lists the keys bound on this tree buffer, including other plugins' keys and keys two actions claim. | [UI.md](FEATURES/UI.md#cheatsheet) |
 | **Context menu** | The right-click menu with filetree's actions. | [menu.md](menu.md) |
 | **Health check** | `:checkhealth filetree`: adapter, dependencies, tools and backups. | [troubleshooting.md](troubleshooting.md) |
