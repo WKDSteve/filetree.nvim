@@ -114,6 +114,10 @@ if vim.uv.fs_symlink(t.path("nowhere"), t.path("from/link")) then
   press("<CR>")
   t.eq("... Enter leaves the link alone", { lists(), broken() }, { 0, true })
   link_create.repair(t.path("from/link"))
+  -- the list left just now holds the next one back until its answer has run
+  vim.wait(5000, function()
+    return lists() == 1
+  end, 5)
   t.eq("... the last item is focused", vim.api.nvim_win_get_cursor(0)[1], 3)
   vim.wait(550)
   press("k")
