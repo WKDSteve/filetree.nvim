@@ -1,9 +1,8 @@
 -- Feature sheet: open the node under the cursor in the system's default application (`<leader>sm`).
 -- Automated, in a child editor with a UI attached: the own tree on a project, the cursor on a file.
--- `lib.nvim.cross.open_default` starts rundll32.exe (Windows, also from WSL; explorer.exe on the workstation),
--- `open` (macOS) or `xdg-open` (Linux); all are recording stand-ins here, so no window opens (on Windows
--- testing.fake_redirect sends the start to its stand-in; it knows them by name, and lib.nvim names them with their
--- folder, which the sheet takes off). `<leader>sm` hands the file's path to the opener once and
+-- `lib.nvim.cross.open_default` starts rundll32.exe or explorer.exe by its full path (Windows, also from WSL), `open`
+-- (macOS) or `xdg-open` (Linux); all are recording stand-ins here, so no window opens
+-- (fixtures/windows_stand_in_argv.lua sends the full path to its stand-in). `<leader>sm` hands the file's path to the opener once and
 -- says so in a message.
 -- Left for a person: the real default application of a file type opening the file.
 return {
@@ -18,6 +17,13 @@ return {
     {
       lua = 'vim.g.mapleader = " "; vim.opt.shortmess:append("IAF"); vim.o.laststatus = 0; vim.o.ruler = false; vim.o.showmode = false; vim.o.swapfile = false; vim.g.have_nerd_font = false',
       note = "no intro, no status line, no icon font; the leader is space",
+    },
+    {
+      lua = [[if vim.fn.has("win32") == 1 or vim.fn.has("wsl") == 1 then
+        local path = vim.fn.getcwd() .. "/TESTS/sheets/fixtures/windows_stand_in_argv.lua"
+        assert(load(table.concat(vim.fn.readfile(path), "\n"), "=windows stand-in argv"))({ "rundll32", "explorer" })
+      end]],
+      note = "Windows and WSL: the programs of Windows reach their stand-in, or do not start",
     },
     {
       lua = [[local work = vim.fs.normalize(vim.uv.fs_realpath(vim.fs.dirname(vim.fn.tempname()))) .. "/so_" .. vim.uv.hrtime() .. "/proj"
@@ -39,14 +45,6 @@ return {
           if note:find(text, 1, true) then return true end
         end
         return false
-      end
-      -- the programs of Windows by their names: with the full path the real one would start and open a window
-      local windows = require("lib.nvim.cross.open_default.windows")
-      local argv = windows.argv
-      windows.argv = function(...)
-        local cmd, err, verbatim = argv(...)
-        if cmd then cmd[1] = cmd[1]:match("[^/\\]+$") end
-        return cmd, err, verbatim
       end
       ---Every start of an opener stand-in, in order.
       _G.calls = function()
