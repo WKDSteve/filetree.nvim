@@ -149,6 +149,16 @@ local function install_kit(picker_mode)
         q = query
         opts.on_change(query)
       end
+      -- As `<CR>` does, for a row that is a template; how many prompts were opened before it returned.
+      state.pick = function(row)
+        local before = #state.inputs
+        opts.on_submit(row)
+        local during = #state.inputs - before
+        vim.wait(2000, function()
+          return #state.inputs > before
+        end, 5)
+        return during
+      end
       return handle
     end
   else
@@ -321,7 +331,8 @@ do
   cft.open(dest)
   eq("flow: no filename prompt before a template is picked", #state.inputs, 0)
 
-  state.opts.on_submit(index_of(state.lines, "alpha.lua"))
+  local during = state.pick(index_of(state.lines, "alpha.lua"))
+  eq("flow: the name prompt waits until the picker has closed (its :stopinsert)", during, 0)
   eq("flow: picking a template opens exactly one filename prompt", #state.inputs, 1)
   local inp = state.inputs[1]
   eq(
@@ -351,7 +362,7 @@ do
 
   -- A builtin template pre-fills with its own (extension-bearing) name too.
   cft.open(dest)
-  state.opts.on_submit(index_of(state.lines, builtins[1]))
+  state.pick(index_of(state.lines, builtins[1]))
   eq(
     "flow: builtin template pre-fills its own name",
     state.inputs[#state.inputs].default,
@@ -494,7 +505,7 @@ do
   local dest = fresh_dir(tmp .. "/dest-names", {})
   local function submit(name)
     cft.open(dest)
-    state.opts.on_submit(index_of(state.lines, "alpha.lua"))
+    state.pick(index_of(state.lines, "alpha.lua"))
     notified = {}
     return pcall(state.inputs[#state.inputs].on_submit, name)
   end
