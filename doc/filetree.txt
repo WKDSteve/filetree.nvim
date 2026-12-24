@@ -164,7 +164,7 @@ make the default state explicit — you can drop it): >lua
       safety = {
         enabled     = false,  -- default: off
         backup_dir  = nil,    -- default: stdpath("data")/filetree/backups
-        max_backups = 5,
+        max_backups = 5,      -- per file
         dry_run     = false,
       },
     },
@@ -704,6 +704,12 @@ Methods:
   `before_move(src, dst)` → string? Create backup of src.
   `list_backups()` → string[]       List all existing backups.
   `toggle_dry_run()`                Toggle dry-run mode at runtime.
+
+`max_backups` (default 5) counts per file: the sixth backup of a file replaces
+the oldest one of that same file. Files of the same name in different folders
+are different files. Backups are named `<time>_<id of the path>_<name>`;
+anything else in the folder, such as the `<time>_<name>` backups of older
+versions, is never deleted by filetree.
 
 ------------------------------------------------------------------------------
 5.7 AUTO REVEAL                                        *filetree-auto-reveal*

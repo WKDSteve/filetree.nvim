@@ -169,6 +169,14 @@ safety.list_backups()
 safety.toggle_dry_run()
 ```
 
+`max_backups` counts per file: the sixth backup of a file replaces the oldest
+one of that same file, and backing up a hundred files at once keeps a hundred
+backups. Files of the same name in different folders are different files; so
+is a file that was moved elsewhere. Backups are named
+`<time>_<id of the path>_<name>`; anything else in the folder, such as the
+`<time>_<name>` backups of older versions, is never deleted by filetree (remove
+those by hand when you no longer need them).
+
 - **Module:** [`features/infra/safety/init.lua`](../../lua/filetree/features/infra/safety/init.lua), [`features/infra/safety/backup.lua`](../../lua/filetree/features/infra/safety/backup.lua)
-- **Config:** `opts.features.safety` — `enabled` (default **false**), `backup_dir` (default `stdpath("data")/filetree/backups`), `max_backups` (5), `dry_run` (false)
+- **Config:** `opts.features.safety` — `enabled` (default **false**), `backup_dir` (default `stdpath("data")/filetree/backups`), `max_backups` (5, per file), `dry_run` (false)
 - **Usercmds:** `:Filetree safety list`, `:Filetree safety dry-run`
