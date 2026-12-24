@@ -141,6 +141,36 @@ return {
     { keys = "U", note = "U: both back" },
     { wait = [[B.cat("guide.md") ~= nil and B.trash() == ""]], timeout = 10000 },
 
+    -- another pick while the list of the first is open
+    { keys = "R" },
+    { wait = [[B.shows("guide.md")]] },
+    { lua = [[B.at("guide.md")]] },
+    { input = "d" },
+    { wait = [[B.ripe("Inspect first")]], timeout = 10000 },
+    { input = "2" },
+    { wait = [[vim.bo.buftype == "quickfix"]] },
+    { lua = [[B.at("img")]] },
+    { input = ":Filetree refs unused<CR>", note = "a second one" },
+    {
+      wait = [[B.ripe("Inspect first")]],
+      timeout = 10000,
+      note = "the first is back at its question",
+    },
+    { input = "<Esc>" },
+    { wait = [[not B.see("Inspect first") and B.see("alone.png|")]] },
+    { input = ":Filetree mdrefs confirm<CR>" },
+    {
+      wait = [[B.ripe("[ Yes ]") and B.see("alone.png")]],
+      timeout = 10000,
+      note = "it is about the second",
+    },
+    { input = "n" },
+    { wait = [[B.back()]] },
+    {
+      expect = [[B.cat("guide.md") ~= nil and B.cat("img/alone.png") ~= nil and B.trash() == ""]],
+      note = "nothing was deleted",
+    },
+
     -- nobody links to them
     { lua = [[B.at("img")]] },
     { keys = ":Filetree refs unused<CR>", note = ":Filetree refs unused" },

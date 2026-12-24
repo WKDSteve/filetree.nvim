@@ -2773,6 +2773,45 @@ do
   pick()
   picker.qf_confirm()
   outcome("refs_picker: a second go, confirmed -> 1 confirmed, 0 cancelled")
+
+  -- another pick while one is open: the first caller is told, once and first; the list is the second one's
+  local log = {}
+  ---@param name string
+  ---@param line integer
+  local function named(name, line)
+    picker.pick(
+      { { file = file, line = line, display = name } },
+      { prefer = "quickfix" },
+      function(kept)
+        log[#log + 1] = name .. " confirmed " .. #kept
+      end,
+      function()
+        log[#log + 1] = name .. " cancelled, list: " .. vim.fn.getqflist()[1].text
+        picker.qf_confirm() -- nothing is there to confirm yet
+      end
+    )
+  end
+  local function logged()
+    vim.wait(100)
+    local text = table.concat(log, "; ")
+    log = {}
+    return text
+  end
+  named("first", 1)
+  named("second", 2)
+  eq("refs_picker: a second pick cancels the first", logged(), "first cancelled, list: first")
+  picker.qf_confirm()
+  eq("refs_picker: confirm is for the second alone", logged(), "second confirmed 1")
+  named("first", 1)
+  vim.cmd("cclose")
+  named("second", 2)
+  eq(
+    "refs_picker: the closed list of the first ends the first alone",
+    logged(),
+    "first cancelled, list: first"
+  )
+  vim.cmd("cclose")
+  eq("refs_picker: closed again, the second", logged(), "second cancelled, list: second")
 end
 
 -- ── trash: cascade-delete-assets — orphaned asset offered and deleted ───────
