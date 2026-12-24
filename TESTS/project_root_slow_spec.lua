@@ -144,6 +144,25 @@ eq("without a cache: the root", timed_find(below), fresh)
 touch(below .. "/B-1.0-1.rockspec")
 eq("... and a marker added since is seen", timed_find(below), below)
 
+-- ── Ctrl-C during the wait: the walk asks no further slow folder ──
+
+local held = work .. "/held"
+local inner = held .. "/inner"
+vim.fn.mkdir(inner, "p")
+delays[held], delays[inner] = 600, 600
+
+local real_wait = vim.wait
+---@diagnostic disable-next-line: duplicate-set-field
+vim.wait = function()
+  return false, -2 -- what an interrupted wait returns
+end
+timed_find(inner)
+vim.wait = real_wait
+eq("an interrupted wait ends the waiting", { asked[inner], asked[held] }, { 1 })
+vim.wait(5000, function()
+  return pending == 0
+end)
+
 uv.fs_scandir = real_scandir
 print(("%d passed, %d failed"):format(passed, failed))
 vim.fn.delete(work, "rf")
