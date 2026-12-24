@@ -364,6 +364,17 @@ local function list_dir(path)
   return out
 end
 
+---@internal
+---No line break inside a line: `readfile` hands a NUL byte over as one (a log with a few of them is
+---still a text file), and a name in a folder listing may hold one. The buffer would refuse all lines.
+---@param lines string[]
+---@return string[]
+local function one_line_each(lines)
+  return vim.tbl_map(function(line)
+    return (line:gsub("\n", "?"))
+  end, lines)
+end
+
 -- ── Preview window ────────────────────────────────────────────────────────────
 
 --- The id of the node whose own preview (of its source, or of a registered previewer) is on
@@ -411,6 +422,7 @@ end
 ---@param ft string  "" for none.
 ---@param title string
 open_float = function(lines, ft, title)
+  lines = one_line_each(lines)
   -- `or <default>` mirrors the defaults above; see watcher_quarantine.
   local max_w = _cfg.max_width or 80
   local content_w = 0
@@ -644,7 +656,7 @@ local function show_lines(lines, ft, title)
   end
   local buf = _custom_buf
   vim.bo[buf].modifiable = true
-  vim.api.nvim_buf_set_lines(buf, 0, -1, false, lines)
+  vim.api.nvim_buf_set_lines(buf, 0, -1, false, one_line_each(lines))
   vim.bo[buf].modifiable = false
   if vim.bo[buf].filetype ~= (ft or "") then vim.bo[buf].filetype = ft or "" end
   without_nav_events(function()
