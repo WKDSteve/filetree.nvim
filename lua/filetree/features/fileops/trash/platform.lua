@@ -40,7 +40,9 @@ local function run(argv, err_msg, cb, timeout_ms)
       -- vim.system callbacks run off the main loop; every caller of `cb` goes on
       -- to touch buffers, notify and the tree adapter.
       vim.schedule(function()
-        cb({ ok = res.code == 0, err = res.code ~= 0 and err_msg or nil })
+        -- a process a signal ended is `code = 0, signal = N`: it has not trashed anything for sure
+        local ok = res.code == 0 and (res.signal or 0) == 0
+        cb({ ok = ok, err = not ok and err_msg or nil })
       end)
     end
   )

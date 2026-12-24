@@ -277,8 +277,9 @@ local function candidates_rg(root, needles, exts, cfg, cb)
         -- about the link as an unreadable file.
         local stdout = result.stdout or ""
         local extra = {}
-        if result.code > 1 then
-          local killed = result.code == 124 or (result.signal ~= nil and result.signal ~= 0)
+        -- a run a signal ended has `code` 0
+        local killed = result.code == 124 or (result.signal ~= nil and result.signal ~= 0)
+        if result.code > 1 or killed then
           local open_errors = not killed and M.rg_open_errors(result.stderr or "") or nil
           extra = open_errors or {}
           if killed or (not stdout:find("%S") and not open_errors) then
@@ -431,7 +432,8 @@ function git_listing(root, timeout, depth, deadline)
       }, { text = true, timeout = timeout })
       :wait()
   end)
-  if not ok or not res or res.code ~= 0 then return nil end
+  -- a git a signal ended has `code` 0 and listed a part of the files
+  if not ok or not res or res.code ~= 0 or (res.signal or 0) ~= 0 then return nil end
   local base = ftpath.slashify(root):gsub("/+$", "")
   local out, seen = {}, {}
   for entry in (res.stdout or ""):gmatch("[^%z]+") do

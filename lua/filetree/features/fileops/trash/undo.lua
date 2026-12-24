@@ -545,9 +545,13 @@ M.TIMEOUT_MS = 120000
 ---@param argv string[]
 ---@param cb fun(ok: boolean, output: string, code: integer)
 function M._run(argv, cb)
-  require("lib.nvim.cross.run_argv").run_async_captured(argv, function(ok, out, code, stderr)
+  require("lib.nvim.cross.run_argv").run_async_captured(argv, function(ok, out, code, stderr, sig)
     if code == 124 then
       return cb(false, ("%s did not finish within %d s"):format(argv[1], M.TIMEOUT_MS / 1000), 124)
+    end
+    -- a process a signal ended has `code` 0: it may have stopped halfway
+    if code == 0 and (sig or 0) ~= 0 then
+      return cb(false, ("%s was stopped by signal %d"):format(argv[1], sig), 128 + sig)
     end
     -- on failure the reason is on stderr (PowerShell, mv) or, when it did not start, in `out`
     local text = ok and out or ((stderr and stderr ~= "") and stderr or out)
