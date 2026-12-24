@@ -129,6 +129,47 @@ eq(
   "proj/a.txt"
 )
 
+-- the line is the one of the file, not the row of the tree
+vim.cmd("silent! only")
+local node = { type = "file", path = node_file }
+local said ---@type string[]
+local notify_before = vim.notify
+vim.notify = function(message)
+  said[#said + 1] = message
+end
+---@param of table
+---@return string text, string message
+local function line_of(of)
+  said = {}
+  local text = ftpath.slashify(register(pc.copy_line, of))
+  return text, table.concat(said, "\n")
+end
+local text, message = line_of(node)
+eq("path_copy line: open nowhere, the path", text, "proj/a.txt")
+eq("... and the message says why", message:find("not open in a window", 1, true) ~= nil, true)
+text, message = line_of({ type = "directory", path = node_dir })
+eq("path_copy line: a folder, the path", text, "proj")
+eq("... and nothing to explain", message:find("not open", 1, true), nil)
+local beside = vim.api.nvim_get_current_win()
+vim.cmd("split " .. vim.fn.fnameescape(node_file))
+vim.api.nvim_buf_set_lines(0, 0, -1, false, { "1", "2", "3", "4", "5" })
+vim.bo.modified = false
+local first = vim.api.nvim_get_current_win()
+vim.api.nvim_win_set_cursor(first, { 2, 0 })
+vim.cmd("split")
+local second = vim.api.nvim_get_current_win()
+vim.api.nvim_win_set_cursor(second, { 4, 0 })
+vim.api.nvim_set_current_win(beside)
+eq("path_copy line: of two windows the one used last", (line_of(node)), "proj/a.txt:4")
+vim.api.nvim_set_current_win(first)
+vim.api.nvim_set_current_win(beside)
+eq("... the other one", (line_of(node)), "proj/a.txt:2")
+vim.api.nvim_win_close(first, true)
+eq("... that one closed", (line_of(node)), "proj/a.txt:4")
+vim.api.nvim_win_close(second, true)
+eq("... in no window any more", (line_of(node)), "proj/a.txt")
+vim.notify = notify_before
+
 -- markdown_links: the generated link target.
 local ml = require("filetree.features.paths.markdown_links")
 ml.setup({ enabled = true }, adapter)

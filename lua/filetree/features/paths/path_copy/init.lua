@@ -11,7 +11,8 @@
 ---   name      foo.lua                 (filename only)
 ---   dirname   /home/user/project/src  (parent directory)
 ---   uri       file:///home/user/...   (file:// URI)
----   line      src/foo.lua:42          (path + cursor line in tree win)
+---   line      src/foo.lua:42          (path + cursor line of the file in the window that shows it,
+---                     of several the one used last; without a window, and for a folder, the path)
 ---   stem      foo                     (filename without extension)
 ---   project_root      /home/user/project        (detected project root, cwd-independent)
 ---   project_relative  src/foo.lua               (path relative to that root)
@@ -48,7 +49,9 @@
 local notify = require("filetree.util.notify").create("[filetree.path_copy]")
 
 local ui_select = require("filetree.util.select")
+local au = require("filetree.util.autocmd")
 local bind = require("filetree.util.bind")
+local ftbuf = require("filetree.util.buffer")
 -- Copied paths follow the plugin's canonical separator, like everything else
 -- the user sees -- see `build()` below.
 local ftpath = require("filetree.util.path")
@@ -160,12 +163,30 @@ local function current_node_path()
   return node and node.path or nil
 end
 
-local function cursor_line()
-  local winid = _adapter and _adapter.get_winid and _adapter.get_winid() or -1
-  if winid > 0 and vim.api.nvim_win_is_valid(winid) then
-    return vim.api.nvim_win_get_cursor(winid)[1]
+---When each window was left last, as a running number.
+---@type table<integer, integer>
+local _left = {}
+local _left_count = 0
+
+---@type integer?
+local _augroup = nil
+
+---@internal
+---The cursor line of `path` in the window that shows it, of several the one used last; nil when none does.
+---@param path string
+---@return integer|nil
+local function cursor_line(path)
+  local bufnr = ftbuf.find_by_path(path)
+  if bufnr == -1 then return nil end
+  local current = vim.api.nvim_get_current_win()
+  local best, best_at
+  for _, win in ipairs(vim.fn.win_findbuf(bufnr)) do
+    local at = win == current and math.huge or _left[win] or 0
+    if not best or at > best_at then
+      best, best_at = win, at
+    end
   end
-  return nil
+  return best and vim.api.nvim_win_get_cursor(best)[1] or nil
 end
 
 ---The real absolute path. Not folded into `$NAME/rest`: that is `env_rooted`.
@@ -197,12 +218,7 @@ local FORMATS = {
     return "file://" .. (abs:sub(1, 1) == "/" and abs or "/" .. abs)
   end,
   line = function(path)
-    -- Per-node line via the adapter's line map (needed once `path` can be one
-    -- of several marked nodes, not just the one under the cursor); falls back
-    -- to the window cursor for the single-node case, or when a marked node
-    -- isn't currently rendered (e.g. inside a collapsed directory).
-    local ln = _adapter and _adapter.get_node_line and _adapter.get_node_line(path)
-    if not ln then ln = cursor_line() end
+    local ln = cursor_line(path)
     local rel = vim.fn.fnamemodify(ftpath.in_cwd(path), ":.")
     return ln and (rel .. ":" .. ln) or rel
   end,
@@ -289,6 +305,20 @@ local function build(fmt, path)
   return ftpath.slashify(FORMATS[fmt](path))
 end
 
+---@internal
+---What the message of the `line` format says about files no window shows. A folder has no line to miss.
+---@param paths string[]
+---@return string  "" when there is none
+local function without_line(paths)
+  local n = 0
+  for _, path in ipairs(paths) do
+    if vim.fn.isdirectory(path) == 0 and not cursor_line(path) then n = n + 1 end
+  end
+  if n == 0 then return "" end
+  return #paths == 1 and "  (no line: not open in a window)"
+    or string.format("  (%d without a line: not open in a window)", n)
+end
+
 local function do_copy(fmt)
   if not FORMATS[fmt] then
     notify.warn("Unknown format: " .. fmt)
@@ -310,10 +340,11 @@ local function do_copy(fmt)
   vim.fn.setreg('"', text)
 
   if _cfg.notify then
+    local hint = fmt == "line" and without_line(targets) or ""
     if #lines == 1 then
-      notify.info(string.format("[%s] %s", fmt, lines[1]))
+      notify.info(string.format("[%s] %s%s", fmt, lines[1], hint))
     else
-      notify.info(string.format("[%s] Copied %d path(s)", fmt, #lines))
+      notify.info(string.format("[%s] Copied %d path(s)%s", fmt, #lines, hint))
     end
   end
 end
@@ -354,7 +385,10 @@ function M.pick()
     if not item then return end
     vim.fn.setreg("+", item.text)
     vim.fn.setreg('"', item.text)
-    if _cfg.notify then notify.info(string.format("[%s] %s", item.fmt, item.text)) end
+    if _cfg.notify then
+      local hint = item.fmt == "line" and without_line(targets) or ""
+      notify.info(string.format("[%s] %s%s", item.fmt, item.text, hint))
+    end
   end)
 end
 
@@ -366,6 +400,24 @@ function M.setup(config, adapter)
   if not config.enabled then return end
   _cfg = vim.tbl_deep_extend("force", vim.deepcopy(DEFAULTS), config)
   _adapter = adapter
+
+  _left, _left_count = {}, 0
+  _augroup = au.group("filetree_path_copy", true)
+  au.acmd("WinLeave", {
+    group = _augroup,
+    desc = "[filetree] Remember which window was used last, for the line of a copied path",
+    callback = function()
+      _left_count = _left_count + 1
+      _left[vim.api.nvim_get_current_win()] = _left_count
+    end,
+  })
+  au.acmd("WinClosed", {
+    group = _augroup,
+    desc = "[filetree] Forget a closed window",
+    callback = function(args)
+      _left[tonumber(args.match) or -1] = nil
+    end,
+  })
 
   -- Build the cached project-root finder unless disabled (root_markers = false).
   _root_finder = nil
@@ -412,6 +464,9 @@ end
 
 function M.teardown()
   _adapter = nil
+  if _augroup then au.del_group(_augroup) end
+  _augroup = nil
+  _left = {}
   _root_finder = nil
 end
 

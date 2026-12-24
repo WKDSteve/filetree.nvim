@@ -26,7 +26,7 @@ return {
   ["copy buffer_relative"] = "Copy path relative to the buffer open in the editor (./x, ../x)",
   ["copy dirname"] = "Copy absolute parent directory",
   ["copy env_rooted"] = "Copy absolute path with an env-var root folded in ($REPOS_DIR/…)",
-  ["copy line"] = "Copy path with line number",
+  ["copy line"] = "Copy path with the cursor line of the file, if a window shows it",
   ["copy name"] = "Copy filename",
   ["copy pick"] = "Open format picker",
   ["copy project_relative"] = "Copy path relative to the project root",
