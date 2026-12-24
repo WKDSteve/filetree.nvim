@@ -51,8 +51,8 @@ without ui.nvim, whichever wrote last wins, and `mode = "float"` or
 
 ## Dependency shape
 
-All of the above are soft: without them everything else works unchanged.
-[lib.nvim](https://github.com/WKDSteve/lib.nvim), one tree plugin and
-[ui.nvim](https://github.com/WKDSteve/ui.nvim) for the context menu
-(which degrades to a notify without it) are the real dependencies — see
+All of the above except ui.nvim are soft: without them everything else works
+unchanged. [lib.nvim](https://github.com/WKDSteve/lib.nvim),
+[ui.nvim](https://github.com/WKDSteve/ui.nvim) and one tree (a tree plugin, or
+the own tree) are the real dependencies; `setup()` fails without ui.nvim. See
 [Requirements](installation.md#requirements).
