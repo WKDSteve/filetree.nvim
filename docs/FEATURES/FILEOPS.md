@@ -582,8 +582,8 @@ search for the file name does read one that git does not ignore.)
 those folders, no project (`no project found, searched only in <folder>`), or a
 search that did not finish. The counts then read "at least".
 
-What is searched, here and by `refs unused`, is the widest project around the
-file: the topmost folder above it that holds a root marker of `project_root`,
+What is searched, here, by the check before the trash and by `refs unused`, is the widest project around the
+file (the packages on the way down to it too): the topmost folder above it that holds a root marker of `project_root`,
 or a git repository. The home folder, what is above it and drive roots do not
 count. `refs.scan.root = "cwd"` searches the cwd as configured. In a slow folder nothing is judged
 before the project root is known; a folder that never answers leaves every asset
@@ -786,9 +786,11 @@ capped libuv walk, which is slower but still correct. A ripgrep run that is out
 of time (`refs.scan.timeout_ms`; a count and the asset searches get longer) is
 not followed by that walk, which lists the tree synchronously and would block
 the editor: the search is reported as incomplete, with what ripgrep had found by
-then. Nothing is offered for deletion then, and a rename rewrites only the
-references found (and says that some may be missing); raise the limit if that
-happens. Over ~20 extension-
+then. Nothing is offered for deletion then. A rename or move whose search was
+aborted or could not read everything asks before it rewrites what was found,
+under `"auto"` too: the question says that links may be missing, and Cancel is
+the default. The links that were not found keep the old name; raise the limit if
+that happens. Over ~20 extension-
 matching files that walk reads them in chunks across event-loop ticks with a
 `[filetree.refs]` progress indicator instead of freezing the editor for the
 whole scan.

@@ -1052,7 +1052,9 @@ whole scan. The same walk takes over when a ripgrep run fails; a walk cut short
 by `scan.max_files` warns (once per scan) that references may be missing. A
 run killed by `scan.timeout_ms` is not followed by the walk (listing the tree
 would block the editor): the search keeps what ripgrep had found and counts as
-incomplete, and nothing is offered for deletion. A ripgrep run that only hit errors on the way (an unreadable file)
+incomplete, and nothing is offered for deletion. A rename or move whose search
+was incomplete asks before rewriting, under "auto" too, with Cancel as the
+default: the links that were not found keep the old name. A ripgrep run that only hit errors on the way (an unreadable file)
 keeps its hits. With `scan.respect_gitignore` the walk lists files through
 `git ls-files` inside a git work tree, so gitignored files stay out as they do
 for ripgrep, and descends into checked-out submodules and embedded

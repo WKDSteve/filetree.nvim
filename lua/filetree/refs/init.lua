@@ -521,6 +521,13 @@ function M.handle_result(result, moves, opts, done)
     local picker = opts.picker or _cfg.picker
     local title = opts.title or ("References to " .. table.concat(names, ", "))
     local label = string.format("%s: %s", op, table.concat(names, ", "))
+    -- said in the question, before anything is rewritten: the files keep the old links that were not found
+    local warning
+    if #resolved > 0 and (result.timed_out or M.is_lower_bound(result)) then
+      warning = ("The reference search was %s, links may be missing"):format(
+        result.timed_out and "aborted (time limit)" or "incomplete"
+      )
+    end
 
     -- Common case: nothing to split, or both directions share one effective
     -- mode — one dialog, one undo token for the whole operation. The mode to
@@ -531,7 +538,7 @@ function M.handle_result(result, moves, opts, done)
       local mode = #own_edits == 0 and incoming_mode or own_mode
       ui.apply_with_confirmation(
         combined,
-        { mode = mode, picker = picker, title = title, label = label },
+        { mode = mode, picker = picker, title = title, label = label, warning = warning },
         done
       )
       return
@@ -546,7 +553,7 @@ function M.handle_result(result, moves, opts, done)
     end
     ui.apply_with_confirmation(
       resolved,
-      { mode = incoming_mode, picker = picker, title = title, label = label },
+      { mode = incoming_mode, picker = picker, title = title, label = label, warning = warning },
       one_done
     )
     ui.apply_with_confirmation(own_edits, {
@@ -586,6 +593,44 @@ function M.handle_move(handle, moves, opts, done)
   end)
 end
 
+---@internal
+---`M.scan` once per folder of `roots`, merged, each place once. A link relative to the root of its
+---package is only resolved under that root, one from outside the package only under a wider one. A run
+---out of time ends the row: the next folder would be out of time too.
+---@param paths string[]
+---@param opts table
+---@param roots string[]  At least one, the nearest project first: what it finds is there even when a
+---  wider folder takes too long.
+---@param cb fun(result: FiletreeRefScanResult)
+local function scan_roots(paths, opts, roots, cb)
+  ---@type FiletreeRefScanResult
+  local merged = { refs = {}, plans = {}, unreadable = {} }
+  local seen = {}
+  local function step(i)
+    M.scan(paths, vim.tbl_extend("force", opts, { root = roots[i] }), function(result)
+      for _, ref in ipairs(result.refs) do
+        local key = table.concat({
+          ref.source or "",
+          ref.file and pathutil.key(ref.file) or "",
+          tostring(ref.line),
+          tostring(ref.col),
+          tostring(ref.target),
+        }, "\0")
+        if not seen[key] then
+          seen[key] = true
+          merged.refs[#merged.refs + 1] = ref
+        end
+      end
+      vim.list_extend(merged.unreadable, result.unreadable or {})
+      merged.incomplete = merged.incomplete or result.incomplete
+      merged.timed_out = merged.timed_out or result.timed_out
+      if merged.timed_out or i >= #roots then return cb(merged) end
+      step(i + 1)
+    end)
+  end
+  step(1)
+end
+
 ---References that would break if `paths` were deleted, each pre-set to the
 ---provider's "broken reference" marker (markdown links become `REF!`).
 ---
@@ -600,7 +645,10 @@ end
 ---  least"; `note`: what the search left out, to be said where the user decides
 function M.for_delete(paths, opts, cb)
   opts = vim.tbl_extend("force", { op = "delete" }, opts or {})
-  M.scan(paths, opts, function(result)
+
+  ---@param result FiletreeRefScanResult
+  ---@return FiletreeRef[] refs, boolean lower_bound, string? timed_out
+  local function marked(result)
     warn_if_incomplete(result)
     local out = {}
     for _, ref in ipairs(result.refs) do
@@ -611,15 +659,40 @@ function M.for_delete(paths, opts, cb)
         out[#out + 1] = ref
       end
     end
-    local lower_bound = M.is_lower_bound(result)
     local timed_out = result.timed_out and scan.timeout_text(result.timed_out) or nil
-    if opts.root or #paths == 0 or not M.active("delete", opts.mode) then
-      return cb(out, lower_bound, timed_out)
-    end
+    return out, M.is_lower_bound(result), timed_out
+  end
 
-    local dirs = vim.tbl_map(ftpath.parent, paths)
-    delete_scope.run(dirs, function(chain)
-      local root = resolve_root(paths[1])
+  if opts.root or #paths == 0 or not M.active("delete", opts.mode) then
+    return M.scan(paths, opts, function(result)
+      cb(marked(result))
+    end)
+  end
+
+  local dirs = vim.tbl_map(ftpath.parent, paths)
+  delete_scope.run(dirs, function(chain)
+    -- the nearest project of each path, and every marked folder around them
+    local roots, listed = {}, {}
+    local function add(dir)
+      local key = pathutil.key(dir)
+      if not listed[key] then
+        listed[key] = true
+        roots[#roots + 1] = dir
+      end
+    end
+    for _, path in ipairs(paths) do
+      add(resolve_root(path))
+    end
+    local root = roots[1]
+    for _, dir in ipairs(chain or {}) do
+      add(dir)
+    end
+    table.sort(roots, function(a, b)
+      return #a > #b
+    end)
+
+    scan_roots(paths, opts, roots, function(result)
+      local out, lower_bound, timed_out = marked(result)
       if not chain then
         return cb(out, true, "a folder does not answer: references may be missing")
       end
@@ -629,7 +702,7 @@ function M.for_delete(paths, opts, cb)
         return cb(out, true, why)
       end
       if timed_out then return cb(out, lower_bound, timed_out) end
-      cb(out, lower_bound, scan.unread_note(root))
+      cb(out, lower_bound, scan.unread_note(delete_scope.outermost(dirs[1], chain) or root))
     end)
   end)
 end
