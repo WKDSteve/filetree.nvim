@@ -51,6 +51,49 @@ do
   t.eq("... and left alone", vim.fs.basename(name(buf)), "a.md")
 end
 
+-- ── what is deleted in the tree closes its buffers, and only those ────────────
+do
+  t.put("real/gone.md", { "gone" })
+  local buf = open("real/gone.md")
+  open("real/a.md")
+  vim.fn.delete(t.path("real/gone.md"))
+  t.eq("delete: the buffer is closed", buffer.close_for_path(t.path("link/gone.md")), 1)
+  t.eq("... it is gone", api.nvim_buf_is_valid(buf) and api.nvim_buf_is_loaded(buf), false)
+
+  t.put("real/box/in.md", { "in" })
+  open("real/box/in.md")
+  open("real/a.md")
+  vim.fn.delete(t.path("real/box"), "rf")
+  t.eq("a folder: so are the buffers below it", buffer.close_for_path(t.path("link/box")), 1)
+
+  -- the deleted entry is a link itself: what it led to is still there, and so are its buffers
+  t.put("real/keep/k.md", { "k" })
+  assert(
+    vim.uv.fs_symlink(t.path("real/keep"), t.path("real/way"), { dir = true, junction = true })
+  )
+  local kept = open("real/keep/k.md")
+  api.nvim_buf_set_lines(kept, 0, -1, false, { "unsaved" })
+  t.eq("a link to a folder, still there: nothing", buffer.close_for_path(t.path("link/way")), 0)
+  vim.uv.fs_unlink(t.path("real/way"))
+  t.eq("... deleted: nothing", buffer.close_for_path(t.path("link/way")), 0)
+  if vim.uv.fs_symlink(t.path("real/keep/k.md"), t.path("real/k-link.md")) then
+    t.eq(
+      "a link to a file, still there: nothing",
+      buffer.close_for_path(t.path("link/k-link.md")),
+      0
+    )
+    vim.uv.fs_unlink(t.path("real/k-link.md"))
+    t.eq("... deleted: nothing", buffer.close_for_path(t.path("link/k-link.md")), 0)
+  else
+    print("  n/a  a link to a file: this system lets this user make none")
+  end
+  t.eq("the unsaved text is still there", api.nvim_buf_get_lines(kept, 0, -1, false), { "unsaved" })
+  -- a name of its own in another folder
+  t.put("other/k.md", { "k" })
+  t.eq("the same name elsewhere: nothing", buffer.close_for_path(t.path("other/k.md")), 0)
+  vim.bo[kept].modified = false
+end
+
 -- ── a share is not looked at ──────────────────────────────────────────────────
 do
   local realpath, asked = vim.uv.fs_realpath, {}
@@ -64,7 +107,7 @@ do
     asked[#asked + 1] = p
     return realpath(p, ...)
   end
-  buffer.relocate(t.path("link/nothing.md"), t.path("link/nothing2.md"))
+  buffer.close_for_path(t.path("link/nothing.md"))
   buffer.relocate("//server/other/dir", "//server/other/dir2")
   vim.uv.fs_realpath, api.nvim_buf_get_name = realpath, get_name
   ---@diagnostic enable: duplicate-set-field
