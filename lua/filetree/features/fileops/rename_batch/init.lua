@@ -116,6 +116,12 @@ end
 ---@param plan {src:string, dst:string}[]
 ---@param on_done fun(ok: boolean)
 local function run_plan(plan, on_done)
+  local _, reason = buffer.moved_buffers()
+  if reason then
+    notify.error("Rename " .. reason)
+    return on_done(false)
+  end
+
   -- Safety backup
   if _cfg.use_safety then
     local ok_s, safety = require("filetree.features").load("safety")
@@ -145,13 +151,14 @@ local function run_plan(plan, on_done)
       return a.src < b.src
     end)
     for _, op in ipairs(order) do
-      local ok, err
+      local ok, err, open
       -- The names were free when the plan was checked. Since then the confirmation and the reference
       -- scan went by, and a rename replaces what lies there without a word.
       if conflict.exists(op.dst) and not case_clash.is_alias(op.src, op.dst) then
         ok, err = false, "the target exists by now"
       else
         hooks.emit("before_move", { src = op.src, dst = op.dst })
+        open = buffer.plan_relocate(op.src, op.dst)
         ok, err = mutate.move(op.src, op.dst)
         hooks.emit("after_move", { src = op.src, dst = op.dst, ok = ok == true })
       end
@@ -166,7 +173,7 @@ local function run_plan(plan, on_done)
         -- Repoint any open buffer(s) at the old path (or nested under it, for a
         -- renamed directory) so a stale buffer for the old name doesn't linger
         -- alongside a second, disconnected buffer for the new one.
-        relocated = relocated + buffer.relocate(op.src, op.dst)
+        relocated = relocated + buffer.follow(open)
         -- items renamed earlier in this very folder have moved along with it
         for src, dst in pairs(moves) do
           if vim.startswith(dst, op.src .. "/") then moves[src] = op.dst .. dst:sub(#op.src + 1) end

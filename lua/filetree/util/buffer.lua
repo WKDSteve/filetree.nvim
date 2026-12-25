@@ -281,74 +281,53 @@ local function relation_to(target)
   end
 end
 
----Repoint every open buffer whose name is `old_path` (or nested under it, for
----a directory move/rename) to the corresponding path under `new_path`. Used
----after any on-disk move/rename (copy_move's cut+paste, rename_batch,
----smart_rename) so a stale buffer doesn't linger pointing at a path that no
----longer exists while a second, disconnected buffer gets created for the file
----at its new location.
----
----For an exact match: renames the buffer via `nvim_buf_set_name`. When the
----buffer has no unsaved changes, also does a silent `:edit!` to clear the
----"file changed on disk" state, matching what a normal external rename would
----leave behind. When the buffer IS modified, the rename alone is enough --
----content and undo history are untouched, and the next `:w` simply writes to
----the new path. Forcing a reload here would silently discard the user's
----unsaved edits.
----
----For a directory move/rename: any buffer nested under `old_path` (name
----starts with `old_path .. "/"`) gets that prefix replaced with `new_path`,
----preserving the relative sub-path -- covers every buffer open anywhere under
----a moved directory tree, not just a single file.
----
----Both `old_path`/`new_path` and every buffer name are normalized
----(forward-slash) before comparing: a path sourced from a tree adapter's
----node.path can use a different separator convention than
----`nvim_buf_get_name()` returns on Windows, which would otherwise make every
----comparison silently miss (the same class of bug fixed across all 5 tree
----adapters this session). A linked folder on the way is seen through, see
----`relation_to`.
----
----Renaming onto a path that collides with an already-open, DIFFERENT buffer
----(Neovim raises E95 "buffer already exists") is caught and skipped with a
----warning rather than aborting the whole sweep.
+---`lib.nvim.fs.moved_buffers`, or nil and why not: a plugin manager can update filetree.nvim and leave lib.nvim behind.
+---Whoever renames asks first and leaves the file where it is without it: a buffer that is missed writes the old file
+---again.
+---@return table? moved_buffers
+---@return string? reason
+function M.moved_buffers()
+  local found, mod = pcall(require, "lib.nvim.fs.moved_buffers")
+  if found then return mod, nil end
+  local missing = tostring(mod):match("module '(lib%.nvim[%w_.]*)'")
+  if not missing then error(mod, 0) end
+  return nil,
+    ("needs %s, which the installed lib.nvim does not have: update lib.nvim"):format(missing)
+end
+
+---The open buffers of `old_path`, and of the files below it when it is a folder, each with its name once that is
+---`new_path`. For `follow`; call it before the move, a link that leads below a moved folder is dead afterwards.
+---@param old_path string
+---@param new_path string
+---@return Lib.Fs.MovedBuffer[]
+function M.plan_relocate(old_path, new_path)
+  local moved_buffers, reason = M.moved_buffers()
+  if not moved_buffers then error(reason, 0) end
+  -- slashify: a path from a tree adapter can have the other separators than the name of a buffer
+  return moved_buffers.plan(path.slashify(old_path), path.slashify(new_path))
+end
+
+---Give the open buffers of a file or folder that was moved or renamed on disk (copy_move's cut+paste, move,
+---rename_batch, smart_rename) their new names, so that none lingers under a path that no longer exists while a second,
+---disconnected one is made for the file at its new place. How that goes is told in `lib.nvim.fs.moved_buffers`: unsaved
+---changes stay, a buffer without any is read again. One that cannot get its name (E95, another buffer has it) is
+---reported.
+---@param plan Lib.Fs.MovedBuffer[]  What `plan_relocate` answered before the move.
+---@return integer  count of buffers relocated
+function M.follow(plan)
+  local left, count = require("lib.nvim.fs.moved_buffers").follow(plan)
+  for _, item in ipairs(left) do
+    require("filetree.util.notify").create("[filetree.buffer]").warn(item.text)
+  end
+  return count
+end
+
+---Both in one, for a move that is over already.
 ---@param old_path string
 ---@param new_path string
 ---@return integer  count of buffers relocated
 function M.relocate(old_path, new_path)
-  local below_old = relation_to(old_path)
-  local new_key = path.slashify(new_path)
-
-  local count = 0
-  for _, bufnr in ipairs(vim.api.nvim_list_bufs()) do
-    if vim.api.nvim_buf_is_valid(bufnr) then
-      local name = vim.api.nvim_buf_get_name(bufnr)
-      if name ~= "" then
-        local rest = below_old(name)
-        if rest then
-          local target = rest == "" and new_key or (new_key .. "/" .. rest)
-          local was_modified = vim.bo[bufnr].modified
-          local ok = pcall(vim.api.nvim_buf_set_name, bufnr, target)
-          if ok then
-            count = count + 1
-            if not was_modified then
-              pcall(vim.api.nvim_buf_call, bufnr, function()
-                vim.cmd("edit!")
-              end)
-            end
-          else
-            local notify = require("filetree.util.notify").create("[filetree.buffer]")
-            notify.warn(
-              "could not relocate buffer to "
-                .. target
-                .. " (a different open buffer already uses that name)"
-            )
-          end
-        end
-      end
-    end
-  end
-  return count
+  return M.follow(M.plan_relocate(old_path, new_path))
 end
 
 ---Force-close every open buffer whose file is `path` (or, for a directory,

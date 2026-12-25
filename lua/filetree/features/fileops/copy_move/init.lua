@@ -365,6 +365,13 @@ local function do_paste_impl(dst_dir, conflict_mode, overrides)
   -- What is pasted is what was staged when it was asked for: something else staged (or the clipboard
   -- cleared) while the reference scan below still runs is for the next paste.
   local items = _clipboard
+  local _, reason = buffer.moved_buffers()
+  if reason and vim.iter(items):any(function(e)
+    return e.op ~= "copy"
+  end) then
+    notify.error("Pasting what was cut " .. reason)
+    return
+  end
   if _cfg.use_safety then
     local ok_s, safety = require("filetree.features").load("safety")
     if ok_s and safety then
@@ -482,6 +489,7 @@ local function do_paste_impl(dst_dir, conflict_mode, overrides)
             copied_moves[e.path] = dst
           end
         else
+          local open = buffer.plan_relocate(e.path, dst)
           local rc, moved_dst, err = do_move(e.path, dst, replacing)
           if rc ~= 0 or not moved_dst then
             notify_transfer_failure(e.path, dst, err)
@@ -496,7 +504,7 @@ local function do_paste_impl(dst_dir, conflict_mode, overrides)
             -- one. Per-item, right after that item's own move succeeds, so a
             -- partial failure in a multi-item paste still fixes up the items that
             -- did succeed.
-            relocated = relocated + buffer.relocate(e.path, moved_dst)
+            relocated = relocated + buffer.follow(open)
             moves[e.path] = moved_dst
           end
         end
