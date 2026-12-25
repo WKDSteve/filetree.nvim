@@ -519,6 +519,8 @@ do
   local roots = require("filetree.roots")
   local case_dir = vim.fn.tempname()
   vim.fn.mkdir(case_dir .. "/assets", "p")
+  -- the stub below looks for it in the name of a buffer, whose folder Neovim has resolved (`/tmp` is a link on macOS)
+  case_dir = assert(vim.uv.fs_realpath(case_dir))
   local inside = case_dir .. "/assets/note.md"
   vim.fn.writefile({ "x" }, inside)
   local outside = vim.fn.tempname() .. ".lua"
