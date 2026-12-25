@@ -138,7 +138,7 @@ api.nvim_win_set_buf(asked, api.nvim_create_buf(true, false))
 listed()
 t.eq("... nor over a buffer that came since", { shown(asked), shown(other) }, { "", "" })
 
-_, other = layout()
+other = select(2, layout())
 ask()
 api.nvim_set_current_win(other)
 counted()
