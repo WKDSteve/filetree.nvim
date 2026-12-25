@@ -48,6 +48,13 @@ local function ensure_editor(adapter)
   -- guard fires from BufDelete/WinClosed, which routinely happens while a
   -- picker float is up, so this looked like "the tree jumps sides now and then
   -- after using a picker".
+  --
+  -- The tree is left for a window nobody opened a file in: `close_on_open` would take that for an
+  -- open from the tree and close the very tree this window is for.
+  if vim.api.nvim_get_current_win() == tree_winid then
+    local coo = require("filetree.features").require("close_on_open")
+    if coo and type(coo.hold) == "function" then coo.hold() end
+  end
   window.open_editor_window(adapter, { empty = true })
 end
 
