@@ -208,6 +208,8 @@ return {
         },
       },
       publish = { why = "hover.nvim checks out filetree.nvim at ci-verified (its test sheets)" },
+      -- every night the suite once with the temp folder behind a link (.github/workflows/linked-tmp.yml)
+      linked_tmp = true,
     },
   },
 }
