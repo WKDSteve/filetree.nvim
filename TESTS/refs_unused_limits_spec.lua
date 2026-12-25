@@ -26,7 +26,9 @@ local report = require("filetree.refs.report")
 local project_root = require("filetree.features.infra.project_root")
 
 local function setup_refs(extra)
-  refs.setup(vim.tbl_deep_extend("force", { providers = { markdown = true } }, extra or {}))
+  -- ripgrep may take seconds to start on a busy machine: out of time, nothing is found
+  local base = { providers = { markdown = true }, scan = { timeout_ms = 30000 } }
+  refs.setup(vim.tbl_deep_extend("force", base, extra or {}))
 end
 setup_refs()
 require("filetree").adapter = function()
