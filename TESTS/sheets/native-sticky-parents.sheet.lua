@@ -20,6 +20,13 @@ return {
       note = "no intro, no status line (it would name the temporary path), no icon font",
     },
     {
+      lua = [[vim.api.nvim_create_autocmd("FileType", {
+        pattern = "markdown",
+        callback = function(ev) vim.treesitter.start(ev.buf) end,
+      })]],
+      note = "README.md beside the tree has the same colors on 0.11, which does not start treesitter for it",
+    },
+    {
       lua = [[local work = vim.fs.normalize(vim.uv.fs_realpath(vim.fs.dirname(vim.fn.tempname()))) .. "/sticky_" .. vim.uv.hrtime() .. "/proj"
       for i = 1, 40 do
         local path = ("%s/deep/a/b/f%02d.lua"):format(work, i)

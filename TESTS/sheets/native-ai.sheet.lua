@@ -20,6 +20,13 @@ return {
       note = "no intro, no status line (it would name the temporary path), no icon font",
     },
     {
+      lua = [[vim.api.nvim_create_autocmd("FileType", {
+        pattern = "markdown",
+        callback = function(ev) vim.treesitter.start(ev.buf) end,
+      })]],
+      note = "README.md beside the tree has the same colors on 0.11, which does not start treesitter for it",
+    },
+    {
       lua = [[local work = vim.fs.normalize(vim.uv.fs_realpath(vim.fs.dirname(vim.fn.tempname()))) .. "/ai_" .. vim.uv.hrtime() .. "/proj"
       for rel, text in pairs({ ["lua/init.lua"] = "return 1", ["docs/guide.md"] = "SECRET_CONTENT_42", ["README.md"] = "# Readme" }) do
         local path = work .. "/" .. rel
