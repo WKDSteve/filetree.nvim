@@ -193,6 +193,32 @@ function M.entry_key(p, seen)
   return fold(entry), entry
 end
 
+---@type table<string, string>?
+local _seen = nil
+
+---`p` as a tree rooted at `root` spells it. Neovim resolves the folder in the name of a buffer, a tree shows its files
+---below the root it was given: with a linked folder on the way (`/tmp` on macOS) the two never compare equal. A path
+---that is spelled below `root`, or that does not lie below it at all, comes back untouched.
+---@param p string  Absolute path.
+---@param root string
+---@return string
+function M.in_root(p, root)
+  local q, r = M.slashify(p), (M.slashify(root):gsub("/+$", ""))
+  if q == r or q:sub(1, #r + 1) == r .. "/" then return p end
+  local dir, name = q:match("^(.*/)([^/]+)/*$")
+  if not dir or not on_disk(q) or not on_disk(r .. "/") then return p end
+  if not _seen then
+    _seen = {}
+    -- for this turn of the event loop: the rows of one list
+    vim.schedule(function()
+      _seen = nil
+    end)
+  end
+  local below, top = resolved(dir, _seen), resolved(r .. "/", _seen)
+  if fold(below:sub(1, #top)) ~= fold(top) then return p end
+  return r .. "/" .. below:sub(#top + 1) .. name
+end
+
 ---Return the filename (tail) of a path.
 ---@param p string
 ---@return string

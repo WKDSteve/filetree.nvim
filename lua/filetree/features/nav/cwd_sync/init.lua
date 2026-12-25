@@ -295,7 +295,9 @@ local function do_reveal(path_, tab)
     and type(_adapter.get_node_line) == "function"
     and type(_adapter.scroll_to_line) == "function"
   then
-    local line = _adapter.get_node_line(path_)
+    -- the name of a buffer has its folder resolved, the nodes carry the spelling of the tree's root
+    local shown = type(_adapter.get_root_path) == "function" and _adapter.get_root_path() or ""
+    local line = _adapter.get_node_line(shown ~= "" and path.in_root(path_, shown) or path_)
     if line then
       _adapter.scroll_to_line(line)
       return
@@ -305,6 +307,7 @@ local function do_reveal(path_, tab)
   -- Slow path: the node is not currently visible (its parent dir is collapsed) or
   -- the root changed — do a full reveal, rooting the tree at the resolved project
   -- root so the tree matches the cwd.
+  if root and root ~= "" then path_ = path.in_root(path_, root) end
   local ok = _adapter.open_reveal(path_, _cfg.parent_levels or 0, root ~= "" and root or nil)
   if not ok then
     notify.warn("reveal failed for: " .. path_)
