@@ -353,6 +353,45 @@ t.eq(
 )
 answer()
 project_root.SETTLE_LIMIT_MS = 30000
+-- the cwd's own listing is waited for as well: only what was asked for is answered, the rest stays slow
+slow()
+listed = nil
+report.unused()
+soon(function()
+  local asked_for = held or {}
+  held = {}
+  for _, go in ipairs(asked_for) do
+    go()
+  end
+  return listed ~= nil or t.heard("No directory")
+end)
+t.eq(
+  "asset roots, the cwd itself is slow: waited for, not guessed",
+  { listed, t.heard("No directory") },
+  { { "orphan.png" }, false }
+)
+answer()
+
+-- the cwd is the project root itself: its own marker counts, not the one of a project around it
+project("outer", {})
+project("outer/inner", {
+  ["index.md"] = { "![u](assets/used.png)" },
+  ["assets/used.png"] = { "PNG" },
+  ["assets/orphan.png"] = { "PNG" },
+})
+vim.cmd.cd(vim.fn.fnameescape(t.path("outer/inner")))
+project_root.clear_cache()
+t.said = {}
+listed = nil
+report.unused()
+soon(function()
+  return listed ~= nil
+end)
+t.eq(
+  "asset roots, cwd at the project root: the assets of this project are checked",
+  { listed, t.heard("No directory") },
+  { { "orphan.png" }, false }
+)
 vim.cmd.cd(vim.fn.fnameescape(before))
 
 uv.fs_scandir = real_scandir

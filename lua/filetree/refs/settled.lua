@@ -9,23 +9,32 @@ local notify = require("filetree.util.notify").create("[filetree.refs]")
 
 local M = {}
 
+---`M.run` for folders that were asked about themselves: the root is searched from each of them,
+---not from the folder above.
+---@param dirs string[]
+---@param cb fun(known: boolean)
+---@param waiting? string  Said when the answer does not come at once, so that nobody wonders.
+function M.run_dirs(dirs, cb, waiting)
+  local cfg = require("filetree.refs").config()
+  if #dirs == 0 or (cfg.scan and cfg.scan.root == "cwd") then return cb(true) end
+  local ok, project_root = require("filetree.features").load("project_root")
+  if not ok or not project_root or type(project_root.settle) ~= "function" then return cb(true) end
+  local answered = false
+  project_root.settle(dirs, function(known)
+    answered = true
+    cb(known)
+  end)
+  if waiting and not answered then notify.info(waiting) end
+end
+
 ---Run `cb(true)` once the search root of every one of `paths` is certain: at once unless a folder is
 ---slow. `cb(false)`: the folder has not answered within the limit of `project_root.settle`.
 ---@param paths string[]
 ---@param cb fun(known: boolean)
 ---@param waiting? string  Said when the answer does not come at once, so that nobody wonders.
 function M.run(paths, cb, waiting)
-  local cfg = require("filetree.refs").config()
-  if #paths == 0 or (cfg.scan and cfg.scan.root == "cwd") then return cb(true) end
-  local ok, project_root = require("filetree.features").load("project_root")
-  if not ok or not project_root or type(project_root.settle) ~= "function" then return cb(true) end
-  local answered = false
   -- `resolve_root` asks for the folder a path lies in
-  project_root.settle(vim.tbl_map(ftpath.parent, paths), function(known)
-    answered = true
-    cb(known)
-  end)
-  if waiting and not answered then notify.info(waiting) end
+  M.run_dirs(vim.tbl_map(ftpath.parent, paths), cb, waiting)
 end
 
 ---@param path string

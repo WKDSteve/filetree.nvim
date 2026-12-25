@@ -190,15 +190,15 @@ local function named_dirs(arg)
 end
 
 ---@internal
----The configured asset roots under the project root of `cwd`, those that are there. Asks for that
----root: call it once it is certain.
+---The configured asset roots under the project root of `cwd` (which may be `cwd` itself), those
+---that are there. Asks for that root: call it once it is certain.
 ---@param cwd string
 ---@return string[]
 local function asset_dirs(cwd)
   local refs = require("filetree.refs")
   local cfg = refs.config()
   local roots = (cfg.outgoing_assets and cfg.outgoing_assets.roots) or assets.DEFAULT_ROOTS
-  local base = (refs.resolve_root(cwd):gsub("/+$", ""))
+  local base = (refs.resolve_dir_root(cwd):gsub("/+$", ""))
   local dirs = {}
   for _, r in ipairs(roots) do
     local dir = ftpath.slashify(base .. "/" .. r)
@@ -213,8 +213,10 @@ end
 ---says so and nothing is offered.
 ---@param path string
 ---@param go fun()
-local function once_root_known(path, go)
-  settled.run({ path }, function(known)
+---@param is_dir boolean?  `path` is a folder asked about itself, searched from there
+local function once_root_known(path, go, is_dir)
+  local run = is_dir and settled.run_dirs or settled.run
+  run({ path }, function(known)
     if not known then
       return notify.warn(
         "A folder does not answer: nothing is offered for deletion. Try again later"
@@ -511,7 +513,7 @@ function M.unused(arg, opts)
   local cwd = vim.fn.getcwd()
   once_root_known(cwd, function()
     sweep(asset_dirs(cwd), opts.all)
-  end)
+  end, true)
 end
 
 return M
