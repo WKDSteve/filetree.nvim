@@ -28,7 +28,7 @@ explicit — you can drop the line in your own config.
 
 ```lua
 require("filetree").setup({
-  adapter = "auto",   -- "neotree" | "nvimtree" | "auto"
+  adapter = "auto",   -- "auto" | "neotree" | "nvimtree" | "netrw" | "oil" | "mini_files" | "native"
   debug   = false,    -- true → show internal debug notifications (troubleshooting)
 
   -- One-time "which CLI tools does this plugin want, and why" popup on first
@@ -172,7 +172,7 @@ require("filetree").setup({
       max_height  = 25,        -- float mode
       wrap        = false,     -- float mode: line wrapping
       image = {
-        backend = "auto",     -- "snacks" | "image.nvim" | "system" | false
+        backend = "auto",     -- "auto" | "images.nvim" | "snacks" | "image.nvim" | "system" | false
       },
       pdf = {
         backend = "pdfport",  -- "pdfport" | "system" | false
@@ -283,7 +283,7 @@ require("filetree").setup({
       highlights_isolate = false,  -- true → link tree HL groups to editor's Normal/NormalNC
     },
 
-    -- ── Off by default (opt-in) ───────────────────────────────────────────
+    -- ── More features; each line says whether it is on or off by default ────
     sidebar_guard = {
       enabled   = true,    -- default: on (neo-tree only): move a stray buffer out of the sidebar
       winfixbuf = false,   -- true: refuse the switch with 'winfixbuf' instead of redirecting it
@@ -543,7 +543,8 @@ require("filetree").setup({ integrations = { ui_menu = false } })
 | `"netrw"` | Built-in | Supported |
 | `"oil"` | oil.nvim | Supported |
 | `"mini_files"` | mini.files | Supported |
-| `"auto"` | First available, tried in the order above | Default |
+| `"native"` | none (the own tree) | Supported, only by name |
+| `"auto"` | First available, tried in the order above (`netrw` is always available, so `oil` and `mini_files` must be named) | Default |
 
 ### cwd_sync `reveal` per adapter
 
@@ -575,37 +576,43 @@ the tree keeps its root and only the cwd moves.
 > every switch, regardless of `reveal`. Leave `update_root` at its default
 > `false` if you want `root_markers` to win.
 
-See [docs/filetree.txt §5.3](../doc/filetree.txt) for the full explanation and a
+See [doc/filetree.txt §5.3](../doc/filetree.txt) for the full explanation and a
 worked neo-tree example.
 
 ## Ignore list
 
-filetree.nvim hides common filesystem clutter from the tree by default — `.git`,
-`node_modules`, build artefacts, caches, and similar. Toggle with the adapter's
-native "show hidden" key (neotree: `H`).
+filetree.nvim hides or dims common filesystem clutter by default — `.git`,
+`node_modules`, build artefacts, caches, and similar. neo-tree hides the
+entries (show them with its "show hidden" key `H`); every other backend keeps
+them listed and dims them.
 
 ```lua
 require("filetree").setup({
-  -- true (default) — use built-in list; also reads from lib.nvim if available
+  -- true (default) — use lib.nvim's list (lib.nvim.fs.ignore.list)
   ignore_list = true,
 
   -- false — disable hiding entirely, show all items
   ignore_list = false,
 
-  -- string[] — custom list; overrides the built-in defaults completely
+  -- string[] — custom list; overrides the default names completely
   ignore_list = { ".git", "node_modules", ".venv" },
 })
 ```
 
-**Built-in hidden names** (when `ignore_list = true`):
-`.git`, `.github`, `.hg`, `.svn`, `node_modules`, `.pnpm-store`, `.yarn`,
-`.venv`, `.direnv`, `__pycache__`, `.mypy_cache`, `.pytest_cache`, `.cache`,
+**Default names** (when `ignore_list = true`, from `lib.nvim.fs.ignore.list`):
+`.git`, `.github`, `.hg`, `.svn`, `.svc`, `.stfolder`, `.stversions`,
+`.agents`, `.claude`, `node_modules`, `.pnpm-store`, `.yarn`, `.venv`,
+`.direnv`, `__pycache__`, `.mypy_cache`, `.pytest_cache`, `.cache`,
 `.sass-cache`, `build`, `dist`, `out`, `target`, `bin`, `obj`, `zig-cache`,
 `zig-out`, `.DS_Store`, `thumbs.db`, `.vscode`, `.idea`
 
-**Toggle at runtime** — use your adapter's built-in toggle:
+Path-output actions (the file lists, Markdown links of a folder) skip the same
+names, and also files matching lib.nvim's patterns (`*.log`, `*.pyc`,
+`*.class`, `*.tmp`, `*.cache`, lock files of npm, pnpm and yarn). The own tree
+dims those too.
+
+**Toggle at runtime** — neo-tree only:
 
 | Adapter | Key | Action |
 |---------|-----|--------|
 | neo-tree | `H` | `toggle_hidden` — shows/hides all filtered items |
-| nvim-tree | `H` | `toggle_dotfiles` |
