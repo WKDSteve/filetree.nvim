@@ -72,6 +72,11 @@ end
 check("the optional-dependencies section is reported", saw_optional)
 check("markdown.nvim is not listed as an optional dependency", not saw_markdown)
 check("gitsuite.nvim, which the git view loads, has its line", saw_gitsuite)
+local saw_spotlight = false
+for _, l in ipairs(lines) do
+  if l:find("spotlight.nvim (menu entry", 1, true) then saw_spotlight = true end
+end
+check("spotlight.nvim, whose menu entry is left out without it, has its line", saw_spotlight)
 
 print(("\nfiletree.nvim health_optional: %d passed, %d failed"):format(passed, failed))
 if failed > 0 then

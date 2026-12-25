@@ -19,6 +19,7 @@ Optional, each detected at runtime and degrading to nothing when absent:
 | [images.nvim](https://github.com/WKDSteve/images.nvim) | The [image viewer](FEATURES/UI.md#image-viewer) on `<CR>`: zoom, pan, cut-out parts, `gs`/`gy`. It in turn wants a terminal that draws OSC 1337 images (WezTerm, iTerm2, Konsole), **ImageMagick** (`magick`) for zoom/cut/save/copy, `'mouse'` for the wheel and drags, and a current lib.nvim for `gy` (image clipboard) |
 | [pickers.nvim](https://github.com/WKDSteve/pickers.nvim) | `f` (find files) and `gr` (grep) on a node run through it — your engine, your `find` flags, and the picked file is revealed in the tree; otherwise telescope, fzf-lua, mini.pick or a built-in fallback. On by default, opt-out on both ends — see [pickers.nvim integration](configuration.md#pickersnvim-integration) |
 | [which-key.nvim](https://github.com/folke/which-key.nvim) | Labels for the keymap set |
+| [spotlight.nvim](https://github.com/WKDSteve/spotlight.nvim) | The menu entry "Spotlight this name"; without it the entry is not shown |
 | [gitsuite.nvim](https://github.com/WKDSteve/gitsuite.nvim) | Git Status decorations refresh immediately on a branch switch or conflict resolution instead of waiting for the next write/focus change — see [Integrations](FEATURES/INTEGRATIONS.md#git-status) |
 
 The CLI tools above are declared in [install.json](install.json) and read by
