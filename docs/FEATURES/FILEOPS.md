@@ -339,10 +339,14 @@ the file ([Cascade-delete-assets](#cascade-delete-assets)); **Inspect first**
 then lists them: `<CR>` ticks or unticks an asset and takes the action of the
 last two rows (**Trash file + n asset(s)**, **Back**), `<Esc>` leads back with
 nothing deleted, and the list takes no key for half a second after it opens.
+Leaving its window cancels the delete.
 With `mode = "permanent"` the row, and the first button of the chooser, read
-**Delete file + n asset(s) permanently**, and `delete` has to be typed. Where nothing but kept assets and no link is found,
-the plain yes/no stays and says that they stay and why ("2 assets stay:
-referenced elsewhere").
+**Delete file + n asset(s) permanently** (with nothing ticked: **Delete file
+only, permanently**), and `delete` has to be typed wherever assets go. A list
+longer than the window says in its footer how many ticked assets have not been
+on the screen yet (`12 more below`, `3 more above`). Where nothing but kept
+assets and no link is found, the plain yes/no stays and says that they stay and
+why ("2 assets stay: referenced elsewhere").
 Undoing such a delete with `U` restores the `REF!` markers along with the
 file. See [References](#references). For a large batch, the reference
 rewrite can still be in flight when `U` fires — undo does not wait for it.

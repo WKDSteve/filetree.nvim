@@ -1661,10 +1661,10 @@ paste resolution uses. Opt-in on purpose: a permanent delete has no
 `U`/history entry to fall back on, so the confirm dialog's wording changes to
 make that explicit ("Permanently delete (cannot be undone)?") rather than
 sharing the "Send to trash?" phrasing. A delete for good that takes more than
-the one file asked about wants `delete` typed: "Delete all at once" for several
-marked nodes, and a document that takes assets with it (the question names how
-many; with `on_delete = "auto"` too). One file alone stays a yes or no, and a
-dry run asks for no word.
+the one file asked about wants `delete` typed: "Delete all at once" for
+several marked nodes, and a document that takes assets with it (the question
+names how many; with `on_delete = "auto"` too). One file alone stays a yes or
+no, and a dry run asks for no word.
 
 The question for several marked nodes has "Cancel" focused, and a second `d`
 pressed too quickly does not answer it: it ignores letters and digits for half
@@ -1689,18 +1689,19 @@ without any dangling link, when assets would go with the file
 unticks an asset and takes the action of the last two rows (Trash file + n
 asset(s), Back), `<Esc>` leads back with nothing deleted, and the list takes
 no key for half a second after it opens. Leaving its window cancels the
-delete. With `mode = "permanent"` the row, and the first button of the chooser,
-read Delete file + n asset(s) permanently (with nothing ticked: Delete file
-only, permanently), and `delete` has to be typed. A list longer than the window
-says in its footer how many ticked assets have not been on the screen yet
-("12 more below", "3 more above"). Where nothing but kept assets and no link
-is found, the plain yes/no stays and says that they stay and why. Undoing such
-a delete with `U`
-restores the `REF!` markers along with the file. See References. For a large
-batch, the reference rewrite can still be in flight when `U` fires — undo
-does not wait for it. `U` still restores the file immediately; if the rewrite
-finishes after that, a warning names how many references it touched and points
-at `:Filetree refs undo` to revert those separately.
+delete. With `mode = "permanent"` the row, and the first button of the
+chooser, read Delete file + n asset(s) permanently (with nothing ticked:
+Delete file only, permanently), and `delete` has to be typed wherever assets
+go. A list longer than the window says in its footer how many ticked assets
+have not been on the screen yet (`12 more below`, `3 more above`). Where
+nothing but kept assets and no link is found, the plain yes/no stays and says
+that they stay and why ("2 assets stay: referenced elsewhere"). Undoing such a
+delete with `U` restores the `REF!` markers along with the file. See
+References. For a large batch, the reference rewrite can still be in flight
+when `U` fires — undo does not wait for it. `U` still restores the file
+immediately; if the rewrite finishes after that, a warning names how many
+references it touched and points at `:Filetree refs undo` to revert those
+separately.
 
 `:Filetree trash dry-run` covers that reference rewrite too, not just the
 delete: it reports what would be marked and writes nothing. It is the one part
