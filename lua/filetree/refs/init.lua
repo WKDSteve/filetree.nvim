@@ -697,9 +697,7 @@ function M.for_delete(paths, opts, cb)
         return cb(out, true, "a folder does not answer: references may be missing")
       end
       if delete_scope.unprojected(dirs, chain) then
-        local why = delete_scope.no_project_text(root)
-        notify.warn("References may be missing: " .. why)
-        return cb(out, true, why)
+        return cb(out, true, delete_scope.no_project_text(root))
       end
       if timed_out then return cb(out, lower_bound, timed_out) end
       cb(out, lower_bound, scan.unread_note(delete_scope.outermost(dirs[1], chain) or root))
