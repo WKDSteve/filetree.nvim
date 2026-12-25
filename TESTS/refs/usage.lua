@@ -1149,15 +1149,18 @@ local function run_review_fixes()
     picked = true
   end
   report.unused(work .. "/assets")
-  vim.wait(5000, function()
-    return #notes > 0
+  -- A slow project root is said first: what is waited for is the result, and nothing may be
+  -- offered before it or with it.
+  local offered_early = picked
+  local answered = vim.wait(5000, function()
+    offered_early = offered_early or picked
+    local last = notes[#notes]
+    return last ~= nil and last:find("nothing is offered for deletion", 1, true) ~= nil
   end, 10)
   scan.candidates = real_candidates
   check(
     "fix: an incomplete search offers nothing for deletion",
-    picked == nil
-      and notes[#notes]
-      and notes[#notes]:find("nothing is offered for deletion", 1, true) ~= nil,
+    answered and offered_early == nil and picked == nil,
     notes[#notes]
   )
 

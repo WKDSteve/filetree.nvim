@@ -119,7 +119,9 @@ mini.pick / the built-in backend in every one of those cases.
 Neovim itself waits at the end, after `VimLeave`, for every file request that
 is still running in libuv's thread pool, and such a request cannot be
 cancelled. filetree reads folders in threads of its own, which Neovim does not
-wait for. Another plugin that reads a silent folder with a callback
+wait for. On Windows such a thread hands its answer over in shared memory, not
+through a pipe the event loop reads, so that nothing is reported to a loop that
+is closed already. Another plugin that reads a silent folder with a callback
 (`vim.uv.fs_scandir(dir, cb)`), a foreign tree included, still keeps Neovim
 open; end the process then.
 
