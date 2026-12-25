@@ -65,6 +65,7 @@ M.FALLBACK = {
   filetypes = "the filetypes of every known tree are used",
   no_links = "a flag, read through `without` above",
   get_position = "the side is read from the column of the window; the context menu opens at the mouse",
+  open_root = "`:Filetree open <dir>` calls set_root, which opens the closed tree there",
   redraw_soon = "no feature calls it",
   unsign_node = "belongs to sign_node",
   on_render = "marks are drawn on the events of the buffer only",

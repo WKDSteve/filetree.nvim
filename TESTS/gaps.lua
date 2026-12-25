@@ -2510,6 +2510,10 @@ do
   local set_root_calls = {}
   local cur_node
   local stub = setmetatable({
+    -- an open tree: with none open the adapter's `open_root` is asked instead (native_crossplugin_spec)
+    is_open = function()
+      return true
+    end,
     name = "gaps27-treetraverse-stub",
     get_root_path = function()
       return current_root
@@ -4184,6 +4188,10 @@ do
   local open_reveal_calls = {}
   local stub = setmetatable({
     name = "gaps27-cmdopen-stub",
+    -- an open tree: with none open the adapter's `open_root` is asked instead (native_crossplugin_spec)
+    is_open = function()
+      return true
+    end,
     is_available = function()
       return true
     end,

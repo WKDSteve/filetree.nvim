@@ -15,21 +15,31 @@ local chdir = require("lib.nvim.fs.chdir")
 
 ---Change the tree root and optionally sync cwd.
 ---@param path string   Absolute directory path to navigate to.
-local function go_to(path)
+---@param show? boolean  Open a closed tree on it (for a backend whose `set_root` opens no window).
+local function go_to(path, show)
   if not _adapter then return end
 
-  if type(_adapter.set_root) == "function" then
-    pcall(_adapter.set_root, path)
+  local ok, done
+  if show and type(_adapter.open_root) == "function" and not _adapter.is_open() then
+    ok, done = pcall(_adapter.open_root, path)
+  elseif type(_adapter.set_root) == "function" then
+    ok, done = pcall(_adapter.set_root, path)
   else
     -- Fallback: set cwd first, then re-open at cwd
     chdir(path)
-    pcall(_adapter.open_cwd)
+    ok, done = pcall(_adapter.open_cwd)
+  end
+  if not ok or done == false then
+    notify.warn(
+      "could not show the directory: " .. path .. (ok and "" or (" (" .. tostring(done) .. ")"))
+    )
+    return
   end
 
   if _cfg.sync_cwd then
     local safe_path = path:gsub("\\", "/")
-    local ok, err = chdir(path)
-    if ok then
+    local changed, err = chdir(path)
+    if changed then
       notify.info("cwd → " .. safe_path)
     else
       notify.warn(err or ("could not change cwd to: " .. safe_path))
@@ -83,7 +93,7 @@ function M.down()
   go_to(node.path)
 end
 
----Navigate the tree root directly to an explicit directory path.
+---Navigate the tree root directly to an explicit directory path; a closed tree opens on it.
 ---@param path string  Absolute (or CWD-relative) directory path.
 function M.go_to(path)
   if not _adapter then return end
@@ -98,7 +108,7 @@ function M.go_to(path)
     return
   end
 
-  go_to(path)
+  go_to(path, true)
 end
 
 -- ── Sibling jumps ─────────────────────────────────────────────────────────────

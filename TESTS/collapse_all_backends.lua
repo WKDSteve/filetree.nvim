@@ -437,6 +437,20 @@ local function run_nvimtree()
   )
   vim.cmd("wincmd p")
   pcall(api.tree.close)
+  settle()
+
+  -- `:Filetree open <dir>` with no tree open: nvim-tree's own `change_root` does nothing then
+  local win = vim.api.nvim_get_current_win()
+  vim.cmd({ cmd = "Filetree", args = { "open", work .. "/x" } })
+  settle()
+  check(
+    ":Filetree open <dir>: the closed tree opens on the folder, the focus stays",
+    adapter.is_open()
+      and key(adapter.get_root_path() or "") == key(work .. "/x")
+      and vim.api.nvim_get_current_win() == win,
+    tostring(adapter.is_open()) .. " " .. tostring(adapter.get_root_path())
+  )
+  pcall(api.tree.close)
 end
 
 local ran = 0

@@ -51,6 +51,7 @@
 ---@field no_links? boolean                  true: its nodes never carry `is_link`, so link_marker has nothing to mark (reported by `:checkhealth filetree`).
 ---@field hl_groups? table<string, string>       Tree HL group → editor group ("" = none), for `window_style.highlights_isolate`.
 ---@field toggle_at? fun(position: FiletreeTreePosition, opts?: FiletreeToggleOpts): boolean  Position-aware toggle; return false if unsupported.
+---@field open_root? fun(path: string): boolean  Open the closed tree on `path`, without entering it. For a backend whose `set_root` opens no window (native, nvim-tree).
 ---@field get_position? fun(): FiletreeTreePosition?  Where the tree is (or was last) shown. Must stay
 ---                     correct while the tree window is CLOSED too (it is the only way to know which
 ---                     side a sidebar belongs to once it is the sole window and spans the full width);

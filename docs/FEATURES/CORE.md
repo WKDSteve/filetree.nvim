@@ -37,7 +37,9 @@ backend's tree uses, read by `cursor_hide`/`window_style`), `hl_groups`
 (tree → editor highlight mapping, for `window_style.highlights_isolate`),
 `toggle_at` (position-aware open/close), `redraw` (re-render without a
 filesystem rescan, used by `opened_sync`), and `sign_node`/`unsign_node`
-(sign-column marker, used by `current_hl`'s icon). An adapter that omits
+(sign-column marker, used by `current_hl`'s icon), and `open_root` (open the
+closed tree on a folder, for a backend whose `set_root` opens no window; used
+by `:Filetree open <dir>`). An adapter that omits
 one of these simply means the corresponding feature no-ops that part for
 that backend, not that setup fails.
 

@@ -242,6 +242,17 @@ function M.set_root(path)
   return native.ensure(path):set_root(vim.fn.fnamemodify(path, ":p"))
 end
 
+---Open the tree on `path` without entering it. `set_root` alone moves the root of a closed tree and
+---opens no window: a restored session relies on that.
+---@param path string
+---@return boolean
+function M.open_root(path)
+  if type(path) ~= "string" or path == "" then return false end
+  path = list.norm(vim.fn.fnamemodify(path, ":p"))
+  local view = native.ensure(path)
+  return view:set_root(path) and view:open(nil, false)
+end
+
 ---@return boolean
 function M.open_cwd()
   -- a new view starts at the working directory; one that exists comes back as it was left (its
