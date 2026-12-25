@@ -22,6 +22,7 @@ local notify = require("filetree.util.notify").create("[filetree.session]")
 local au = require("filetree.util.autocmd")
 local tree_attach = require("filetree.util.tree_attach")
 local bufutil = require("filetree.util.buffer")
+local dir_reader = require("filetree.util.dir_reader")
 local is_subpath = require("lib.nvim.fs.is_subpath")
 local normkey = require("lib.nvim.fs.normkey")
 local M = {}
@@ -34,6 +35,12 @@ local _restore_gen = 0
 ---@type { key: string, till: integer }?
 local _restoring = nil
 local RESTORE_LIMIT_NS = 5e9
+
+--- How long the save on leaving Neovim waits for the folders it has to look at, all of them together.
+--- One that has not answered by then (a network drive that is gone) is not touched: looking at it would
+--- keep Neovim open for as long as it is silent.
+M.LEAVE_LIMIT_MS = 500
+
 --- The restore on the first attach of the tree has run, or was called off.
 local _auto_restored = false
 
@@ -253,7 +260,13 @@ end
 
 ---@param key string
 ---@param snap FiletreeSessionSnapshot
-local function store(key, snap)
+---@param answered? table<string, boolean>  Paths asked before; one that is false here is not looked at.
+local function store(key, snap, answered)
+  ---@param path string
+  ---@return string
+  local function canon(path)
+    return normkey(path, { realpath = not answered or answered[path] ~= false })
+  end
   -- The tree shows a part of what is being restored: the store has all of it.
   if _restoring and _restoring.key == key and vim.uv.hrtime() < _restoring.till then return end
   local before = _sessions[key]
@@ -261,7 +274,7 @@ local function store(key, snap)
   if
     before
     and snap.unrestored
-    and is_subpath(normkey(snap.unrestored), key, { realpath = false })
+    and is_subpath(canon(snap.unrestored), key, { realpath = false })
   then
     return
   end
@@ -283,7 +296,7 @@ local function store(key, snap)
   -- inside it is never a legitimate per-project root, stale read or hand-
   -- edited store alike, so it is dropped rather than trusted.
   if root and root ~= "" then
-    local nroot = normkey(root)
+    local nroot = canon(root)
     if nroot == "" or not is_subpath(nroot, key, { realpath = false }) then root = nil end
   end
 
@@ -301,6 +314,8 @@ end
 ---Save the tree of the current project. Without a tree window only what is known is written: an
 ---editor that is opened for one file and closed again must not replace the saved state of the tree it
 ---never showed. In a slow folder the project may not be known yet: the state is written once it is.
+---While Neovim ends, a folder that does not answer is not waited for: the state goes to the project
+---known before if that one holds the file, else a message says that it was not saved.
 function M.save()
   if not _adapter then return end
 
@@ -320,12 +335,30 @@ function M.save()
   }
 
   local path = current_path()
+  local answered = nil
+  if vim.v.exiting ~= vim.NIL then
+    local store_dir = vim.fs.dirname(_store_path)
+    local ask = { store_dir, path }
+    ask[#ask + 1] = snap.root
+    ask[#ask + 1] = snap.unrestored
+    answered = dir_reader.answers(ask, M.LEAVE_LIMIT_MS)
+    if not answered[store_dir] then
+      return notify.warn("Session not saved: " .. store_dir .. " does not answer")
+    end
+    if not answered[path] then
+      local lexical = normkey(path, { realpath = false })
+      if _known_key and is_subpath(lexical, _known_key, { realpath = false }) then
+        return store(_known_key, snap, answered)
+      end
+      return notify.warn("Session not saved: " .. path .. " does not answer")
+    end
+  end
   local key, complete = project_key(path)
-  if complete then return store(key, snap) end
+  if complete then return store(key, snap, answered) end
   -- Never under a guess. The project known before may hold the file as well; Neovim may be about to
   -- end, so that one is taken at once.
   if _known_key and is_subpath(normkey(path), _known_key, { realpath = false }) then
-    return store(_known_key, snap)
+    return store(_known_key, snap, answered)
   end
   -- Neovim ends: nothing that comes later is written, and asking on would only hold it up.
   if vim.v.exiting ~= vim.NIL then return end
