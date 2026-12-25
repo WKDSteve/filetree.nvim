@@ -3,7 +3,8 @@
 --- project, but a file of a package inside a larger project can be used from outside that package, and
 --- "nothing refers to it" must hold for all of it: the folders that hold a root marker, up to the
 --- topmost one (a git repository counts as one). The home folder, the folders above it and drive roots
---- do not: a stray marker there would make everything one project.
+--- do not: a stray marker there would make everything one project. With no such folder at all there
+--- is no project, and nothing is offered: a file one level up could use what looks unused.
 
 local pathutil = require("filetree.refs.pathutil")
 local ftpath = require("filetree.util.path")
@@ -86,6 +87,27 @@ function M.outermost(dir, candidates)
     end
   end
   return best
+end
+
+---Whether one of `dirs` lies in no marked folder, so that no project says where its users can be.
+---Never with `refs.scan.root = "cwd"`: the folder to search is then the one that was configured.
+---@param dirs string[]
+---@param chain string[]  What `run` answered for them.
+---@return boolean
+function M.unprojected(dirs, chain)
+  local cfg = require("filetree.refs").config()
+  if cfg.scan and cfg.scan.root == "cwd" then return false end
+  for _, dir in ipairs(dirs) do
+    if not M.outermost(dir, chain) then return true end
+  end
+  return false
+end
+
+---The reason given when `unprojected` holds.
+---@param root string  The folder that was searched.
+---@return string
+function M.no_project_text(root)
+  return "no project found, searched only in " .. root
 end
 
 return M
