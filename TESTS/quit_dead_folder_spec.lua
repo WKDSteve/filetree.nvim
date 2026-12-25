@@ -1,6 +1,6 @@
 ---@diagnostic disable: need-check-nil, missing-fields, duplicate-set-field
 -- TESTS/quit_dead_folder_spec.lua -- Neovim ends although a folder does not answer (a network drive that
--- is gone).
+-- is gone), and what has to be saved is saved.
 --
 -- No network and no mount: from the moment a child Neovim calls `die()`, whatever looks below the folder
 -- `dead` sleeps for good. In the main thread that is a stand-in for the functions that look, for a request
@@ -68,6 +68,26 @@ uv.walk(function(open)
   if open:get_type() == "pipe" and open:is_active() then active = active + 1 end
 end)
 t.eq("a thread with nothing to do keeps no handle active", active, 0)
+t.eq(
+  "a path that is not there answers, too",
+  reader.answers({ t.path("empty"), t.path("nowhere"), t.path("empty") }, 10000),
+  { [t.path("empty")] = true, [t.path("nowhere")] = true }
+)
+t.eq("nothing asked, nothing waited for", reader.answers({}, 10000), {})
+local touch = reader._touch
+reader._touch = function(path)
+  while path:find("silent", 1, true) do
+    vim.uv.sleep(1000)
+  end
+end
+local before = uv.hrtime()
+t.eq(
+  "a silent one does not hold up those behind it",
+  reader.answers({ t.path("silent"), t.path("empty"), "" }, 2000),
+  { [t.path("silent")] = false, [t.path("empty")] = true, [""] = true }
+)
+t.eq("... and is waited for no longer than asked", (uv.hrtime() - before) / 1e6 < 10000, true)
+reader._touch = touch
 
 -- ── leaving ───────────────────────────────────────────────────────────────────
 
@@ -113,7 +133,32 @@ function die()
     while path == gone or path:sub(1, #gone + 1) == gone .. "/" do vim.uv.sleep(1000) end
     return "+\0"
   end
-  reader._list = sleeper
+  reader._list, reader._touch = sleeper, sleeper
+end
+
+local function tree(root)
+  local win = vim.api.nvim_get_current_win()
+  vim.api.nvim_win_set_cursor(win, { 1, 0 })
+  return {
+    name = "stub",
+    get_winid = function() return win end,
+    get_root_path = function() return root end,
+    get_expanded_paths = function() return { root .. "/open" } end,
+  }
+end
+
+---What the store holds of the time before.
+local function stored(key)
+  vim.fn.mkdir(work .. "/data/filetree", "p")
+  vim.fn.writefile({ vim.json.encode({ [key] = { adapter = "stub", cursor = 7, topline = 1, expanded = {} } }) },
+    work .. "/data/filetree/sessions.json")
+end
+
+local function session(adapter)
+  require("filetree.features.infra.project_root").setup({ enabled = true, markers = { ".git" } }, {})
+  local s = require("filetree.features.org.session")
+  s.setup({ enabled = true, auto_save = true, auto_restore = false }, adapter)
+  return s
 end
 
 local function quit()
@@ -157,6 +202,20 @@ local function leave(name, body)
     said = ((t.cat(name .. "/said") or ""):gsub("%s+", " ")),
     store = ok and store or {},
   }
+end
+
+---@param work string
+---@param store table
+---@return table  Key and entry of the store with the paths below `work` cut short.
+local function short(work, store)
+  local out = {}
+  for key, entry in pairs(store) do
+    local function cut(path)
+      return path and (path:gsub(vim.pesc(t.path(work)) .. "/", ""))
+    end
+    out[cut(key)] = { root = cut(entry.root), cursor = entry.cursor, open = #entry.expanded }
+  end
+  return out
 end
 
 local got = leave(
@@ -204,5 +263,89 @@ root.find(dead)
 quit()]]
 )
 t.eq("a listing for the project root is still out: Neovim ends", got.ended, true)
+
+got = leave(
+  "alive_all",
+  [[
+stored(work .. "/other")
+vim.cmd.edit(vim.fn.fnameescape(work .. "/alive/b.txt"))
+session(tree(work .. "/alive"))
+quit()]]
+)
+t.eq("nothing is dead: the tree is saved as ever, beside the others", {
+  got.ended,
+  got.said,
+  short("alive_all", got.store),
+}, {
+  true,
+  "",
+  {
+    alive = { root = "alive", cursor = 1, open = 1 },
+    other = { cursor = 7, open = 0 },
+  },
+})
+
+got = leave(
+  "known",
+  [[
+stored(work .. "/other")
+vim.cmd.edit(vim.fn.fnameescape(dead .. "/a.txt"))
+session(tree(dead)).save()
+stored(work .. "/other")
+die()
+quit()]]
+)
+t.eq("the project is known and dead: Neovim ends", got.ended, true)
+t.eq("... and the tree is saved under it", { got.said, short("known", got.store) }, {
+  "",
+  { dead = { root = "dead", cursor = 1, open = 1 }, other = { cursor = 7, open = 0 } },
+})
+
+got = leave(
+  "root",
+  [[
+vim.cmd.edit(vim.fn.fnameescape(work .. "/alive/b.txt"))
+session(tree(dead))
+die()
+quit()]]
+)
+t.eq("only the folder the tree shows is dead: Neovim ends", got.ended, true)
+t.eq(
+  "... and the tree is saved, without the root that is not in the project",
+  { got.said, short("root", got.store) },
+  { "", { alive = { cursor = 1, open = 1 } } }
+)
+
+got = leave(
+  "unknown",
+  [[
+stored(work .. "/other")
+vim.cmd.edit(vim.fn.fnameescape(dead .. "/a.txt"))
+session(tree(dead))
+die()
+quit()]]
+)
+t.eq("the project was never found out and is dead: Neovim ends", got.ended, true)
+t.eq("... it says that nothing was saved", {
+  got.said:find("Session not saved", 1, true) ~= nil,
+  got.said:find("does not answer", 1, true) ~= nil,
+}, { true, true })
+t.eq("... and the store is as it was", short("unknown", got.store), {
+  other = { cursor = 7, open = 0 },
+})
+
+got = leave(
+  "store",
+  [[
+vim.fn.stdpath = function() return dead end
+vim.cmd.edit(vim.fn.fnameescape(work .. "/alive/b.txt"))
+session(tree(work .. "/alive"))
+die()
+quit()]]
+)
+t.eq("the folder of the store is dead: Neovim ends and says so", {
+  got.ended,
+  got.said:find("Session not saved", 1, true) ~= nil,
+}, { true, true })
 
 t.finish("quit_dead_folder_spec")

@@ -2452,6 +2452,11 @@ sessions, so reopening a project brings the tree back roughly where you left
 it rather than starting fresh every time. Open folders come back on the own
 tree and on neo-tree (see Backends).
 
+Leaving Neovim saves the tree, and does not wait for a folder that does not
+answer (a network drive that is gone) for longer than half a second. The state
+then goes to the project known before, if the file lies in it; otherwise a
+message says that the session was not saved, and the store stays as it is.
+
 When another plugin restores the tree itself (a named session of
 sessions.nvim), it calls
 `require("filetree").feature("session").skip_restore()` before it does: a

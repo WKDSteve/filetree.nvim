@@ -13,6 +13,7 @@
 --- into a closed one, and SIGPIPE, which Neovim does not ignore any more by then, would be its exit code.
 ---
 --- - `scandir(dir, cb)`: the entries of a folder, as `uv.fs_scandir` lists them
+--- - `answers(paths, ms)`: which of these paths the system says anything about in time
 ---
 --- A thread is started for the first request and kept for the next one. As many as libuv's pool has
 --- run at once, the rest wait their turn.
@@ -64,6 +65,12 @@ function M._list(path)
     out[#out + 1] = (kind or "unknown") .. "/" .. name .. "\0"
   end
   return table.concat(out)
+end
+
+---@internal
+---@param path string
+function M._touch(path)
+  vim.uv.fs_stat(path)
 end
 
 --- What a thread runs, in a Lua state of its own. It reads `<path>\0` and writes the answer of `list`
@@ -241,6 +248,89 @@ function M.scandir(dir, cb)
     end
     cb(nil, entries)
   end) ~= nil
+end
+
+--- The threads of `answers`: one that is collected while it runs takes what it works with along.
+---@type uv.luv_thread_t[]
+local asking = {}
+
+--- How long one thread may take for all the paths before each one left gets a thread of its own.
+local TOGETHER_MS = 30
+
+---Which of `paths` the system says something about within `ms`, all of them together (that there is no
+---such file is an answer, too). For the moment Neovim ends: a plain `uv.fs_stat` would wait for good.
+---
+---The event loop stands still meanwhile, on purpose: in `vim.wait` a timer that is due would still put
+---work on the main loop, Neovim does that work after `VimLeave`, and it may look at the very folder.
+---@param paths string[]
+---@param ms integer
+---@return table<string, boolean> answered  true for each path that answered.
+function M.answers(paths, ms)
+  local answered = {} ---@type table<string, boolean>
+  local names = {} ---@type string[]
+  for _, path in ipairs(paths) do
+    if path == "" then
+      answered[path] = true -- no path, nothing to wait for
+    elseif answered[path] == nil then
+      answered[path] = false
+      names[#names + 1] = path
+    end
+  end
+  if #names == 0 then return answered end
+  local fds = uv.pipe({ nonblock = true }, { nonblock = false })
+  local open = #names
+
+  ---Ask about the paths from number `first` on, one after the other, in a thread.
+  ---@param first integer
+  ---@param last integer
+  ---@return boolean started
+  local function ask(first, last)
+    local ok, thread = pcall(uv.new_thread, function(code, list, number, fd)
+      for name in list:gmatch("[^%z]+") do
+        pcall(loadstring(code), name)
+        vim.uv.fs_write(fd, string.char(number))
+        number = number + 1
+      end
+    end, string.dump(M._touch), table.concat(names, "\0", first, last), first, fds.write)
+    if ok and thread then asking[#asking + 1] = thread end
+    return ok and thread ~= nil
+  end
+
+  -- without a thread there is no telling: go on as if everything did
+  if not fds or not ask(1, #names) then
+    for _, name in ipairs(names) do
+      answered[name] = true
+    end
+    return answered
+  end
+  local started = uv.hrtime()
+  local together = true
+  while open > 0 do
+    local said = uv.fs_read(fds.read, 64) -- nil: nothing there yet
+    for i = 1, #(said or "") do
+      local name = names[said:byte(i)]
+      if not answered[name] then
+        answered[name] = true
+        open = open - 1
+      end
+    end
+    local passed = (uv.hrtime() - started) / 1e6
+    if open > 0 and passed >= ms then break end
+    if open > 0 and together and passed >= TOGETHER_MS then
+      -- one that is silent holds up those behind it
+      together = false
+      for number, name in ipairs(names) do
+        if not answered[name] then ask(number, number) end
+      end
+    end
+    if open > 0 then uv.sleep(1) end
+  end
+  -- The pipe stays open when somebody may still write to it: its number could be another file by then.
+  if together and open == 0 then
+    uv.fs_close(fds.read)
+    uv.fs_close(fds.write)
+  end
+  return answered
 end
 
 return M
