@@ -214,29 +214,18 @@ require("filetree").setup({
 
 ## Remapping keys
 
-Use the top-level `keymaps` table to rename or disable any key globally across all features:
-
-```lua
-require("filetree").setup({
-  keymaps = {
-    -- rename
-    ["gs"]   = "<leader>gs",   -- live_search: gs → <leader>gs
-    -- disable
-    ["<leader>mc"] = false,     -- marks.keymap_clear: disabled
-  },
-  features = { ... },
-})
-```
-
-The remap runs after all feature configs are merged, so it overrides both defaults
-and any per-feature overrides the user has set.
-
-To remap a single feature only, set it directly in the feature config:
+The top-level `keymaps` table translates key names: `["gs"] = "<leader>gs"`
+moves whatever is configured as `gs`, `["<leader>mc"] = false` drops it. It only
+sees keys that are written in the config: the ones you set under `features`
+yourself, and `cwd_mode`'s two. **A feature's built-in default key is not
+touched**, so set that key in the feature's own field:
 
 ```lua
 require("filetree").setup({
   features = {
-    live_search = { enabled = true, keymap = "<leader>gs" },
+    live_search = { keymap = "<leader>gs" },  -- default gs
+    marks       = { keymap_clear = false },   -- default <leader>mc
+    preview     = { keymap = "<leader>pv" },  -- default <Tab>
   },
 })
 ```

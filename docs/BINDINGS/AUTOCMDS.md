@@ -18,9 +18,9 @@ filetree.nvim creates autocmds in two categories:
 
 | Feature | Event(s) | Trigger | Disable |
 |---------|---------|---------|---------|
-| `auto_reveal` | `BufEnter`, `WinEnter` | Reveal current file in tree on buffer switch, and on entering the tree window (`sync_on_enter`) | `enabled = false` or `autocmds = { auto_reveal = false }` |
-| `cwd_sync` | `BufEnter`, `DirChanged` | Sync Vim cwd to current node's directory | `enabled = false` or `autocmds = { cwd_sync = false }` |
-| `current_hl` | `BufEnter`, `CursorMoved` | Highlight current-file node in tree | `enabled = false` or `autocmds = { current_hl = false }` |
+| `auto_reveal` | `BufEnter`, `WinEnter` | Reveal current file in tree on buffer switch, and on entering the tree window (`sync_on_enter`) | `enabled = false` |
+| `cwd_sync` | `BufEnter`, `DirChanged` | Sync Vim cwd to current node's directory | `enabled = false` |
+| `current_hl` | `BufEnter`, `CursorMoved` | Highlight current-file node in tree | `enabled = false` |
 | `cursor_hide` | `BufEnter`, `WinEnter`, `BufLeave`, `WinLeave` | Hide block cursor in tree window; restore on leave | `enabled = false` |
 | `window_style` | tree-attach, `BufWinEnter`, `WinEnter` (statusline); `ColorScheme` (highlights_isolate) | Blank statusline (on by default) / isolate tree highlights (opt-in) in tree windows | `enabled = false` or `statusline = false` / `highlights_isolate = false` |
 | `preview` | `BufLeave`, `WinLeave`, `CursorMoved` | Auto-close preview float on leave; live-update on cursor move | `enabled = false` |
@@ -64,23 +64,9 @@ filetree.nvim creates autocmds in two categories:
 
 ## Disabling autocmds
 
-### Disable a specific feature's behavioral autocmds
-
-Use the top-level `autocmds` table — this sets `autocmds_enabled = false` in
-the feature config, which behavioral features check before creating their
-autocmds:
-
-```lua
-require("filetree").setup({
-  autocmds = {
-    auto_reveal = false,   -- no auto-reveal on BufEnter
-    cwd_sync    = false,   -- no cwd tracking
-  },
-  features = {
-    auto_reveal = { enabled = true },  -- feature still active, just no autocmd
-  },
-})
-```
+The top-level `autocmds` table (`autocmds = { auto_reveal = false }`) is
+accepted, but no feature reads what it sets, so it has no effect. Disable the
+feature itself instead.
 
 ### Disable an entire feature
 

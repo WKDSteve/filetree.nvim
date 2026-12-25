@@ -20,12 +20,18 @@ individual tree keys carry a `desc` so which-key shows them out of the box.
 
 ## Remap filetree feature keys:
 
+The top-level `keymaps` table translates key names: `["gs"] = "<leader>gs"`
+moves whatever is configured as `gs`, `["<leader>mc"] = false` drops it. It only
+sees keys that are written in the config: the ones you set under `features`
+yourself, and `cwd_mode`'s two. **A feature's built-in default key is not
+touched**, so set that key in the feature's own field:
+
 ```lua
 require("filetree").setup({
-  keymaps = {
-    ["gs"]    = "<leader>gs",   -- rename live_search key
-    ["<leader>mc"] = false,     -- disable marks clear
-    ["<Tab>"] = "<leader>pv",   -- move preview to <leader>pv
+  features = {
+    live_search = { keymap = "<leader>gs" },  -- default gs
+    marks       = { keymap_clear = false },   -- default <leader>mc
+    preview     = { keymap = "<leader>pv" },  -- default <Tab>
   },
 })
 ```
