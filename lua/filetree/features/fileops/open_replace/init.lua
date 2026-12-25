@@ -254,7 +254,7 @@ function M.open_swap()
 
   -- Already the file in question: focus it and stop, rather than reload it and
   -- delete the buffer we just opened.
-  if vim.api.nvim_buf_get_name(old) == vim.fn.fnamemodify(path, ":p") then
+  if require("filetree.util.buffer").find_by_path(vim.fn.fnamemodify(path, ":p")) == old then
     vim.api.nvim_set_current_win(win)
     maybe_close_tree(_cfg.swap_close_tree == true)
     return
