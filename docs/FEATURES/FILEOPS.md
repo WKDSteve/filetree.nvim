@@ -562,12 +562,13 @@ Trash Test.md: 2 assets
   Back
 ```
 
-`<CR>` (or a double click) ticks or unticks an asset and takes the action of the
+`<CR>` (or a double click on the row) ticks or unticks an asset and takes the action of the
 two last rows; `j`/`k` move. A kept asset is only shown: the cursor passes over
 it. With nothing ticked the row reads **Trash file only**. **Back**, `<Esc>` and
-`q` lead back to the delete dialog with nothing deleted; closing the window
-cancels the delete. The list takes no key for half a second after it opens, so
-that typing ahead does not answer it. With `mode = "permanent"` it says **Delete
+`q` lead back to the delete dialog with nothing deleted; closing the window, or
+leaving it for another one, cancels the delete. The list takes no key for half a
+second after it opens, so that typing ahead does not answer it, and it is laid
+out again when the editor is resized. With `mode = "permanent"` it says **Delete
 permanently** and then wants `delete` typed. A ticked asset is compared with what
 was checked once more right before it goes. `on_delete = "auto"` shows no list.
 

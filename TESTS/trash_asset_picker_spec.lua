@@ -406,6 +406,102 @@ t.eq(
   { false, false, true }
 )
 
+local function left(name)
+  return {
+    there(name .. "/Test.md"),
+    there(name .. "/assets/a.png"),
+    there(name .. "/assets/b.png"),
+  }
+end
+lua([[_G.configure("trash", "ask")]])
+
+-- ── left for another window: a cancel ─────────────────────────────────────────
+project("away")
+open_list("away")
+past_grace()
+on("Trash file")
+lua("vim.api.nvim_set_current_win(_G.tree)")
+vim.wait(300)
+t.eq(
+  "leaving the list closes it and deletes nothing",
+  { lua("return _G.floats()"), left("away") },
+  { 0, { true, true, true } }
+)
+
+-- ── a double click counts on a row of the list only ───────────────────────────
+lua("vim.o.mouse = 'a'; vim.o.laststatus = 2")
+local function double_click(row, col)
+  vim.wait(600) -- not the third click of the last one
+  for _ = 1, 2 do
+    vim.rpcrequest(child, "nvim_input_mouse", "left", "press", "", 0, row, col)
+    vim.rpcrequest(child, "nvim_input_mouse", "left", "release", "", 0, row, col)
+  end
+  vim.wait(300)
+end
+project("mouse")
+open_list("mouse")
+past_grace()
+on("Trash file")
+local at = lua("return vim.api.nvim_win_get_config(0)")
+for _, spot in ipairs({
+  { "the command line", 29, 0 },
+  { "the status line", 28, 5 },
+  { "the border", at.row, at.col + 3 },
+}) do
+  double_click(spot[2], spot[3])
+  t.eq(
+    "double click on " .. spot[1] .. " with the cursor on the confirm row: nothing",
+    { lua("return _G.list_open()"), left("mouse") },
+    { true, { true, true, true } }
+  )
+end
+double_click(at.row + 2, at.col + 4)
+t.eq("double click on an asset unticks it", lua("return _G.here()"), "  [ ] assets/b.png")
+double_click(at.row + 4, at.col + 4)
+deleted()
+t.eq("double click on the confirm row takes it", left("mouse"), { false, false, true })
+
+-- ── resized while open ────────────────────────────────────────────────────────
+local long = string.rep("n", 70)
+project("resize", { long .. "-one.png", long .. "-two.png", "a.png" })
+open_list("resize")
+past_grace()
+keys("j<CR>") -- the second long one unticked
+keys("j")
+t.eq("on the third asset", lua("return _G.here()"), "  [x] assets/a.png")
+vim.rpcrequest(child, "nvim_ui_try_resize", 44, 24)
+vim.wait(300)
+t.eq(
+  "narrower: no line is wider than the window",
+  lua([[local width, out = vim.api.nvim_win_get_width(0), 0
+    for _, l in ipairs(_G.lines()) do
+      if vim.fn.strdisplaywidth(l) > width then out = out + 1 end
+    end
+    return out]]),
+  0
+)
+t.eq(
+  "... both endings can be read",
+  lua([[local joined = _G.text():gsub("\n%s+", "")
+    return { joined:find("-one.png", 1, true) ~= nil, joined:find("-two.png", 1, true) ~= nil }]]),
+  { true, true }
+)
+t.eq("... the cursor stayed on its row", lua("return _G.here()"), "  [x] assets/a.png")
+keys("<CR>")
+t.eq("... and <CR> takes that row", lua("return _G.here()"), "  [ ] assets/a.png")
+keys("<CR>")
+on("Trash file")
+t.eq("... the ticks are kept", lua("return _G.here()"), "  Trash file + 2 asset(s)")
+keys("<CR>")
+deleted()
+t.eq("... and only the ticked ones go", {
+  there("resize/assets/" .. long .. "-one.png"),
+  there("resize/assets/" .. long .. "-two.png"),
+  there("resize/assets/a.png"),
+}, { false, true, false })
+vim.rpcrequest(child, "nvim_ui_try_resize", 110, 30)
+vim.wait(200)
+
 -- ── names and long lists (the list alone, nothing is deleted) ─────────────────
 lua([[
   local picker = require("filetree.features.fileops.trash.asset_picker")

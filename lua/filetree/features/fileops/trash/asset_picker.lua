@@ -13,10 +13,13 @@
 --- the cursor passes over it (a page at a time where there are more kept rows than the window holds) and `<CR>` does
 --- nothing there. The list comes when a search and a dialog are done, under hands that may still be typing: for
 --- `M.GRACE_MS` after it opens none of its keys is taken. `<Esc>`, `q` and "Back" lead back; a window that is closed
---- from outside is a cancel. Exactly one of the three callbacks is called, once.
+--- from outside or left is a cancel, as for the dialogs: what the list says was found then, and may not hold later.
+--- A double click counts on a row of the list only. A resized editor gets the list laid out again, so that no name
+--- is cut off. Exactly one of the three callbacks is called, once.
 
 local surface = require("ui.kit.surface")
 local theme = require("ui.kit.theme")
+local au = require("filetree.util.autocmd")
 local ftpath = require("filetree.util.path")
 local one_line = require("filetree.util.one_line")
 
@@ -173,19 +176,28 @@ function M.open(opts)
     #opts.assets == 1 and "" or "s"
   )
 
-  local max_width = math.max(20, vim.o.columns - 8)
-  local lines, row_at = layout(rows, max_width, opts.permanent)
-  local width = vim.fn.strdisplaywidth(title)
-  for _, line in ipairs(lines) do
-    width = math.max(width, vim.fn.strdisplaywidth(line))
+  local max_width ---@type integer
+  local lines ---@type string[]
+  local row_at ---@type integer[]
+  ---Lay the rows out for the editor as it is now.
+  ---@return integer width  of the window
+  local function lay_out()
+    max_width = math.max(20, vim.o.columns - 8)
+    lines, row_at = layout(rows, max_width, opts.permanent)
+    local width = vim.fn.strdisplaywidth(title)
+    for _, line in ipairs(lines) do
+      width = math.max(width, vim.fn.strdisplaywidth(line))
+    end
+    return math.min(width + 2, max_width + 2)
   end
+  local width = lay_out()
 
   local surf = surface.open({
     modal = true,
     lines = lines,
     title = title,
     relative = "editor",
-    width = math.min(width + 2, max_width + 2),
+    width = width,
     height = #lines,
     enter = true,
     filetype = "filetree-asset-picker",
@@ -238,14 +250,50 @@ function M.open(opts)
     callback(...)
   end
 
+  ---The editor was resized: the window would be clipped, and a long name with it.
+  local function resize()
+    if done or not surf:is_valid() then return end
+    local at = row_at[api.nvim_win_get_cursor(surf.winid)[1]]
+    local wanted = lay_out()
+    surf:set_lines(lines)
+    local height = math.max(1, math.min(#lines, vim.o.lines - 4))
+    api.nvim_win_set_config(surf.winid, {
+      relative = "editor",
+      width = wanted,
+      height = height,
+      row = math.max(0, math.floor((vim.o.lines - height) / 2 - 1)),
+      col = math.max(0, math.floor((vim.o.columns - wanted) / 2)),
+    })
+    paint()
+    api.nvim_win_call(surf.winid, function()
+      vim.fn.winrestview({ topline = 1 })
+    end)
+    to_line(rows[at].first, rows[at].last)
+  end
+
+  local group = au.group("filetree_asset_picker_" .. surf.winid, true)
+  au.create("VimResized", resize, { group = group, record = false })
+  -- Left open behind another window it could be answered at any time, about files that have changed since.
+  au.create("WinLeave", function()
+    if done then return end
+    done = true
+    -- later: no window may be closed from within this event
+    vim.schedule(function()
+      surf:close()
+      opts.on_cancel()
+    end)
+  end, { group = group, buffer = surf.bufnr, record = false })
+
   -- `:q`, `<C-w>c`, or another float taking its place
   surf:on_close(function()
+    au.del_group(group)
     if done then return end
     done = true
     vim.schedule(opts.on_cancel)
   end)
 
   local function activate()
+    if done then return end
     local row = rows[row_at[api.nvim_win_get_cursor(surf.winid)[1]]]
     if row.kind == "asset" then
       row.checked = not row.checked
@@ -291,7 +339,15 @@ function M.open(opts)
       end, { buffer = surf.bufnr, nowait = true, silent = true })
     end
   end
-  map({ "<CR>", "<kEnter>", "<2-LeftMouse>" }, activate)
+  map({ "<CR>", "<kEnter>" }, activate)
+  -- A mapping for the mouse is looked up in the current buffer, wherever the click lands: a double click on the
+  -- status line, the command line or the border must not take the row under the cursor.
+  map({ "<2-LeftMouse>" }, function()
+    local click = vim.fn.getmousepos()
+    if click.winid ~= surf.winid or click.line < 1 then return end
+    api.nvim_win_set_cursor(surf.winid, { click.line, 0 })
+    activate()
+  end)
   map({ "<Esc>", "q", "<RightMouse>" }, function()
     finish(opts.on_back)
   end)

@@ -1685,7 +1685,8 @@ without any dangling link, when assets would go with the file
 (Cascade-delete-assets); Inspect first then lists them: `<CR>` ticks or
 unticks an asset and takes the action of the last two rows (Trash file + n
 asset(s), Back), `<Esc>` leads back with nothing deleted, and the list takes
-no key for half a second after it opens. With `mode = "permanent"` it says
+no key for half a second after it opens. Leaving its window cancels the
+delete. With `mode = "permanent"` it says
 Delete permanently and wants `delete` typed. Undoing such a delete with `U`
 restores the `REF!` markers along with the file. See References. For a large
 batch, the reference rewrite can still be in flight when `U` fires — undo
