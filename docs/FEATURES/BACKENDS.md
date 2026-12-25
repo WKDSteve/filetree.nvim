@@ -128,7 +128,8 @@ sequenceDiagram
   Elsewhere with the [helper process](#the-helper-process): one watch of the
   helper per root, so closed folders and folders made later are followed too
   (all but `.git` and what an ignore file names; of those, the ones the tree has
-  read).
+  read). While lib.nvim still checks the program (once per session), a folder
+  is on a handle of its own and goes over to the helper once that runs.
   Views of the same root share them; they close with the last window that shows
   the tree, and a tree that is opened again catches up in the background.
 - **One read per folder.** At most one read of a folder runs; changes that

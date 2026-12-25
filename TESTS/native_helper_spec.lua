@@ -6,7 +6,8 @@
 -- everything; on Linux its watch follows a closed folder and a folder made later, costs no inotify
 -- watch for an ignored folder and still follows one the tree reads; a helper that ends
 -- hands an open listing to the next tier without a path twice, says so once, and its watches go back
--- to libuv handles.
+-- to libuv handles. While lib.nvim still checks the program (`--version`), the listing, a folder's
+-- size and the watch do without it, and the watch goes over to it once it runs.
 --
 --   nvim --clean --headless -u NONE -l TESTS/native_helper_spec.lua
 --
@@ -216,6 +217,107 @@ else
 
   eq("the deep listing names the helper as its tier", (deep.tier()), "helper")
   local by_lua = listing("lua")
+
+  -- what the tree asks while the program is still being checked. The check is made slow with a
+  -- stand-in (Neovim running a script, so it works without a shell): it waits, then asks the program.
+  do
+    local slow = vim.fn.tempname() .. ".lua"
+    vim.fn.writefile({
+      "vim.uv.sleep(500)",
+      "local answer = vim.system({ arg[1], '--version' }, { text = true }):wait()",
+      "io.stdout:write(answer.stdout or '')",
+    }, slow)
+    local real_command, asked = client._command, 0
+    ---@diagnostic disable-next-line: duplicate-set-field
+    client._command = function(program)
+      asked = asked + 1
+      -- the first call is the `--version` check, the next one the start of the helper itself
+      if asked == 1 then return { vim.v.progpath, "--clean", "--headless", "-l", slow, program } end
+      return real_command(program)
+    end
+    helper.configure(exe)
+    local native_recursive = watch.native_recursive
+    watch.native_recursive = false
+    local reported = {}
+    local unsubscribe = watch.subscribe(function(dirs)
+      for _, changed in ipairs(dirs) do
+        reported[changed] = true
+      end
+    end)
+
+    -- the size: a process of its own, as without the helper (a stand-in, no `du` is started)
+    local live_procs = require("filetree.util.live_procs")
+    local real_spawn = live_procs.spawn
+    local spawned = 0
+    ---@diagnostic disable-next-line: duplicate-set-field
+    live_procs.spawn = function(_, _, done)
+      spawned = spawned + 1
+      local out = vim.fn.has("win32") == 1 and "4096" or "4\tdir"
+      done({ code = 0, signal = 0, stdout = out })
+    end
+
+    local found, done = {}, nil
+    deep.files(dir, function(batch)
+      vim.list_extend(found, batch)
+    end, function(success)
+      done = success
+    end)
+    local bytes
+    require("filetree.features.ui.size_info")._query_dir_size(dir, function(b)
+      bytes = b
+    end)
+    local unwatch = watch.watch(dir)
+    local unwatch_sub = watch.watch(dir .. "/d01")
+    local state = helper.state()
+    eq("asked during the check: the helper is not there yet", { state.checking, state.running }, {
+      true,
+      false,
+    })
+    eq("... a folder below the root that is read gets its own watch", watch.count(), 2)
+    eq("... and one that is not read counts as not followed", watch.covers(dir .. "/d02"), false)
+
+    vim.wait(30000, function()
+      return done ~= nil and bytes ~= nil and helper.state().running
+    end, 5)
+    live_procs.spawn = real_spawn
+    eq("... the search lists everything without it", { done, #found }, { true, #by_lua })
+    eq("... the folder size comes from a process", { bytes, spawned }, { 4096, 1 })
+    local root_entry = function()
+      for _, entry in ipairs(watch.state().watchers) do
+        if entry.dir == dir then return entry end
+      end
+    end
+    vim.wait(10000, function()
+      return root_entry().helper == true
+    end, 10)
+    eq(
+      "once the helper runs, it takes the watch over: " .. vim.inspect(helper.state()),
+      root_entry().helper,
+      true
+    )
+    settle(400)
+    for changed in pairs(reported) do
+      reported[changed] = nil
+    end
+    mkfile("d01/during_check.txt")
+    mkfile("closed/deeper/during_check.txt")
+    vim.wait(3000, function()
+      return reported[dir .. "/d01"] and reported[dir .. "/closed/deeper"]
+    end, 20)
+    ok("... a change in the read subfolder is reported", reported[dir .. "/d01"])
+    ok("... and one in a closed folder", reported[dir .. "/closed/deeper"])
+
+    unwatch_sub()
+    unwatch()
+    eq("... both watches are given back", watch.count(), 0)
+    unsubscribe()
+    watch.stop_all()
+    watch.native_recursive = native_recursive
+    client._command = real_command
+    vim.fn.delete(slow)
+    vim.fn.delete(dir .. "/d01/during_check.txt")
+    vim.fn.delete(dir .. "/closed/deeper/during_check.txt")
+  end
 
   -- from here on the helper itself is under test: it has to run before it is asked
   helper.configure(exe)

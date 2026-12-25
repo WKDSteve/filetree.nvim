@@ -14,6 +14,9 @@
 ---   watched here is named to it (`follow`) and followed whatever the rules say. A helper that ends leaves each of its watches to a libuv
 ---   handle on the same folder (and reports that folder, so that it is read again); the folders below
 ---   it are followed again when they are read again
+--- - The helper takes no request while lib.nvim still checks the program (`--version`, once per
+---   session). A watch asked then gets a libuv handle, which covers its folder alone, and goes over to
+---   the helper as soon as that runs
 --- - Group events by the folder whose listing changed, wait for a short quiet, tell the subscribers
 ---   and fire `User FiletreeFsChanged` (`data.dirs`)
 --- - Quarantine: a folder with an event storm is reported once, after it went quiet
@@ -70,6 +73,10 @@ local options = { debounce_ms = 100, storm = 200, quiet_ms = 2000 }
 local watchers = {}
 ---@type table<string, integer>  folder closed by release() -> the references still held on it
 local released = {}
+---@type table<string, true>  folders on a libuv handle only because the helper was still being checked
+local waiting = {}
+---@type uv_timer_t|nil  looks for the end of that check
+local waiting_timer = nil
 ---@type table<string, table<string, true>>  folder the helper watches -> the folders below it named to the helper
 local followed = {}
 ---@type table<integer, fun(dirs: string[])>
@@ -261,6 +268,62 @@ local function open_helper(dir)
   return entry
 end
 
+---Does the watch `entry` see what lies below its folder? A handle does where libuv watches
+---recursively, a watch of the helper everywhere. Asked per watch: with the helper in use a folder can
+---still be on a plain handle (opened while the program was checked).
+---@param entry Filetree.Fs.Watch.Entry
+---@return boolean
+local function deep(entry)
+  return M.native_recursive or entry.helper ~= nil
+end
+
+local function stop_waiting()
+  waiting = {}
+  if not waiting_timer then return end
+  waiting_timer:stop()
+  if not waiting_timer:is_closing() then waiting_timer:close() end
+  waiting_timer = nil
+end
+
+---The check of the program is over: the folders that wait for it go over to the helper's watch.
+local function take_over()
+  local state = require("filetree.native.fs.helper").state()
+  if state.checking then return end
+  local dirs = vim.tbl_keys(waiting)
+  stop_waiting()
+  if not state.running or not by_helper() then return end
+  -- outermost first: a folder below one the helper watches by then keeps its handle
+  table.sort(dirs)
+  for _, dir in ipairs(dirs) do
+    local old = watchers[dir]
+    local covered = false
+    for watched, entry in pairs(watchers) do
+      if watched ~= dir and entry.helper and list.inside(watched, dir) then covered = true end
+    end
+    if old and old.handle and not covered then
+      local entry = open_helper(dir)
+      if entry then
+        entry.refs = old.refs
+        watchers[dir] = entry
+        pcall(old.handle.stop, old.handle)
+        if not old.handle:is_closing() then pcall(old.handle.close, old.handle) end
+      end
+    end
+  end
+end
+
+---@param dir string
+local function wait_for_helper(dir)
+  waiting[dir] = true
+  if waiting_timer then return end
+  waiting_timer = assert(uv.new_timer())
+  waiting_timer:start(100, 100, function()
+    vim.schedule(function()
+      if waiting_timer then take_over() end
+    end)
+  end)
+end
+
 ---@param dir string
 ---@return Filetree.Fs.Watch.Entry|nil entry
 ---@return string|nil err
@@ -268,6 +331,7 @@ local function open(dir)
   if by_helper() then
     local entry = open_helper(dir)
     if entry then return entry, nil end
+    if require("filetree.native.fs.helper").state().checking then wait_for_helper(dir) end
   end
   -- no watch of the helper: nothing to name to it when this folder is opened again
   followed[dir] = nil
@@ -329,7 +393,7 @@ end
 function M.watch(dir)
   if M.recursive then
     for watched, above in pairs(watchers) do
-      if watched ~= dir and list.inside(watched, dir) then
+      if watched ~= dir and deep(above) and list.inside(watched, dir) then
         if above.helper then
           -- The helper leaves out what an ignore file names. Somebody reads this folder: it is
           -- followed all the same (nothing when the helper watches it already).
@@ -393,8 +457,8 @@ end
 function M.covers(dir)
   if watchers[dir] then return true end
   if M.recursive then
-    for watched in pairs(watchers) do
-      if list.inside(watched, dir) then return true end
+    for watched, entry in pairs(watchers) do
+      if deep(entry) and list.inside(watched, dir) then return true end
     end
   end
   return false
@@ -493,6 +557,7 @@ function M.stop_all()
     close(dir)
   end
   dirty, traffic, released, followed = {}, {}, {}, {}
+  stop_waiting()
   helper_failed = nil
   if timer then
     timer:stop()
