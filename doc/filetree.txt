@@ -3331,10 +3331,11 @@ The helper process of the own tree                    *filetree-native-helper*
   })
 <
   "auto" (the default) uses `stdpath("data")/filetree-helper/filetree-helper`
-  (`.exe` on Windows) when it is there, and nothing on a machine with
-  `NVIM_MACHINE_ROLE=workstation`. `false` never starts it. A path uses
-  exactly that program. A helper that ends or cannot start is not started
-  again in the session: the Lua tiers take over and it is said once.
+  (`.exe` on Windows) when it is there. `false` never starts it. A path uses
+  exactly that program. On a machine with `NVIM_MACHINE_ROLE=workstation` no
+  program is used at all, a path is refused too (reported once). A helper that
+  ends or cannot start is not started again in the session: the Lua tiers take
+  over and it is said once.
 
   Getting the program, e.g. as the build step of lazy.nvim: >lua
   build = function() assert(require("filetree.native.fs.helper").build()) end

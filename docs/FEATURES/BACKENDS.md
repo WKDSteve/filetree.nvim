@@ -205,9 +205,10 @@ native = { fs = { helper = "auto" } }  -- "auto" | false | "/path/to/filetree-he
 
 - **`"auto"`** (default) uses `stdpath("data")/filetree-helper/filetree-helper`
   (`.exe` on Windows) when it is there (`helper/bin/` before 2026-11-18: run
-  `build()` again). **On a machine with `NVIM_MACHINE_ROLE=workstation` it uses
-  nothing**: no native program is started there before an EDR check has cleared
-  it. `false` never starts one; a path uses exactly that program.
+  `build()` again). `false` never starts one; a path uses exactly that program.
+- **On a machine with `NVIM_MACHINE_ROLE=workstation` no program is used at
+  all**: no native program is started there before an EDR check has cleared it.
+  This holds for `"auto"` and for a path alike; a refused path is reported once.
 - **Getting it:** `require("filetree.native.fs.helper").build()`, e.g. as the
   `build` step of the plugin manager, compiles it with cargo when a Rust
   toolchain is there and otherwise downloads the release program (Windows and
