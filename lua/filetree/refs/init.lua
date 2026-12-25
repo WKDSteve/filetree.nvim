@@ -165,7 +165,8 @@ local function resolve_root(path)
 end
 
 ---@param path string
----@param opts? { root?: string }
+---@param opts? { root?: string, cfg?: FiletreeRefsConfig }  `cfg`: for this search, instead of the
+---  configured one
 ---@return FiletreeRefCtx
 local function make_ctx(path, opts)
   return {
@@ -174,7 +175,7 @@ local function make_ctx(path, opts)
     -- otherwise report as "not a directory" and silently disable the
     -- prefix matching every provider needs for a directory move.
     is_dir = vim.fn.isdirectory(path) == 1,
-    cfg = _cfg,
+    cfg = (opts and opts.cfg) or _cfg,
   }
 end
 
@@ -202,7 +203,7 @@ end
 ---Call this the moment the user triggers the action (while the files still
 ---exist), and perform the mutation inside `await`.
 ---@param paths string[]
----@param opts? { op?: "rename"|"move"|"delete"|"copy", mode?: "ask"|"auto"|"off", root?: string }
+---@param opts? { op?: "rename"|"move"|"delete"|"copy", mode?: "ask"|"auto"|"off", root?: string, cfg?: FiletreeRefsConfig }
 ---@return { await: fun(cb: fun(result: FiletreeRefScanResult)) }
 function M.prefetch(paths, opts)
   opts = opts or {}
