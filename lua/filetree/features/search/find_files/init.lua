@@ -86,7 +86,7 @@ local _adapter = nil
 ---@param root string?
 ---@param cb fun(root: string)
 local function with_root(root, cb)
-  local node = _adapter and _adapter.get_current_node()
+  local node = not root and _adapter and _adapter.get_current_node() or nil
   -- util.root asks cwd_mode's held root first: without that, a locked session searching from a
   -- buffer that belongs to another project would find files in that other project.
   require("filetree.util.root").for_search(root, node, cb)

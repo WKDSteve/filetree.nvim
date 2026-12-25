@@ -107,7 +107,7 @@ local _adapter = nil
 ---@param dir string?
 ---@param cb fun(dir: string)
 local function with_dir(dir, cb)
-  local node = _adapter and _adapter.get_current_node()
+  local node = not dir and _adapter and _adapter.get_current_node() or nil
   require("filetree.util.root").for_search(dir, node, cb)
 end
 
