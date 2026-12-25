@@ -1155,7 +1155,9 @@ local function run_review_fixes()
   scan.candidates = real_candidates
   check(
     "fix: an incomplete search offers nothing for deletion",
-    picked == nil and notes[#notes] and notes[#notes]:find("cut short", 1, true) ~= nil,
+    picked == nil
+      and notes[#notes]
+      and notes[#notes]:find("nothing is offered for deletion", 1, true) ~= nil,
     notes[#notes]
   )
 
