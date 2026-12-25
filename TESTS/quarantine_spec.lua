@@ -123,6 +123,24 @@ without_quarantine(function()
   )
 end)
 
+-- a non-empty list is not a session store, whether found on loading or left by someone else later
+local loaded_list = '["/a","/b"]'
+write(store, loaded_list)
+session.setup(cfg, adapter)
+session.save()
+check(
+  "session: a list found on loading is copied aside",
+  read(store .. ".corrupt.3") == loaded_list
+)
+check("session: and the store is a map again", (read(store) or ""):sub(1, 1) == "{", read(store))
+local later_list = '[{"adapter":"stub"}]'
+write(store, later_list)
+session.save()
+check("session: a list met on saving is copied aside", read(store .. ".corrupt.4") == later_list)
+write(store, "[]")
+session.save()
+check("session: an empty list holds nothing to copy", read(store .. ".corrupt.5") == nil)
+
 -- Template order -----------------------------------------------------------------------------
 local templates = require("filetree.features.fileops.create_from_template")
 local tdir = data_dir .. "/templates"
