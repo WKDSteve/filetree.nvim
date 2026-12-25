@@ -29,13 +29,22 @@
 
 local M = {}
 
----The authoritative root for `path`.
----@param path string?  File or directory to resolve for. Defaults to the current buffer's file, then the cwd.
----@return string
-function M.find(path)
-  local registry = require("filetree.features")
+local notify = require("filetree.util.notify").create("[filetree]")
 
-  local mode = registry.require("cwd_mode")
+---@param path string?
+---@return string
+local function target_of(path)
+  local target = path
+  if not target or target == "" then target = vim.api.nvim_buf_get_name(0) end
+  if not target or target == "" then target = vim.fn.getcwd() end
+  return target
+end
+
+---What cwd_mode says about `target`: its held root, else its marker walk. nil: it has no say.
+---@param target string
+---@return string?
+local function from_mode(target)
+  local mode = require("filetree.features").require("cwd_mode")
   if mode and type(mode.pinned) == "function" then
     -- `pinned()` rather than `root()`: root() falls back to the cwd, which
     -- would swallow the marker walks below in follow mode.
@@ -43,22 +52,67 @@ function M.find(path)
     if ok and held and held ~= "" then return held end
   end
 
-  local target = path
-  if not target or target == "" then target = vim.api.nvim_buf_get_name(0) end
-  if not target or target == "" then target = vim.fn.getcwd() end
-
   if mode and type(mode.resolve) == "function" then
     local ok, root = pcall(mode.resolve, target)
     if ok and root and root ~= "" then return root end
   end
+end
 
-  local ok_pr, pr = registry.load("project_root")
+---The authoritative root for `path`.
+---@param path string?  File or directory to resolve for. Defaults to the current buffer's file, then the cwd.
+---@return string
+function M.find(path)
+  local target = target_of(path)
+  local held = from_mode(target)
+  if held then return held end
+
+  local ok_pr, pr = require("filetree.features").load("project_root")
   if ok_pr and pr and type(pr.find) == "function" then
     local ok, root = pcall(pr.find, target)
     if ok and root and root ~= "" then return root end
   end
 
   return vim.fn.getcwd()
+end
+
+-- The newest search that waits for its root; an older one is not started any more.
+local latest = 0
+
+---Run `cb(dir)` with the folder a search is about: `given`, else the folder of `node`, else the root
+---of the current file. In a slow folder that root is not known at once, and a search under the
+---stand-in would miss the rest of the project without a word: `cb` then runs once it is known, or
+---after `project_root.settle` gives up, with a message that names the folder searched.
+---@param given string?
+---@param node FiletreeNode?
+---@param cb fun(dir: string)
+function M.for_search(given, node, cb)
+  latest = latest + 1
+  if given then return cb(given) end
+  if node then
+    return cb(node.type == "directory" and node.path or vim.fn.fnamemodify(node.path, ":h"))
+  end
+
+  local target = target_of(nil)
+  local held = from_mode(target)
+  if held then return cb(held) end
+  local ok, project_root = require("filetree.features").load("project_root")
+  if not ok or not project_root or type(project_root.settle) ~= "function" then
+    return cb(M.find(target))
+  end
+
+  local mine, answered = latest, false
+  project_root.settle({ target }, function(known)
+    answered = true
+    if mine ~= latest then return end
+    local dir = M.find(target)
+    if not known then notify.warn("The project root is not known, searching only " .. dir) end
+    cb(dir)
+  end)
+  if not answered then
+    notify.info(
+      "A folder of this project answers slowly: the search starts once the project is known"
+    )
+  end
 end
 
 return M
