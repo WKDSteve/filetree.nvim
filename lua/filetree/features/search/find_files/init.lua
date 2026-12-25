@@ -81,20 +81,15 @@ local _adapter = nil
 -- ── Root resolution ───────────────────────────────────────────────────────────
 
 ---@internal
----Resolve the search root: the given node's directory, or the project/cwd
----root via `filetree.util.root`.
----@param from_node FiletreeNode?
----@return string
-local function get_root(from_node)
-  if from_node then
-    return from_node.type == "directory" and from_node.path
-      or vim.fn.fnamemodify(from_node.path, ":h")
-  end
-  -- util.root asks cwd_mode's held root first, then falls back to the same
-  -- project_root → getcwd() chain this used to spell out. Without that, a
-  -- locked session searching from a buffer that belongs to another project
-  -- would find files in that other project.
-  return require("filetree.util.root").find()
+---Run `cb` with the search root: `root`, the directory of the current node, or the project/cwd root
+---via `filetree.util.root`, once that is known.
+---@param root string?
+---@param cb fun(root: string)
+local function with_root(root, cb)
+  local node = _adapter and _adapter.get_current_node()
+  -- util.root asks cwd_mode's held root first: without that, a locked session searching from a
+  -- buffer that belongs to another project would find files in that other project.
+  require("filetree.util.root").for_search(root, node, cb)
 end
 
 -- ── Post-select action ────────────────────────────────────────────────────────
@@ -265,12 +260,9 @@ end
 
 -- ── Public API ────────────────────────────────────────────────────────────────
 
----Open the fuzzy finder rooted at `root` (or auto-detected if nil).
----@param root? string
-function M.find(root)
-  local node = _adapter and _adapter.get_current_node()
-  root = root or get_root(node)
-
+---@internal
+---@param root string
+local function search(root)
   local prefer = _cfg.prefer or "auto"
   if prefer == "pickers" then
     via_pickers(root)
@@ -304,20 +296,26 @@ function M.find(root)
   end
 end
 
+---Open the fuzzy finder rooted at `root` (or auto-detected if nil).
+---@param root? string
+function M.find(root)
+  with_root(root, search)
+end
+
 ---Force pickers.nvim specifically, regardless of the configured `prefer` backend.
 ---@param root? string
 function M.find_pickers(root)
-  local node = _adapter and _adapter.get_current_node()
-  root = root or get_root(node)
-  if not via_pickers(root) then notify.warn("pickers.nvim not available") end
+  with_root(root, function(dir)
+    if not via_pickers(dir) then notify.warn("pickers.nvim not available") end
+  end)
 end
 
 ---Force telescope specifically, regardless of the configured `prefer` backend.
 ---@param root? string
 function M.find_telescope(root)
-  local node = _adapter and _adapter.get_current_node()
-  root = root or get_root(node)
-  if not via_telescope(root) then notify.warn("telescope.nvim not available") end
+  with_root(root, function(dir)
+    if not via_telescope(dir) then notify.warn("telescope.nvim not available") end
+  end)
 end
 
 -- ── Directories ───────────────────────────────────────────────────────────────
@@ -357,10 +355,9 @@ end
 ---Pick a directory below the search root (neo-tree's `fuzzy_finder_directory`) and
 ---reveal it in the tree. The list is shown through the selection prompt (`ui.kit`), the
 ---same one every other prompt of the tree uses.
----@param root? string
-function M.find_dirs(root)
-  local node = _adapter and _adapter.get_current_node()
-  root = root or get_root(node)
+---@internal
+---@param root string
+local function search_dirs(root)
   local dirs, truncated = M.collect_dirs(root, _cfg.hidden == true, 10000)
   if #dirs == 0 then
     notify.warn("No directories found in: " .. root)
@@ -378,6 +375,11 @@ function M.find_dirs(root)
       pcall(_adapter.open_reveal, path, 0)
     end
   end)
+end
+
+---@param root? string
+function M.find_dirs(root)
+  with_root(root, search_dirs)
 end
 
 -- ── Setup ─────────────────────────────────────────────────────────────────────
