@@ -24,7 +24,9 @@ local M = {}
 ---@return string
 local function label_of(path, root)
   local prefix = list.join(root, "")
-  if path:sub(1, #prefix) == prefix and #path > #prefix then return path:sub(#prefix + 1) end
+  -- the name of a buffer has its folder resolved, the root is spelled as it was given
+  local here = require("filetree.util.path").in_root(path, root)
+  if here:sub(1, #prefix) == prefix and #here > #prefix then return here:sub(#prefix + 1) end
   return (vim.fn.fnamemodify(path, ":~"):gsub("\\", "/"))
 end
 
