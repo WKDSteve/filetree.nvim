@@ -12,7 +12,8 @@
 --
 -- The program: $FILETREE_HELPER_TEST, else helper/target/release/ of this repository or the installed one
 -- (`cargo build --release --manifest-path helper/Cargo.toml`). Without one the cases that need it say
--- n/a; the CI builds it on every system.
+-- n/a; the CI builds it on every system. On the workstation (NVIM_MACHINE_ROLE) no program is started,
+-- so those cases say n/a there; the cases about which program is used set the role themselves.
 
 local this = debug.getinfo(1, "S").source:sub(2)
 local root = vim.fn.fnamemodify(this, ":p:h:h")
@@ -65,8 +66,13 @@ local deep = require("filetree.native.fs.deep")
 local watch = require("filetree.native.fs.watch")
 local helper = require("filetree.native.fs.helper")
 
+-- The role of this machine, read before the cases below set their own.
+local machine_role = vim.env.NVIM_MACHINE_ROLE
+local on_workstation = vim.trim(machine_role or ""):lower() == "workstation"
+
 -- ── which program, and when none ───────────────────────────────────────────────
 do
+  vim.env.NVIM_MACHINE_ROLE = ""
   helper.configure(false)
   local exe, why = helper.find()
   eq("native.fs.helper = false: no program", exe, nil)
@@ -91,7 +97,6 @@ do
   eq("a path that is not there: no program", exe, nil)
   ok("... and it names the path: " .. tostring(why), why and why:find("/no/such", 1, true) ~= nil)
 
-  local role = vim.env.NVIM_MACHINE_ROLE
   vim.env.NVIM_MACHINE_ROLE = "Workstation"
   helper.configure("auto")
   exe, why = helper.find()
@@ -100,7 +105,19 @@ do
   local built, message = helper.build()
   eq("... and build() refuses there", built, false)
   ok("... saying so: " .. message, message:find("workstation", 1, true) ~= nil)
-  vim.env.NVIM_MACHINE_ROLE = role
+  -- a path is refused there too, since lib.nvim reads the role in `lib.nvim.cross.machine_role`
+  if pcall(require, "lib.nvim.cross.machine_role") then
+    helper.configure(this)
+    exe, why = helper.find()
+    eq("a path on the workstation: no program either", exe, nil)
+    ok(
+      "... and it says it refused the path: " .. tostring(why),
+      why and why:find("refused", 1, true) ~= nil and why:find("workstation", 1, true) ~= nil
+    )
+  else
+    na("a path on the workstation", "this lib.nvim still takes an explicit path there")
+  end
+  vim.env.NVIM_MACHINE_ROLE = ""
 
   helper.configure("auto")
   if not uv.fs_stat(helper.default_path()) then
@@ -134,6 +151,7 @@ do
     helper.asset_name({ sysname = "Linux", machine = "armv7l" }),
     nil
   )
+  vim.env.NVIM_MACHINE_ROLE = machine_role
 end
 
 -- ── the program for the rest ───────────────────────────────────────────────────
@@ -153,7 +171,9 @@ end
 local base = list.norm(uv.fs_realpath(vim.fn.tempname():match("^(.*)[/\\]")))
 local dir = ("%s/ft_helper_%d"):format(base, uv.hrtime() % 1e9)
 
-if not exe or not uv.fs_stat(exe) then
+if on_workstation then
+  na("the helper process", "workstation: nothing native is started here")
+elseif not exe or not uv.fs_stat(exe) then
   na(
     "the helper process",
     "no program built (cargo build --release --manifest-path helper/Cargo.toml)"
