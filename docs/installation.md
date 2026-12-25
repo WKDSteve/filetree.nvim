@@ -14,7 +14,7 @@ Optional, each detected at runtime and degrading to nothing when absent:
 | | |
 | --- | --- |
 | `gio` / `trash-put` (Linux), `trash` (macOS) | The trash feature. Without them it still trashes: Linux moves the file into the XDG trash itself, macOS asks Finder, Windows uses the Recycle Bin |
-| `rg` (ripgrep) | Grep-in-dir without telescope or fzf-lua, and a faster reference scan (without it, a capped directory walk) |
+| `rg` (ripgrep) | A faster built-in grep-in-dir (without it plain `grep`) and a faster reference scan (without it, a capped directory walk) |
 | [pdfport.nvim](https://github.com/WKDSteve/pdfport.nvim) | `.pdf` nodes rendered into a buffer |
 | [images.nvim](https://github.com/WKDSteve/images.nvim) | The [image viewer](FEATURES/UI.md#image-viewer) on `<CR>`: zoom, pan, cut-out parts, `gs`/`gy`. It in turn wants a terminal that draws OSC 1337 images (WezTerm, iTerm2, Konsole), **ImageMagick** (`magick`) for zoom/cut/save/copy, `'mouse'` for the wheel and drags, and a current lib.nvim for `gy` (image clipboard) |
 | [pickers.nvim](https://github.com/WKDSteve/pickers.nvim) | `f` (find files) and `gr` (grep) on a node run through it — your engine, your `find` flags, and the picked file is revealed in the tree; otherwise telescope, fzf-lua, mini.pick or a built-in fallback. On by default, opt-out on both ends — see [pickers.nvim integration](configuration.md#pickersnvim-integration) |
