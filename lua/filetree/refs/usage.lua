@@ -122,7 +122,7 @@ end
 ---@param seen table<string, boolean>
 ---@param meta FiletreeRefUsageMeta
 local function verify_file(group, file, out, seen, meta)
-  local lines = scan.lines_of(file)
+  local lines = scan.search_lines(file)
   if not lines then
     -- what is gone (a dangling link, deleted since the search) holds no references
     if not scan.is_gone(file) then miss(meta, meta.unreadable, file) end
@@ -149,6 +149,32 @@ local function verify_file(group, file, out, seen, meta)
             end
           end
         end
+      end
+    end
+  end
+end
+
+---@internal
+---Add the files with unsaved changes to the candidates: a link typed and not saved yet is in no file the
+---search reads (a picture pasted into a note would show as unused).
+---@param files string[]  Candidates, forward slashes.
+---@param exts string[]  Extensions of the provider.
+local function add_unsaved(files, exts)
+  local wanted, listed = {}, {}
+  for _, e in ipairs(exts) do
+    wanted[e:lower()] = true
+  end
+  for _, file in ipairs(files) do
+    listed[file] = true
+  end
+  for _, buf in ipairs(vim.api.nvim_list_bufs()) do
+    local bo = vim.api.nvim_buf_is_loaded(buf) and vim.bo[buf]
+    if bo and bo.modified and (bo.buftype == "" or bo.buftype == "acwrite") then
+      local file = ftpath.slashify(vim.api.nvim_buf_get_name(buf))
+      local ext = file:match("%.([%w_]+)$")
+      if ext and wanted[ext:lower()] and not listed[file] then
+        listed[file] = true
+        files[#files + 1] = file
       end
     end
   end
@@ -198,13 +224,28 @@ end
 
 ---`M.count` over every one of `roots`, merged: a file is unused only when no root finds a reference.
 ---A link that is relative to the root of its package is only resolved under that root, one from
----outside the package only under a wider one. Stops at the first root that leaves the result
+---outside the package only under a wider one. So after the first root (the widest) each one is asked
+---only about the paths under it, if it holds any. Stops at the first root that leaves the result
 ---incomplete or cancelled: nothing can be concluded then.
 ---@param paths string[]
 ---@param roots string[]
 ---@param cb fun(by_path: table<string, FiletreeRefUsage>, meta: FiletreeRefUsageMeta)
 function M.count_all(paths, roots, cb)
   local by_path, meta, seen = nil, nil, {}
+  local keys = {}
+  for _, path in ipairs(paths) do
+    keys[path] = pathutil.key(path)
+  end
+
+  ---@param root string
+  ---@return string[]
+  local function below(root)
+    local prefix = pathutil.key(root) .. "/"
+    local out = vim.tbl_filter(function(path)
+      return keys[path]:sub(1, #prefix) == prefix
+    end, paths)
+    return #out > 0 and out or paths
+  end
 
   ---@param next_path string
   ---@param usage FiletreeRefUsage
@@ -222,7 +263,7 @@ function M.count_all(paths, roots, cb)
   end
 
   local function step(i)
-    M.count(paths, { root = roots[i] }, function(found, m)
+    M.count(i == 1 and paths or below(roots[i]), { root = roots[i] }, function(found, m)
       if not by_path then
         by_path, meta = found, m
         for path, usage in pairs(found) do
@@ -289,6 +330,7 @@ function M.count(paths, opts, cb)
       -- referenced files as unused. (A dead ripgrep falls back to the walk
       -- for every caller, see `filetree.refs.scan`.)
       max_files = math.max((cfg.scan and cfg.scan.max_files) or 0, MIN_WALK_FILES),
+      sweep = true,
     },
   })
 
@@ -324,6 +366,7 @@ function M.count(paths, opts, cb)
 
     scan.candidates(root, group.needles, group.exts, scan_cfg, function(files, incomplete)
       if incomplete then meta.incomplete = true end
+      add_unsaved(files, group.exts)
       local total = #files
       local h = total > CHUNK_SIZE
           and progress.create({ title = "[filetree.refs] " .. group.provider.name })

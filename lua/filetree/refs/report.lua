@@ -385,8 +385,7 @@ end
 ---@param dirs string[]
 ---@param all boolean?
 ---@param root string  The nearest project of the folders.
----@param chain string[]  The marked folders above them (see `delete_scope`).
-local function list_unused(dirs, all, root, chain)
+local function list_unused(dirs, all, root)
   local refs = require("filetree.refs")
   local cfg = refs.config()
   local report_cfg = cfg.report or {}
@@ -415,86 +414,109 @@ local function list_unused(dirs, all, root, chain)
     )
   end
 
-  -- The search only looks under the root. A folder outside it (no project
-  -- marker, `scan.root = "cwd"`, a tree node elsewhere) would show every file
-  -- as unreferenced -- refuse instead of offering them for deletion.
-  -- searched: the widest project first, then every package on the way down to the nearest one
-  local roots = { root }
-  for _, dir in ipairs(chain) do
-    if not vim.tbl_contains(roots, dir) then roots[#roots + 1] = dir end
-  end
-  table.sort(roots, function(a, b)
-    return #a < #b
-  end)
-  local widest = delete_scope.outermost(dirs[1], roots) or root
-  for _, dir in ipairs(dirs) do
-    if not contained(dir, widest) then
-      notify.warn(
-        string.format(
-          "%s is outside the search root %s -- references there would be missed; "
-            .. "nothing is offered for deletion (open it from inside the project, or set refs.scan.root)",
-          ftpath.relative(dir),
-          widest
+  ---@param chain string[]  The marked folders above the files (see `delete_scope`).
+  local function count(chain)
+    -- The search only looks under the root. A folder outside it (no project
+    -- marker, `scan.root = "cwd"`, a tree node elsewhere) would show every file
+    -- as unreferenced -- refuse instead of offering them for deletion.
+    -- searched: the widest project first, then every package on the way down to the files, those below
+    -- the folder that was asked about too
+    local roots = { root }
+    for _, dir in ipairs(chain) do
+      if not vim.tbl_contains(roots, dir) then roots[#roots + 1] = dir end
+    end
+    table.sort(roots, function(a, b)
+      return #a < #b
+    end)
+    local widest = delete_scope.outermost(dirs[1], roots) or root
+    for _, dir in ipairs(dirs) do
+      if not contained(dir, widest) then
+        notify.warn(
+          string.format(
+            "%s is outside the search root %s -- references there would be missed; "
+              .. "nothing is offered for deletion (open it from inside the project, or set refs.scan.root)",
+            ftpath.relative(dir),
+            widest
+          )
         )
-      )
-      return
-    end
-  end
-  usage.count_all(files, roots, function(by_path, meta)
-    -- A partial or blind sweep would call referenced files unused -- never
-    -- offer those for deletion.
-    if meta.cancelled or meta.incomplete then
-      notify.warn(
-        meta.cancelled and "Cancelled -- no result, nothing is offered for deletion"
-          or "The search could not see everything -- nothing is offered for deletion: "
-            .. usage.blind_reason(meta)
-            .. " (searched "
-            .. widest
-            .. ")"
-      )
-      return
-    end
-    if #meta.providers == 0 then
-      notify.warn("No reference provider is enabled (refs.providers) -- cannot tell what is unused")
-      return
-    end
-
-    local entries, shown = {}, {}
-    for _, f in ipairs(files) do
-      if by_path[f] and by_path[f].count == 0 then
-        shown[f] = identity(f)
-        local stat = vim.uv.fs_stat(f)
-        local rel = ftpath.relative(f, root)
-        entries[#entries + 1] = {
-          file = f,
-          line = 1,
-          col = 1,
-          display = rel,
-          label = string.format("%s  (%s)", rel, human_size(stat and stat.size or 0)),
-        }
+        return
       end
     end
+    usage.count_all(files, roots, function(by_path, meta)
+      -- A partial or blind sweep would call referenced files unused -- never
+      -- offer those for deletion.
+      if meta.cancelled or meta.incomplete then
+        notify.warn(
+          meta.cancelled and "Cancelled -- no result, nothing is offered for deletion"
+            or "The search could not see everything -- nothing is offered for deletion: "
+              .. usage.blind_reason(meta)
+              .. " (searched "
+              .. widest
+              .. ")"
+        )
+        return
+      end
+      if #meta.providers == 0 then
+        notify.warn(
+          "No reference provider is enabled (refs.providers) -- cannot tell what is unused"
+        )
+        return
+      end
 
-    notify.info(
-      string.format(
-        "%d of %d file(s) unused in %s  [scanned: %s]",
-        #entries,
-        #files,
-        where,
-        table.concat(meta.providers, ", ")
+      local entries, shown = {}, {}
+      for _, f in ipairs(files) do
+        if by_path[f] and by_path[f].count == 0 then
+          shown[f] = identity(f)
+          local stat = vim.uv.fs_stat(f)
+          local rel = ftpath.relative(f, root)
+          entries[#entries + 1] = {
+            file = f,
+            line = 1,
+            col = 1,
+            display = rel,
+            label = string.format("%s  (%s)", rel, human_size(stat and stat.size or 0)),
+          }
+        end
+      end
+
+      notify.info(
+        string.format(
+          "%d of %d file(s) unused in %s  [scanned: %s]",
+          #entries,
+          #files,
+          where,
+          table.concat(meta.providers, ", ")
+        )
       )
-    )
-    if #entries == 0 then return end
+      if #entries == 0 then return end
 
-    refs_picker.pick(entries, {
-      prefer = cfg.picker,
-      title = string.format("%d unused: %s", #entries, where),
-      qf_hint = "Unused files in the quickfix list. Delete lines (e.g. `dd`) for files you "
-        .. "want to KEEP, then run `:Filetree mdrefs confirm` to move the rest to the trash.",
-    }, function(selected)
-      trash_chosen(selected, shown, root, roots)
-    end, function() end)
-  end)
+      refs_picker.pick(entries, {
+        prefer = cfg.picker,
+        title = string.format("%d unused: %s", #entries, where),
+        qf_hint = "Unused files in the quickfix list. Delete lines (e.g. `dd`) for files you "
+          .. "want to KEEP, then run `:Filetree mdrefs confirm` to move the rest to the trash.",
+      }, function(selected)
+        trash_chosen(selected, shown, root, roots)
+      end, function() end)
+    end)
+  end
+
+  local folders, seen = vim.list_extend({}, dirs), {}
+  for _, file in ipairs(files) do
+    local parent = ftpath.parent(file)
+    if not seen[parent] then
+      seen[parent] = true
+      folders[#folders + 1] = parent
+    end
+  end
+  delete_scope.run(folders, function(chain)
+    if not chain then
+      return notify.warn(
+        "A folder does not answer: nothing is offered for deletion. Try again later"
+      )
+    end
+    count(chain)
+  end, "A folder of this project answers slowly: unused files are listed once it is known")
 end
 
 ---@internal
@@ -516,16 +538,9 @@ local function sweep(dirs, all, root)
     return
   end
 
-  delete_scope.run(dirs, function(chain)
-    if not chain then
-      return notify.warn(
-        "A folder does not answer: nothing is offered for deletion. Try again later"
-      )
-    end
-    once_root_known(dirs[1], function()
-      list_unused(dirs, all, root or require("filetree.refs").resolve_root(dirs[1]), chain)
-    end)
-  end, "A folder of this project answers slowly: unused files are listed once it is known")
+  once_root_known(dirs[1], function()
+    list_unused(dirs, all, root or require("filetree.refs").resolve_root(dirs[1]))
+  end)
 end
 
 ---`:Filetree refs unused [dir] [--all] [--picker|--popup]` -- list the files

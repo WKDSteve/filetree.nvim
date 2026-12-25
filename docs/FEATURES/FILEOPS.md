@@ -497,10 +497,15 @@ never a bare unlink.
   screenshot referenced from, say, a `.rst` page shows up as unused: the
   summary names the providers that ran (`[scanned: markdown, lua]`), so the
   blind spot is visible. Review the list before trashing.
+- The count reads hidden files (`.github/`), UTF-16 files and buffers with
+  unsaved changes, and ignores a ripgrep configuration file of your own, which
+  could leave files out.
 - `refs.report.max_files` (default 5000) caps one sweep; past it the list is
   cut and a warning says so.
 - The sweep searches the widest project around the folder (below), so a file
   of a package that only another part of the repository uses is not offered.
+  It also searches every package between that and a listed file, so a link
+  relative to the root of a package below the swept folder counts.
   `:Filetree references` keeps the nearest project.
 - A cancelled sweep, a folder the search cannot list, a referrer that cannot be
   read, a failing reference provider, or a setup with every provider turned
