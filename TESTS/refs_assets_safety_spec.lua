@@ -94,6 +94,9 @@ end
 local KEPT = { {}, { "shot.png" } }
 local OFFERED = { { "shot.png" }, {} }
 
+-- without ripgrep the walk stands in: it blocks, and knows no ignore files (what it finds more of is kept)
+local HAS_RG = vim.fn.executable("rg") == 1
+
 ---Both searches: ripgrep as installed, and the walk that stands in without it.
 local function without_rg(fn)
   local real = scan.rg_binary
@@ -190,7 +193,11 @@ do
     offered_and_kept(classify("limit/doc.md")),
     OFFERED
   )
-  t.eq("... and the wait was announced", t.heard("Still checking"), true)
+  if HAS_RG then
+    t.eq("... and the wait was announced", t.heard("Still checking"), true)
+  else
+    print("  n/a  a slow search is announced: no ripgrep here")
+  end
   delay, assets.STILL_CHECKING_MS = nil, 60000
   t.said = {}
   classify("limit/doc.md")
@@ -425,21 +432,25 @@ both("modules", {
   ["node_modules/pkg/readme.md"] = { "![s](../../assets/shot.png)" },
 }, OFFERED, "an installed package: not looked into")
 
-project("outputs", {
-  [".ignore"] = { "target/" },
-  ["target/doc/readme.md"] = { "![s](../../assets/shot.png)" },
-})
-t.eq(
-  "an ignored build output: not looked into",
-  offered_and_kept(classify("outputs/doc.md")),
-  OFFERED
-)
+if HAS_RG then
+  project("outputs", {
+    [".ignore"] = { "target/" },
+    ["target/doc/readme.md"] = { "![s](../../assets/shot.png)" },
+  })
+  t.eq(
+    "an ignored build output: not looked into",
+    offered_and_kept(classify("outputs/doc.md")),
+    OFFERED
+  )
 
-project("agents", {
-  [".ignore"] = { ".claude/" },
-  [".claude/worktrees/x/note.md"] = { "![s](assets/shot.png)" },
-})
-t.eq("an agent's checkout: not looked into", offered_and_kept(classify("agents/doc.md")), OFFERED)
+  project("agents", {
+    [".ignore"] = { ".claude/" },
+    [".claude/worktrees/x/note.md"] = { "![s](assets/shot.png)" },
+  })
+  t.eq("an agent's checkout: not looked into", offered_and_kept(classify("agents/doc.md")), OFFERED)
+else
+  print("  n/a  ignored build outputs and checkouts are not looked into: no ripgrep here")
+end
 
 -- what the message has to say: the file, and why
 project("said", { ["page.html"] = { '<img src="assets/shot.png">' } })
