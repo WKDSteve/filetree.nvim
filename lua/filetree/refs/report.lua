@@ -142,7 +142,7 @@ function M.references(arg, opts)
     if not known then
       notify.warn("The project root is not known, searching only " .. ftpath.relative(root))
     end
-    usage.count({ target }, root, function(by_path, meta)
+    usage.count({ target }, { root = root }, function(by_path, meta)
       local u = by_path[target]
       if meta.incomplete and not meta.cancelled then
         notify.warn("References may be missing: " .. usage.blind_reason(meta))
