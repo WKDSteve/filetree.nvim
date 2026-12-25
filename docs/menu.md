@@ -7,7 +7,8 @@ colorscheme kit is already using). filetree.nvim itself does **not** depend
 on a menu plugin — the plugin *owns* its entries (create,
 rename, copy/cut/paste, trash, open variants, path/markdown-link copy,
 find/grep, node info, `:Inspect`, marks, open/close the tree itself); only
-`lib.nvim` decides how they get drawn.
+the drawing is `ui.contextmenu`'s (ui.nvim, which filetree.nvim requires
+anyway).
 
 Entries are self-gating in a way that's worth trusting: `filetree.integrations.menu`
 never lists an action whose feature function doesn't actually exist (disabled
