@@ -70,13 +70,14 @@ local UNREAD_NAMED = 5
 ---The folders under `root` that are not read for references, relative to it, shallow ones found
 ---first. Looks for a short time only: in a very large tree a deep one can be missed.
 ---@param root string
----@return string[]
+---@return string[] found
+---@return boolean cut  the time ran out before every folder was looked at
 function M.unread_dirs(root)
   local uv = vim.uv
   local base = ftpath.slashify(root):gsub("/+$", "")
   local found, queue, head = {}, { "" }, 1
-  local deadline = uv.hrtime() + UNREAD_BUDGET_MS * 1e6
-  while queue[head] and uv.hrtime() < deadline do
+  local deadline = M.clock() + UNREAD_BUDGET_MS * 1e6
+  while queue[head] and M.clock() < deadline do
     local rel = queue[head]
     head = head + 1
     local handle = uv.fs_scandir(base .. "/" .. rel)
@@ -94,19 +95,24 @@ function M.unread_dirs(root)
     end
   end
   table.sort(found)
-  return found
+  return found, queue[head] ~= nil
 end
 
----`unread_dirs` as the end of a message; nil when there is none.
+---`unread_dirs` as the end of a message; nil when there is none. When not every folder could be looked
+---at, the message says which names are left out, found or not.
 ---@param root string
 ---@return string?
 function M.unread_note(root)
-  local found = M.unread_dirs(root)
-  if #found == 0 then return nil end
+  local found, cut = M.unread_dirs(root)
+  if #found == 0 then
+    if not cut then return nil end
+    return "not searched (generated or third-party): any build/, dist/, target/ and vendor/ folder"
+  end
   local more = #found > UNREAD_NAMED and (" and %d more"):format(#found - UNREAD_NAMED) or ""
   return "not searched (generated or third-party): "
     .. table.concat(found, ", ", 1, math.min(#found, UNREAD_NAMED))
     .. more
+    .. (cut and " (and any further build/, dist/, target/ or vendor/)" or "")
 end
 
 ---What to say about a search that ripgrep did not finish.

@@ -862,6 +862,7 @@ local function confirm_popup(path, cb, require_symlink)
       name,
       table.concat(title_parts, ", ")
     )
+    if refs_note then title = title .. " - " .. refs_note end
 
     -- Labels adapt to what was actually found, rather than a fixed fifth
     -- branch, so a ref-only or asset-only delete keeps reading exactly like

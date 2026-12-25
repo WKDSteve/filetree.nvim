@@ -157,23 +157,27 @@ end
 
 ---Ask what to do with `refs`, then do it.
 ---@param refs FiletreeRef[]
----@param opts { mode: "ask"|"auto"|"off", picker?: string, title?: string, label?: string }
+---@param opts { mode: "ask"|"auto"|"off", picker?: string, title?: string, label?: string, warning?: string }
+---  `warning`: why `refs` may not be all; it is asked about then, under `auto` too, with Cancel as default
 ---@param done? fun(applied: integer)
 function M.apply_with_confirmation(refs, opts, done)
   done = done or function() end
   if #refs == 0 or opts.mode == "off" then return done(0) end
 
-  if opts.mode == "auto" then return do_apply(refs, opts, done) end
+  local warning = opts.warning
+  if opts.mode == "auto" and not warning then return do_apply(refs, opts, done) end
 
   local title = opts.title or "References"
   notify.info(M.summary(refs) .. ": " .. table.concat(M.unique_files(refs), ", "))
 
+  local update = warning and "Update found" or "Update all"
+  local leave = warning and "Cancel" or "Leave as-is"
   local function ask()
     confirm_choice(
-      M.summary(refs),
-      { "Update all", "Select…", "Show diff", "Leave as-is" },
+      warning and (warning .. ". " .. M.summary(refs)) or M.summary(refs),
+      { update, "Select…", "Show diff", leave },
       function(choice)
-        if choice == "Update all" then
+        if choice == update then
           do_apply(refs, opts, done)
         elseif choice == "Select…" then
           refs_picker().pick(
@@ -193,7 +197,7 @@ function M.apply_with_confirmation(refs, opts, done)
         elseif choice == "Show diff" then
           M.show_diff(refs, ask) -- back to the chooser once the diff closes
         else
-          done(0) -- "Leave as-is" or dismissed
+          done(0) -- "Leave as-is" / "Cancel", or dismissed
         end
       end,
       { unprompted = true, default = 4 } -- it comes when the search for references is done
