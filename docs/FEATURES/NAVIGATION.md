@@ -12,7 +12,9 @@ cursor as the new tree root — via `adapter.set_root()` where supported,
 falling back to `:cd` + `adapter.open_cwd()` otherwise. A manual re-root
 here is reported to `cwd_mode.notify_manual_root()` when that feature is
 active, so a `lock`/`project`/`tree_leads` policy moves its pin instead of
-fighting the user's own `+`/`-` press.
+fighting the user's own `+`/`-` press. `:Filetree traverse goto <dir>` and
+`:Filetree open <dir>` open a closed tree on the directory; a backend that
+cannot show it is reported, never silent.
 
 `]s` / `[s` jump to the next / previous **sibling**: the next entry at the
 same depth inside the same folder, skipping the children of an expanded

@@ -571,9 +571,17 @@ local TREE = {
         return
       end
       local path = table.concat(args, " ")
+      -- `~` as typed; a name in the working directory that starts with one is taken as it is
+      if path:sub(1, 1) == "~" and not vim.uv.fs_stat(path) then
+        path = vim.fn.fnamemodify(path, ":p")
+      end
       if vim.fn.isdirectory(path) == 1 then
         local f = ft("tree_traverse")
-        if f then f.go_to(path) end
+        if not f then
+          notify.warn("Filetree open: a directory needs the feature tree_traverse, which is off")
+          return
+        end
+        f.go_to(path)
         return
       end
       if vim.fn.filereadable(path) == 1 then
@@ -582,7 +590,9 @@ local TREE = {
           notify.warn("adapter does not support open_reveal")
           return
         end
-        ad.open_reveal(path, 0)
+        if ad.open_reveal(path, 0) == false then
+          notify.warn("could not show the file: " .. path)
+        end
         return
       end
       notify.warn("not a file or directory: " .. path)

@@ -213,7 +213,7 @@ Default: `Filetree`, with `Ft` registered automatically as an alias.
 |---------|--------|
 | `:Filetree traverse up` | Navigate to parent directory |
 | `:Filetree traverse down` | Set current dir as root |
-| `:Filetree traverse goto <dir>` | Change tree root to a given directory |
+| `:Filetree traverse goto <dir>` | Change tree root to a given directory; a closed tree opens on it |
 
 ### Trash
 | Command | Action |
@@ -242,7 +242,7 @@ Default: `Filetree`, with `Ft` registered automatically as an alias.
 | Command | Action |
 |---------|--------|
 | `:Filetree template` | Create file from template — pick a template first, then a filename pre-filled with its extension |
-| `:Filetree open <dir-or-file>` | Open the tree focused on a directory or file |
+| `:Filetree open <dir-or-file>` | Open the tree on a directory, or with its cursor on a file (`~` and blanks as typed) |
 | `:Filetree open system` | Open with system default |
 | `:Filetree open pick` | Open with app picker |
 | `:Filetree open app <name>` | Open with named app |

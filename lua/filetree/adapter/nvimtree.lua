@@ -469,6 +469,18 @@ function M.open_reveal(path, _parent_levels)
   return ok2
 end
 
+---Open the tree on `path` without entering it: nvim-tree's `change_root` does nothing for a closed tree.
+---@param path string
+---@return boolean
+function M.open_root(path)
+  local a = api()
+  if not a then return false end
+  local win = vim.api.nvim_get_current_win()
+  local ok = pcall(a.tree.open, { path = vim.fn.fnamemodify(path, ":p") })
+  if vim.api.nvim_win_is_valid(win) then vim.api.nvim_set_current_win(win) end
+  return ok and (M.is_open())
+end
+
 ---@return boolean
 function M.open_cwd()
   local a = api()

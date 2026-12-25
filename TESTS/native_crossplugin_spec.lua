@@ -87,6 +87,91 @@ ok(
 )
 T.adapter.set_root(dir)
 
+-- ── rules, tasks: the same with no tree open ───────────────────────────────────
+-- `set_root` moves the root of a closed tree and opens no window (a restored session counts on it);
+-- the command has to show the folder.
+vim.api.nvim_set_current_win(T.editor_win)
+T.adapter.close()
+ok(
+  "set_root on a closed tree opens nothing",
+  T.adapter.set_root(dir .. "/docs") and not T.adapter.is_open()
+)
+vim.fn.mkdir(dir .. "/case/my notes", "p")
+local home = vim.env.HOME
+---Close the tree, run `cmd`, and wait until the tree shows `want`.
+local function opens(name, cmd, want)
+  T.adapter.close()
+  local closed = not T.adapter.is_open()
+  local from = T.mark()
+  vim.cmd(cmd)
+  ok(name, closed and T.wait(function()
+    return T.adapter.is_open() and root() == want
+  end) and vim.api.nvim_get_current_win() == T.editor_win)
+  eq("... without a warning", T.loud(from), {})
+end
+opens(
+  ":Filetree open <dir> opens a closed tree on the folder, the focus stays in the editor",
+  { cmd = "Filetree", args = { "open", dir .. "/lua" } },
+  dir .. "/lua"
+)
+opens(
+  "... when the root is that folder already",
+  { cmd = "Filetree", args = { "open", dir .. "/lua" } },
+  dir .. "/lua"
+)
+opens(
+  "... a folder with a blank in its name, typed as it is",
+  "Filetree open " .. dir .. "/case/my notes",
+  dir .. "/case/my notes"
+)
+opens(
+  ":Filetree traverse goto <dir> opens it too",
+  "Filetree traverse goto " .. dir .. "/docs",
+  dir .. "/docs"
+)
+-- `~` is $HOME for Neovim on every system once the variable is set
+vim.env.HOME = dir
+if T.norm(vim.fn.fnamemodify("~/case", ":p")):gsub("/$", "") == dir .. "/case" then
+  opens("... `~` and a blank", "Filetree open ~/case/my notes", dir .. "/case/my notes")
+else
+  T.na("`~`: this Neovim does not take $HOME for it")
+end
+vim.env.HOME = home
+
+T.adapter.close()
+local expected = T.mark() -- the warnings from here on are asked for
+local from = expected
+vim.cmd({ cmd = "Filetree", args = { "open", dir .. "/no such folder" } })
+ok(
+  "a folder that is not there is told",
+  T.told("not a file or directory: " .. dir .. "/no such folder", from)
+)
+ok("... and nothing opens", not T.adapter.is_open())
+
+local open_root = T.adapter.open_root
+for how, stand_in in pairs({
+  ["answers false"] = function()
+    return false
+  end,
+  ["raises"] = function()
+    error("broken")
+  end,
+}) do
+  T.adapter.open_root = stand_in
+  from = T.mark()
+  vim.cmd({ cmd = "Filetree", args = { "open", dir .. "/lua" } })
+  ok(
+    "a backend that " .. how .. " is told, not swallowed",
+    T.told("could not show the directory: " .. dir .. "/lua", from)
+  )
+end
+T.adapter.open_root = open_root
+while #T.notes >= expected do
+  table.remove(T.notes)
+end
+T.adapter.set_root(dir)
+T.adapter.open_cwd()
+
 -- ── casedesk: a root provider ──────────────────────────────────────────────────
 local roots = require("filetree.roots")
 roots.register("spec-case", function(path)
