@@ -1,0 +1,158 @@
+---@diagnostic disable: need-check-nil, missing-fields, duplicate-set-field
+-- quarantine_spec.lua -- headless test: a broken session store or template order file is copied aside
+-- before it is rewritten, every broken version to a file of its own.
+--
+-- Usage (from the repo root):
+--   nvim --clean --headless -u NONE -l TESTS/quarantine_spec.lua
+--
+-- Exit 0 = all passed, 1 = a check failed.
+
+local this = debug.getinfo(1, "S").source:sub(2)
+local root_dir = vim.fn.fnamemodify(this, ":p:h:h")
+vim.opt.rtp:prepend(root_dir)
+
+local lib_candidates = {}
+for _, env in ipairs({ "FILETREE_LIB_NVIM", "LIB_NVIM_PATH" }) do
+  local v = vim.env[env]
+  if v and v ~= "" then lib_candidates[#lib_candidates + 1] = v end
+end
+lib_candidates[#lib_candidates + 1] = vim.fn.fnamemodify(root_dir, ":h") .. "/lib.nvim"
+lib_candidates[#lib_candidates + 1] = vim.fn.stdpath("data") .. "/lazy/lib.nvim"
+for _, candidate in ipairs(lib_candidates) do
+  if vim.fn.isdirectory(candidate .. "/lua/lib") == 1 then
+    vim.opt.rtp:prepend(candidate)
+    break
+  end
+end
+
+local ui_candidates = {}
+for _, env in ipairs({ "FILETREE_UI_NVIM", "UI_NVIM_PATH" }) do
+  local v = vim.env[env]
+  if v and v ~= "" then ui_candidates[#ui_candidates + 1] = v end
+end
+ui_candidates[#ui_candidates + 1] = vim.fn.fnamemodify(root_dir, ":h") .. "/ui.nvim"
+ui_candidates[#ui_candidates + 1] = vim.fn.stdpath("data") .. "/lazy/ui.nvim"
+for _, candidate in ipairs(ui_candidates) do
+  if vim.fn.isdirectory(candidate .. "/lua/ui") == 1 then
+    vim.opt.rtp:prepend(candidate)
+    break
+  end
+end
+
+local failures = 0
+local function check(name, cond, detail)
+  if cond then
+    print("PASS  " .. name)
+  else
+    failures = failures + 1
+    print("FAIL  " .. name .. (detail and ("  -> " .. tostring(detail)) or ""))
+  end
+end
+
+local function write(path, bytes)
+  local fh = assert(io.open(path, "wb"))
+  fh:write(bytes)
+  fh:close()
+end
+
+local function read(path)
+  local fh = io.open(path, "rb")
+  if not fh then return nil end
+  local bytes = fh:read("*a")
+  fh:close()
+  return bytes
+end
+
+---Run `fn` as if lib.nvim were too old to have `fs.quarantine`.
+local function without_quarantine(fn)
+  local name = "lib.nvim.fs.quarantine"
+  local loaded, preload = package.loaded[name], package.preload[name]
+  package.loaded[name] = nil
+  package.preload[name] = function()
+    error("not there")
+  end
+  local ok, err = pcall(fn)
+  package.loaded[name], package.preload[name] = loaded, preload
+  assert(ok, err)
+end
+
+vim.notify = function() end
+
+local data_dir = vim.fn.tempname()
+vim.fn.mkdir(data_dir .. "/filetree", "p")
+vim.fn.mkdir(data_dir .. "/templates", "p")
+local real_stdpath = vim.fn.stdpath
+vim.fn.stdpath = function(what)
+  if what == "data" then return data_dir end
+  return real_stdpath(what)
+end
+
+local adapter = {
+  name = "stub",
+  get_winid = function()
+    return -1
+  end,
+  get_expanded_paths = function()
+    return {}
+  end,
+}
+
+-- Session store ------------------------------------------------------------------------------
+local session = require("filetree.features.org.session")
+local cfg = { enabled = true, auto_save = false, auto_restore = false, max_sessions = 10 }
+local store = data_dir .. "/filetree/sessions.json"
+
+write(store, "{ broken one")
+session.setup(cfg, adapter)
+session.save()
+write(store, "{ broken two")
+session.save()
+check("session: the first version is still there", read(store .. ".corrupt") == "{ broken one")
+check(
+  "session: the second one has a file of its own",
+  read(store .. ".corrupt.2") == "{ broken two"
+)
+
+without_quarantine(function()
+  write(store, "{ broken three")
+  session.save()
+  check(
+    "session: without a copy the file stays as it is",
+    read(store) == "{ broken three",
+    read(store)
+  )
+end)
+
+-- Template order -----------------------------------------------------------------------------
+local templates = require("filetree.features.fileops.create_from_template")
+local tdir = data_dir .. "/templates"
+write(tdir .. "/a.txt", "a")
+write(tdir .. "/b.txt", "b")
+templates.setup({ enabled = true, template_dir = tdir }, adapter)
+local order = tdir .. "/.order.json"
+
+write(order, "{ broken one")
+templates.move("b.txt", -1)
+write(order, "{ broken two")
+templates.move("b.txt", -1)
+check("order: the first version is still there", read(order .. ".corrupt") == "{ broken one")
+check("order: the second one has a file of its own", read(order .. ".corrupt.2") == "{ broken two")
+
+without_quarantine(function()
+  write(order, "{ broken three")
+  templates.move("b.txt", -1)
+  check(
+    "order: without a copy the file stays as it is",
+    read(order) == "{ broken three",
+    read(order)
+  )
+end)
+
+vim.fn.stdpath = real_stdpath
+vim.fn.delete(data_dir, "rf")
+if failures > 0 then
+  print(("%d failed"):format(failures))
+  os.exit(1)
+end
+print("all passed")
+os.exit(0)

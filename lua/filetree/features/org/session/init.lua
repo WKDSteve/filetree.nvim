@@ -88,18 +88,11 @@ local function ensure_dir()
   require("lib.nvim.fs.mkdirp")(vim.fn.fnamemodify(_store_path, ":h"))
 end
 
----Back up `_store_path`'s current on-disk lines to `<path>.corrupt`, once, so
----a broken-but-present file never turns into silent data loss the next time
----`save_store()` writes the whole file back over it. Not re-written if a
----backup already exists (an earlier corruption caught on a previous load),
----so a caller retrying after that does not clobber it with, say, an
----even-more-truncated read.
----@param lines string[]?  Already-read lines, when available (avoids a second read).
-local function backup_corrupt_store(lines)
-  local backup_path = _store_path .. ".corrupt"
-  if vim.fn.filereadable(backup_path) == 1 then return end
-  lines = lines or select(2, pcall(vim.fn.readfile, _store_path))
-  if type(lines) == "table" then pcall(vim.fn.writefile, lines, backup_path) end
+---@param raw string
+---@return boolean
+local function is_store(raw)
+  local ok, data = pcall(vim.fn.json_decode, raw)
+  return ok and type(data) == "table"
 end
 
 ---"File missing" (nothing saved yet — fine) and "file present but broken"
@@ -124,15 +117,16 @@ local function load_store()
     end
   end
 
-  backup_corrupt_store(ok and content or nil)
-  notify.warn(
-    "Session store is unreadable or corrupt; starting fresh (original kept at "
-      .. _store_path
-      .. ".corrupt)"
-  )
+  local _, backup, kerr = require("filetree.util.may_replace")(_store_path, is_store)
+  if backup then
+    notify.warn("Session store is corrupt; starting fresh (original kept at " .. backup .. ")")
+  elseif kerr then
+    notify.warn("Session store is unreadable or corrupt and is not overwritten: " .. kerr)
+  end
 end
 
 ---@param key string?  the project that changed; nil: the store as a whole (`clear_all`)
+---@return boolean ok  false when the file must not be replaced
 local function save_store(key)
   ensure_dir()
   -- Another Neovim may have saved its projects since this one read the file: take them over, or the
@@ -156,10 +150,17 @@ local function save_store(key)
     end
   end
   local ok, encoded = pcall(vim.fn.json_encode, _sessions)
-  if not ok then return end
+  if not ok then return false end
+  -- a store that does not decode (or cannot be read) is only replaced once its bytes are kept
+  local safe, _, kerr = require("filetree.util.may_replace")(_store_path, is_store)
+  if not safe then
+    notify.warn("Session store not saved, it stays as it is: " .. tostring(kerr))
+    return false
+  end
   -- Temp file and rename (lib.nvim): a crash or a full disk mid-write keeps the previous store
   -- instead of truncating every project's saved state.
   pcall(require("lib.nvim.fs.write.atomic"), _store_path, encoded .. "\n")
+  return true
 end
 
 -- ── Project key ───────────────────────────────────────────────────────────────
@@ -433,15 +434,13 @@ function M.clear()
   with_key(current_path(), function(key)
     if not key then return notify.warn("Session not cleared: the folder does not answer") end
     _sessions[key] = nil
-    save_store(key)
-    notify.info("Session cleared for: " .. key)
+    if save_store(key) then notify.info("Session cleared for: " .. key) end
   end)
 end
 
 function M.clear_all()
   _sessions = {}
-  save_store()
-  notify.info("All sessions cleared")
+  if save_store() then notify.info("All sessions cleared") end
 end
 
 -- ── Setup ─────────────────────────────────────────────────────────────────────

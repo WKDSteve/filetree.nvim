@@ -246,17 +246,12 @@ local function order_file()
   return template_dir() .. "/.order.json"
 end
 
----Back up `order_file()`'s current on-disk content to `<path>.corrupt`, once,
----so a broken-but-present file never turns into silent data loss the next
----time `save_order()` writes a fresh order over it. Not re-written if a
----backup already exists (an earlier corruption caught on a previous load).
 ---@internal
----@param path string  `order_file()`, resolved once by the caller
-local function backup_corrupt_order(path)
-  local backup_path = path .. ".corrupt"
-  if vim.fn.filereadable(backup_path) == 1 then return end
-  local ok, lines = pcall(vim.fn.readfile, path)
-  if ok and type(lines) == "table" then pcall(vim.fn.writefile, lines, backup_path) end
+---@param raw string
+---@return boolean
+local function is_order(raw)
+  local decoded = require("lib.nvim.json").decode((raw:gsub("^\239\187\191", "")))
+  return type(decoded) == "table" and type(decoded.order) == "table"
 end
 
 ---"No order saved yet" (nothing to load -- fine, list_templates() falls back
@@ -278,11 +273,11 @@ local function load_order()
   local decoded, err = json.read(path)
   if type(decoded) == "table" and type(decoded.order) == "table" then return decoded.order end
 
-  backup_corrupt_order(path)
+  local _, backup, kerr = require("filetree.util.may_replace")(path, is_order)
   notify.warn(
-    "Template order file is unreadable or corrupt; falling back to alphabetical order (original kept at "
-      .. path
-      .. ".corrupt): "
+    "Template order file is unreadable or corrupt; falling back to alphabetical order ("
+      .. (backup and ("original kept at " .. backup) or ("it is not overwritten: " .. tostring(kerr)))
+      .. "): "
       .. tostring(err)
   )
   return {}
@@ -296,7 +291,13 @@ end
 ---@param order string[]
 ---@return boolean ok
 local function save_order(order)
-  local ok, wrote, err = pcall(json.write, order_file(), { order = order })
+  local path = order_file()
+  local safe, _, kerr = require("filetree.util.may_replace")(path, is_order)
+  if not safe then
+    notify.warn("Could not save the template order, the file stays as it is: " .. tostring(kerr))
+    return false
+  end
+  local ok, wrote, err = pcall(json.write, path, { order = order })
   if ok and wrote == true then return true end
   notify.warn("Could not save the template order: " .. tostring(ok and err or wrote))
   return false
