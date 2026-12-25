@@ -1,8 +1,8 @@
 -- Test code: when something here comes back nil this file must crash and name it.
 ---@diagnostic disable: need-check-nil, missing-fields, duplicate-set-field
 -- TESTS/refs_slow_root_spec.lua -- what deletes, or offers to delete, waits for the project root of a
--- slow folder: the reference search of `d`, the classification of linked assets and the list of unused
--- files. Under the stand-in root of such a folder they would miss the links from the rest of the
+-- slow folder: the reference search of `d`, the classification of linked assets, the list of those assets
+-- behind "Inspect first" and the list of unused files. Under the stand-in root of such a folder they would miss the links from the rest of the
 -- project. The slowness is a gate in front of `uv.fs_scandir`; no network. No trash program runs:
 -- guard and platform are stand-ins that move into a folder `bin` of the scratch folder.
 --
@@ -71,14 +71,23 @@ package.loaded["filetree.features.fileops.trash.guard"] = {
   end,
 }
 local asked = {} ---@type string[]
+local yes = false -- the answer to a yes/no
 package.loaded["filetree.util.confirm"] = function(opts)
   asked[#asked + 1] = opts.question
-  opts.on_choice(false)
+  opts.on_choice(yes)
 end
+local pick ---@type string?  the button of a chooser; its first one without
 package.loaded["filetree.util.confirm_choice"] = function(title, options, cb)
   asked[#asked + 1] = title
-  cb(options[1])
+  cb(vim.tbl_contains(options, pick) and pick or options[1])
 end
+local lists = {} ---@type table[]  the asset lists that were opened; none of them is confirmed
+package.loaded["filetree.features.fileops.trash.asset_picker"] = {
+  open = function(opts)
+    local assets = require("filetree.refs").assets
+    lists[#lists + 1] = { assets.basenames(opts.assets), assets.basenames(opts.kept) }
+  end,
+}
 local listed ---@type string[]?
 package.loaded["filetree.util.refs_picker"] = {
   pick = function(entries)
@@ -206,6 +215,74 @@ end)
 t.eq("assets, a folder that never answers: none is offered", found(), {})
 t.eq("... and it is said", t.heard("were not checked"), true)
 answer()
+project_root.SETTLE_LIMIT_MS = 30000
+setup_refs()
+
+-- ── the list of the assets ────────────────────────────────────────────────────
+-- Searched under the folder of the document, `shared.png` would pass as an orphan.
+local LIST = {
+  ["index.md"] = { "![s](docs/assets/shared.png)" },
+  ["docs/doc.md"] = { "![o](assets/own.png)", "![s](assets/shared.png)" },
+  ["docs/assets/own.png"] = { "PNG" },
+  ["docs/assets/shared.png"] = { "PNG" },
+}
+local function left(name)
+  return {
+    there(name .. "/docs/doc.md"),
+    there(name .. "/docs/assets/own.png"),
+    there(name .. "/docs/assets/shared.png"),
+  }
+end
+
+---`d` on the document of a slow project `name`, with "Inspect first" as the answer to a chooser.
+---@param name string
+local function inspect(name)
+  project(name, LIST)
+  asked, lists, pick = {}, {}, "Inspect first"
+  slow()
+  t.at(name .. "/docs/doc.md")
+  trash.delete_current()
+end
+
+setup_refs({ outgoing_assets = { enabled = true, on_delete = "ask" } })
+inspect("l")
+vim.wait(100)
+t.eq("list: not offered while the project is unknown", { asked, lists }, { {}, {} })
+answer()
+soon(function()
+  return #lists > 0
+end)
+t.eq(
+  "... then with what is linked from above the folder kept",
+  lists,
+  { { { "own.png" }, { "shared.png" } } }
+)
+t.eq("... and nothing is deleted by opening it", left("l"), { true, true, true })
+
+project_root.SETTLE_LIMIT_MS = 100
+inspect("ldead")
+soon(function()
+  return t.heard("Nothing was deleted")
+end)
+t.eq("list, a folder that never answers: said", t.heard("Nothing was deleted"), true)
+answer()
+vim.wait(100)
+t.eq("... no question and no list, not even late", { asked, lists }, { {}, {} })
+t.eq("... and nothing is deleted", left("ldead"), { true, true, true })
+
+-- without a reference search the document can still go, on a yes of its own: no asset goes with it
+setup_refs({ on_delete = "off", outgoing_assets = { enabled = true, on_delete = "ask" } })
+yes = true
+inspect("loff")
+soon(function()
+  return #asked > 0
+end)
+t.eq("list, no reference search: the assets are not checked", t.heard("were not checked"), true)
+t.eq("... a plain yes/no, no list", { asked, lists }, { { "Send to trash?" }, {} })
+answer()
+vim.wait(100)
+t.eq("... and no asset is deleted", left("loff"), { false, true, true })
+yes, pick = false, nil
 project_root.SETTLE_LIMIT_MS = 30000
 setup_refs()
 
