@@ -55,7 +55,7 @@ more. The keys are listed in [BINDINGS.md](BINDINGS.md).
 | --- | --- | --- |
 | **Preview** | Shows the node under the cursor without opening it. | [UI.md](FEATURES/UI.md#preview) |
 | **Filter** / **live search** | `/` narrows the listing as you type; `gs` jumps between matches and keeps everything visible. | [SEARCH_AND_PATHS.md](FEATURES/SEARCH_AND_PATHS.md) |
-| **Link marker** | `⇢` on a symlinked node, `⇢!` when its target is gone (neo-tree only). | [UI.md](FEATURES/UI.md#link-marker) |
+| **Link marker** | `⇢` on a symlinked node, `⇢!` when its target is gone (neo-tree and the own tree; elsewhere the plain sign; none on mini.files). | [UI.md](FEATURES/UI.md#link-marker) |
 | **Cheatsheet** | `?` lists the keys bound on this tree buffer, including other plugins' keys and keys two actions claim. | [UI.md](FEATURES/UI.md#cheatsheet) |
 | **Context menu** | The right-click menu with filetree's actions. | [menu.md](menu.md) |
 | **Health check** | `:checkhealth filetree`: adapter, dependencies, tools and backups. | [troubleshooting.md](troubleshooting.md) |
