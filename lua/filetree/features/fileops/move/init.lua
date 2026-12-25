@@ -140,6 +140,12 @@ end
 ---@param resolution "Overwrite"|"Keep both"|nil
 ---@param scan_result FiletreeRefScanResult
 local function run(plan, resolution, scan_result)
+  local _, reason = buffer.moved_buffers()
+  if reason then
+    notify.error("Move " .. reason)
+    return
+  end
+
   if _cfg.use_safety then
     local ok_s, safety = require("filetree.features").load("safety")
     if ok_s and safety then
@@ -191,6 +197,7 @@ local function run(plan, resolution, scan_result)
 
     if not skip then
       hooks.emit("before_move", { src = op.src, dst = dst })
+      local open = buffer.plan_relocate(op.src, dst)
       local function move()
         return mutate.move(op.src, dst)
       end
@@ -209,7 +216,7 @@ local function run(plan, resolution, scan_result)
         end)
         errors = errors + 1
       else
-        relocated = relocated + buffer.relocate(op.src, dst)
+        relocated = relocated + buffer.follow(open)
         landed.add(dst)
         moves[op.src] = dst
       end

@@ -179,11 +179,9 @@ local function lsp_did_rename(old_path, new_path)
   end
 end
 
--- Buffer update: filetree.util.buffer.relocate() (shared with copy_move and
+-- Buffer update: filetree.util.buffer.follow() (shared with copy_move and
 -- rename_batch, which have the exact same "file moved on disk, repoint any
--- open buffer" need) handles both the single-file and nested-directory cases,
--- and normalizes path-separator style before comparing, and preserves
--- unsaved changes on a modified buffer instead of force-reloading them away.
+-- open buffer" need), with what plan_relocate() found before the move.
 
 -- ── Core rename ───────────────────────────────────────────────────────────────
 
@@ -249,6 +247,13 @@ local function do_rename(old_path, new_path, scan_result, overwrite, done)
     return done(nil)
   end
 
+  -- before the servers change anything
+  local _, reason = buffer.moved_buffers()
+  if reason then
+    notify.error("Rename " .. reason)
+    return done("Rename " .. reason)
+  end
+
   -- Safety backup
   if _cfg.use_safety then
     local ok_s, safety = require("filetree.features").load("safety")
@@ -274,6 +279,7 @@ local function do_rename(old_path, new_path, scan_result, overwrite, done)
     -- on that), which is exactly what the retry backoff's vim.wait needs — so
     -- the post-rename work runs inline instead of hopping through vim.schedule.
     hooks.emit("before_move", { src = old_path, dst = new_path })
+    local open = buffer.plan_relocate(old_path, new_path)
     local ok, err = mutate.move(old_path, new_path)
     hooks.emit("after_move", { src = old_path, dst = new_path, ok = ok == true })
     if not ok then
@@ -289,7 +295,7 @@ local function do_rename(old_path, new_path, scan_result, overwrite, done)
     lsp_did_rename(old_path, new_path)
 
     -- Update open buffers
-    buffer.relocate(old_path, new_path)
+    buffer.follow(open)
 
     local function finish()
       require("filetree.util.changed").refresh(_adapter)
