@@ -443,4 +443,59 @@ quit()]]
 )
 t.eq("a redraw that was put off does not look at the folder any more", got.ended, true)
 
+-- ── the way of Windows, on every system ──────────────────────────────────────
+-- Shared memory and a timer instead of a pipe the loop reads (`dir_reader._shared`).
+
+local SHARED = 'require("filetree.util.dir_reader")._shared = true\n'
+
+got = leave("shared_tree", SHARED .. [[
+die()
+require("filetree.native.fs.list").list(dead, function() end)
+vim.wait(200, function() return false end)
+local pipes = 0
+uv.walk(function(open)
+  if open:get_type() == "pipe" then pipes = pipes + 1 end
+end)
+vim.notify("pipes " .. pipes)
+quit()]])
+t.eq(
+  "shared memory: a folder is still being read, no pipe is out, and Neovim ends",
+  { got.ended, got.said },
+  { true, "pipes 0" }
+)
+
+-- far more than a piece: the thread waits for the loop to take one, which it never does again
+got = leave("shared_amid", SHARED .. [[
+require("filetree.util.dir_reader")._list = function()
+  return "+\0" .. ("file/x\0"):rep(2000000)
+end
+require("filetree.util.dir_reader").scandir(work, function() end)
+uv.sleep(300)
+quit()]])
+t.eq("shared memory: a long answer is under way while Neovim ends", got.ended, true)
+
+-- the answer comes when the loop has run for the last time: nothing happens with it
+for _, way in ipairs({ { "shared memory", SHARED }, { "polled pipe", "" } }) do
+  if way[2] == "" and vim.fn.has("win32") == 1 then
+    print("n/a  an answer after the loop, polled pipe (not the way of Windows)")
+  else
+    local name = "after_" .. (way[2] == "" and "pipe" or "shared")
+    got = leave(name, way[2] .. [[
+require("filetree.util.dir_reader")._list = function(path)
+  vim.uv.sleep(300)
+  local mark = assert(io.open(path .. "/answered", "w"))
+  mark:close()
+  return "+\0"
+end
+require("filetree.util.dir_reader").scandir(work, function() vim.notify("delivered") end)
+vim.api.nvim_create_autocmd("VimLeave", { callback = function() uv.sleep(1500) end })
+quit()]])
+    t.eq(
+      way[1] .. ": an answer after the end of the loop: given, and not looked at",
+      { got.ended, uv.fs_stat(t.path(name .. "/answered")) ~= nil, got.said },
+      { true, true, "" }
+    )
+  end
+end
+
 t.finish("quit_dead_folder_spec")
