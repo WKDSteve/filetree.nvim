@@ -126,16 +126,35 @@ end
 
 ---@internal
 ---Find a loaded buffer whose name is `file` (separator-normalized compare, so a
----forward-slash buffer name matches an OS-native path on Windows).
+---forward-slash buffer name matches an OS-native path on Windows), or names
+---it through another folder: Neovim resolves a linked folder in the name of a
+---buffer, the search keeps the spelling of its root. Only the folder is
+---resolved: a file that is a link itself is not the file it leads to. Called
+---for every candidate of a search, so a folder is looked at only when a buffer
+---has a file of the same name open.
 ---@param file string
 ---@return integer|nil
 function M.buffer_for(file)
   local key = ftpath.slashify(file)
+  local tail = key:match("/[^/]*$") or key
+  local folded = vim.fn.has("win32") == 1 and tail:lower() or nil
+  local same_tail = {} ---@type { buf: integer, name: string }[]
   for _, b in ipairs(vim.api.nvim_list_bufs()) do
     if vim.api.nvim_buf_is_valid(b) and vim.api.nvim_buf_is_loaded(b) then
       local name = vim.api.nvim_buf_get_name(b)
-      if name ~= "" and ftpath.slashify(name) == key then return b end
+      if name ~= "" then
+        name = ftpath.slashify(name)
+        if name == key then return b end
+        local its = name:sub(-#tail)
+        if its == tail or (folded and its:lower() == folded) then
+          same_tail[#same_tail + 1] = { buf = b, name = name }
+        end
+      end
     end
+  end
+  local entry = #same_tail > 0 and ftpath.entry_key(key) or nil
+  for _, open in ipairs(same_tail) do
+    if ftpath.entry_key(open.name) == entry then return open.buf end
   end
   return nil
 end
