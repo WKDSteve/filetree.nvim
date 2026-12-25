@@ -37,6 +37,28 @@ filetree.nvim creates autocmds in two categories:
 | `layout_guard` | `BufDelete`, `BufWipeout`, `WinClosed` | Opens a new empty split if only the tree window remains, so the user is never trapped inside it | `enabled = false` |
 | `auto_resize` | `VimResized`, tree-attach (apply on open/focus) | Recomputes target width from breakpoints and resizes the tree window | `enabled = false` (opt-in, default off) |
 | `ignore_list` (dim fallback) | `BufEnter`, `TextChanged` | Dims (Comment-highlight) lines matching the ignore list — **non-neotree adapters only** | `enabled = false` |
+| `cwd_mode` | `BufWinEnter`, `WinEnter`, `TabEnter`, `WinClosed` | Keeps the mode badge on the window the tree is in | `enabled = false` |
+| `broken_link_notify` | `BufNewFile` | Warns when a just-opened buffer is the target of a broken symlink | `enabled = false` |
+| `close_on_open` | `WinLeave` | Remembers that the tree window was just left, to close it when the tree opened a file | `enabled = false` |
+| `path_copy` | `WinLeave`, `WinClosed` | Remembers the window used last, for the line number of a copied path | `enabled = false` |
+| `kit_slot` | `BufWinEnter`, `WinEnter` (with tree-attach) | Tells the lib.nvim sidebar slots that the tree appeared | `enabled = false` |
+| own tree (`adapter = "native"`) | `ColorScheme`, `WinResized`, `WinScrolled`, `WinClosed`, `WinNew`; `BufEnter` with netrw replacement | Highlights, redraw, size of a docked tree; a folder opened as a buffer shows the tree | adapter other than `native` |
+| integrations | `User FileopsChanged` (own tree), `User ReplacerDone`, `User FiletreeFsChanged`, `User GitsuiteBranchSwitched`, `User GitsuiteConflictsResolved`, `User FiletreeRoots` | Re-read folders and refresh git and diagnostic decorations after others changed files | none (the event never fires without its sender) |
+
+---
+
+## Events this plugin fires
+
+`User` autocommands; any number of listeners, nothing to register.
+
+| Event | When | `ev.data` |
+|---|---|---|
+| `FiletreeAttached` | A tree buffer is set up and every feature has bound its keys | `{ buf }` |
+| `FiletreeChanged` | A file operation of filetree (create, move, copy, delete) | `{ op, from, to }` |
+| `FiletreeFsChanged` | The own tree's watcher saw the disk change | `{ dirs }` |
+| `FiletreeRoots` | The folders the own tree shows changed | `{ roots }` |
+| `FiletreeView` | The own tree switched its view (files, buffers, git, ...) | `{ buf, view }` |
+| `FiletreeCwdModeChanged` | The cwd mode or its pinned path changed | none |
 
 ---
 

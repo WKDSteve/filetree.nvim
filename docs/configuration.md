@@ -284,6 +284,27 @@ require("filetree").setup({
     },
 
     -- ── Off by default (opt-in) ───────────────────────────────────────────
+    sidebar_guard = {
+      enabled   = true,    -- default: on (neo-tree only): move a stray buffer out of the sidebar
+      winfixbuf = false,   -- true: refuse the switch with 'winfixbuf' instead of redirecting it
+    },
+
+    cwd_mode = {           -- root policy in front of cwd_sync; inert while mode = "follow"
+      enabled = true,
+      mode    = "follow",  -- "follow" | "project" | "nearest" | "lock" | "manual" | "tree_leads"
+      scope   = "global",  -- "global" | "tab" | "win"
+      project = { markers = { ".git", ".hg", ".svn" }, sticky = true,
+                  skip_dirs = { "node_modules", ".venv", "vendor" } },
+      lock    = { enforce = true, follow_manual_root = true },
+      reveal_outside = "skip",   -- "skip" | "reveal": a file outside the pinned root
+      persist = false,           -- true: keep the mode across restarts
+      cycle   = { "follow", "project", "lock" },
+      keymap_cycle     = "L",
+      keymap_lock_here = "gp",
+      -- nearest.markers and indicator.* (the mode badge): see FEATURES/CORE.md and
+      -- lua/filetree/features/nav/cwd_mode/DEFAULTS.lua
+    },
+
     cwd_sync = {
       enabled          = false,  -- default: off
       debounce_ms      = 150,
@@ -375,6 +396,14 @@ require("filetree").setup({
     },
 
     -- auto_resize is also off by default — see "Default-disabled features".
+  },
+
+  -- Entries filetree offers a right-click menu (filetree.integrations.menu);
+  -- each group can be left out, enable = false yields none.
+  menu = {
+    enable = true,
+    fileops = true, clipboard = true, delete = true, open = true, media = true,
+    paths = true, search = true, info = true, marks = true, actions = true, window = true,
   },
 
   -- Override the adapter's (neotree/nvim-tree) own native keymaps.
