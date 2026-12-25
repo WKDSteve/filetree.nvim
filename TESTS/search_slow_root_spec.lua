@@ -3,22 +3,22 @@
 -- TESTS/search_slow_root_spec.lua -- find files, find directory and grep without a node, and
 -- `:Filetree references`, in a folder that is slow to list: they wait for the project root instead of
 -- searching the stand-in folder, and say which folder they search when it stays unknown. In a folder
--- that answers in time nothing waits. The slowness is a gate in front of `uv.fs_scandir`; the search
+-- that answers in time nothing waits. The slowness is a gate in front of `util.dir_reader`; the search
 -- backends and the selection prompt are stand-ins, no program runs.
 --
 --   nvim --clean --headless -u NONE -l TESTS/search_slow_root_spec.lua
 
 local t =
   dofile(vim.fn.fnamemodify(debug.getinfo(1, "S").source:sub(2), ":p:h") .. "/fake_tree.lua")
-local uv = vim.uv
 local project_root = require("filetree.features.infra.project_root")
 project_root.LISTING_BUDGET_MS = 10000 -- a folder that is not slow is none on a busy machine either
 
 --- Listings with a callback (only project_root's) are held back while `held` is a list.
 local held
-local real_scandir = uv.fs_scandir
-uv.fs_scandir = function(dir, callback)
-  if not callback or not held then return real_scandir(dir, callback) end
+local dir_reader = require("filetree.util.dir_reader")
+local real_scandir = dir_reader.scandir
+dir_reader.scandir = function(dir, callback)
+  if not held then return real_scandir(dir, callback) end
   table.insert(held, function()
     real_scandir(dir, callback)
   end)

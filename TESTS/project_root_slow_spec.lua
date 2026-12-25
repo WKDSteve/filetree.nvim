@@ -1,5 +1,5 @@
 -- TESTS/project_root_slow_spec.lua -- a folder that takes long to list (a large one on a network
--- path) must not hold up the editor. The slowness is a stand-in for `uv.fs_scandir`; no network.
+-- path) must not hold up the editor. The slowness is a stand-in for `util.dir_reader`; no network.
 --
 --   nvim --clean --headless -u NONE -l TESTS/project_root_slow_spec.lua
 
@@ -55,28 +55,28 @@ local SLOW_MS = 1500
 local delays = { [slow] = SLOW_MS } -- folder -> how long its listing takes
 local asked = {} -- folder -> listings asked of it
 local pending = 0 -- slow listings that have not been answered yet
-local refused = {} -- folder -> libuv does not take the request, and never calls back
+local refused = {} -- folder -> the request is not taken, and never calls back
 
-local real_scandir = uv.fs_scandir
+local dir_reader = require("filetree.util.dir_reader")
+local real_scandir = dir_reader.scandir
 ---@diagnostic disable-next-line: duplicate-set-field
-uv.fs_scandir = function(dir, callback)
+dir_reader.scandir = function(dir, callback)
   asked[dir] = (asked[dir] or 0) + 1
-  if refused[dir] then return nil, "ENOENT: refused" end
+  if refused[dir] then return false end
   -- Folders above the test's own are left unlisted, so their size does not matter here.
   local ours = dir:sub(1, #work) == work
   local delay = delays[dir]
-  if not callback then
-    if delay then uv.sleep(delay) end
-    return ours and real_scandir(dir) or nil
-  end
   if delay then pending = pending + 1 end
   local timer = assert(uv.new_timer())
   timer:start(delay or 0, 0, function()
     timer:close()
-    callback(nil, ours and real_scandir(dir) or nil)
-    if delay then pending = pending - 1 end
+    if not ours then return callback("EACCES: not listed", nil) end
+    real_scandir(dir, function(...)
+      callback(...)
+      if delay then pending = pending - 1 end
+    end)
   end)
-  return true -- libuv took the request
+  return true
 end
 
 local project_root = require("filetree.features.infra.project_root")
@@ -165,7 +165,7 @@ vim.wait(5000, function()
   return pending == 0
 end)
 
--- ── a listing libuv refuses is an answer, not one to wait for ──
+-- ── a listing that is refused is an answer, not one to wait for ──
 
 local parent = work .. "/refusing"
 local bad = parent .. "/bad"
@@ -177,7 +177,7 @@ found, ms = timed_find(bad)
 eq("a refused listing: the root above is found", found, parent)
 eq("... without waiting for it", ms < 150, true)
 
-uv.fs_scandir = real_scandir
+dir_reader.scandir = real_scandir
 print(("%d passed, %d failed"):format(passed, failed))
 vim.fn.delete(work, "rf")
 if failed > 0 then os.exit(1) end

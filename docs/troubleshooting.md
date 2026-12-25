@@ -114,6 +114,15 @@ pickers.nvim missing (or too old to ship `pickers.integrations.filetree`),
 picker engine) on the pickers.nvim side. `f`/`gr` fall back to telescope / fzf-lua /
 mini.pick / the built-in backend in every one of those cases.
 
+## Quitting Neovim hangs on a network drive that is gone
+
+Neovim itself waits at the end, after `VimLeave`, for every file request that
+is still running in libuv's thread pool, and such a request cannot be
+cancelled. filetree reads folders in threads of its own, which Neovim does not
+wait for. Another plugin that reads a silent folder with a callback
+(`vim.uv.fs_scandir(dir, cb)`), a foreign tree included, still keeps Neovim
+open; end the process then.
+
 ## Known adapter caveats
 
 nvim-tree's `update_focused_file.update_root.enable` is not a drop-in

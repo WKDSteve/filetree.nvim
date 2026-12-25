@@ -2,7 +2,7 @@
 ---@diagnostic disable: need-check-nil, missing-fields, duplicate-set-field
 -- TESTS/project_root_incomplete_spec.lua -- the root of a project in a slow folder is a stand-in until the folder
 -- has been listed. What writes under a root (a saved session, links after a rename or a move, a template) waits for
--- the real one. The slowness is a gate in front of `uv.fs_scandir`; no network.
+-- the real one. The slowness is a gate in front of `util.dir_reader`; no network.
 --
 --   nvim --clean --headless -u NONE -l TESTS/project_root_incomplete_spec.lua
 
@@ -15,9 +15,10 @@ project_root.LISTING_BUDGET_MS = 10000 -- a folder that is not slow is none on a
 
 -- Listings with a callback (only project_root's) are held back while `held` is a list.
 local held
-local real_scandir = uv.fs_scandir
-uv.fs_scandir = function(dir, callback)
-  if not callback or not held then return real_scandir(dir, callback) end
+local dir_reader = require("filetree.util.dir_reader")
+local real_scandir = dir_reader.scandir
+dir_reader.scandir = function(dir, callback)
+  if not held then return real_scandir(dir, callback) end
   table.insert(held, function()
     real_scandir(dir, callback)
   end)
@@ -287,9 +288,8 @@ vim.fn.stdpath = real_stdpath
 project("leave")
 t.put("leave.lua", {
   ("vim.opt.rtp = %q"):format(vim.o.rtp),
-  "local asked, real = 0, vim.uv.fs_scandir",
-  "vim.uv.fs_scandir = function(dir, cb)",
-  "  if not cb then return real(dir) end",
+  "local asked = 0",
+  'require("filetree.util.dir_reader").scandir = function()',
   "  asked = asked + 1",
   "  return true",
   "end",
@@ -571,5 +571,5 @@ soon(function()
 end)
 t.eq("a file that came to lie there meanwhile is kept", t.cat("template/docs/late.txt"), "mine")
 
-uv.fs_scandir = real_scandir
+dir_reader.scandir = real_scandir
 t.finish("project_root_incomplete_spec")

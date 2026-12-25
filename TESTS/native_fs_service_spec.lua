@@ -151,13 +151,23 @@ eq("fs_state().folders: the counts", { fs.folders.fresh, fs.folders.error }, { 2
 -- The read of `a` is held back: it answers with what the folder held BEFORE a file was added and
 -- the folder was invalidated. That answer must neither be cached nor handed out.
 local a = dir .. "/a"
-local real_scandir = uv.fs_scandir
+local dir_reader = require("filetree.util.dir_reader")
+local real_scandir = dir_reader.scandir
 local held = nil
-local before = real_scandir(a)
-uv.fs_scandir = function(path, cb)
-  if cb and path == a and not held then
+local before = nil
+real_scandir(a, function(_, found)
+  before = found
+end)
+ok(
+  "(the folder as it was)",
+  wait(function()
+    return before ~= nil
+  end)
+)
+dir_reader.scandir = function(path, cb)
+  if path == a and not held then
     held = cb
-    return
+    return true
   end
   return real_scandir(path, cb)
 end
@@ -181,7 +191,7 @@ ok(
     return overtaken ~= nil and second ~= nil
   end)
 )
-uv.fs_scandir = real_scandir
+dir_reader.scandir = real_scandir
 eq(
   "the one who asked first gets the folder as it is now",
   names(overtaken),
@@ -195,8 +205,8 @@ eq("... the folder is fresh", service.status(a), "fresh")
 -- a folder that is invalidated under every read: the request ends all the same
 local b = dir .. "/b"
 local reads = 0
-uv.fs_scandir = function(path, cb)
-  if cb and path == b then
+dir_reader.scandir = function(path, cb)
+  if path == b then
     reads = reads + 1
     return real_scandir(path, function(...)
       service.invalidate(b)
@@ -215,7 +225,7 @@ ok(
     return restless ~= nil
   end)
 )
-uv.fs_scandir = real_scandir
+dir_reader.scandir = real_scandir
 eq("... after three reads", reads, 3)
 eq("... with the last listing", names(restless), { "two.lua" })
 eq("... which is not kept", service.cached(b), nil)

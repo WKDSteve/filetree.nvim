@@ -3,7 +3,7 @@
 -- TESTS/refs_slow_root_spec.lua -- what deletes, or offers to delete, waits for the project root of a
 -- slow folder: the reference search of `d`, the classification of linked assets, the list of those assets
 -- behind "Inspect first" and the list of unused files. Under the stand-in root of such a folder they would miss the links from the rest of the
--- project. The slowness is a gate in front of `uv.fs_scandir`; no network. No trash program runs:
+-- project. The slowness is a gate in front of `util.dir_reader`; no network. No trash program runs:
 -- guard and platform are stand-ins that move into a folder `bin` of the scratch folder.
 --
 --   nvim --clean --headless -u NONE -l TESTS/refs_slow_root_spec.lua
@@ -16,9 +16,10 @@ project_root.LISTING_BUDGET_MS = 10000 -- a folder that is not slow is none on a
 
 -- Listings with a callback (only project_root's) are held back while `held` is a list.
 local held
-local real_scandir = uv.fs_scandir
-uv.fs_scandir = function(dir, callback)
-  if not callback or not held then return real_scandir(dir, callback) end
+local dir_reader = require("filetree.util.dir_reader")
+local real_scandir = dir_reader.scandir
+dir_reader.scandir = function(dir, callback)
+  if not held then return real_scandir(dir, callback) end
   table.insert(held, function()
     real_scandir(dir, callback)
   end)
@@ -417,5 +418,5 @@ t.eq(
 setup_refs()
 vim.cmd.cd(vim.fn.fnameescape(before))
 
-uv.fs_scandir = real_scandir
+dir_reader.scandir = real_scandir
 t.finish("refs_slow_root_spec")
