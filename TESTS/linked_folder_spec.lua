@@ -120,6 +120,22 @@ do
       "out.md"
     )
   end
+
+  local buf = open("real/s/x.md")
+  local labels = {}
+  for _, node in ipairs(require("filetree.native.source.buffers").nodes(t.path("link"))) do
+    labels[node.data.bufnr] = node.label
+  end
+  t.eq("the list of buffers: too", labels[buf], "s/x.md")
+
+  local folders = {}
+  for _, at in ipairs({ "real/s/x.md", "real/x.md" }) do
+    local tree = require("filetree.native.source.diagnostics").tree({
+      { path = t.path(at), lnum = 0, col = 0, severity = "error", message = "m" },
+    }, t.path("link"))
+    folders[#folders + 1] = tree[1].label
+  end
+  t.eq("the list of diagnostics: too", folders, { "s", "." })
 end
 
 -- ── a share is not looked at ──────────────────────────────────────────────────

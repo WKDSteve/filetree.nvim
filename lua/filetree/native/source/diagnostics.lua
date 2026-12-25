@@ -76,8 +76,10 @@ function M.tree(items, root)
     local folder = dirs[dir]
     if not folder then
       local label = "."
-      if dir ~= root then
-        label = (dir:sub(1, #prefix) == prefix) and dir:sub(#prefix + 1)
+      -- the name of a buffer has its folder resolved, the root is spelled as it was given
+      local here = list.parent(require("filetree.util.path").in_root(file.path, root)) or dir
+      if here ~= root then
+        label = (here:sub(1, #prefix) == prefix) and here:sub(#prefix + 1)
           or (vim.fn.fnamemodify(dir, ":~"):gsub("\\", "/"))
       end
       folder = { rank = 5, label = label, path = dir, files = {} }
