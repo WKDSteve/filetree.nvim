@@ -137,7 +137,7 @@ A glob marker such as `*.rockspec` needs the folder listed. The listing runs off
 the main loop and one walk waits for it at most 200 ms altogether, so a large
 folder on a network path does not freeze the editor: a folder that has not
 answered counts as "no match", that result is not cached, and a later lookup
-uses the listing once it has arrived.
+uses the listing once it has arrived. Quitting Neovim does not wait for it.
 
 Until then the folder of the file stands in for the project root. That is fine for
 what is only shown; what changes something waits for the real one: a rename, a move

@@ -6,7 +6,8 @@
 --- or the original directory when no marker is found.
 ---
 --- A glob marker needs a folder's listing, and listing a large folder on a network
---- path takes tens of seconds. The listing therefore runs off the main loop and a
+--- path takes tens of seconds. The listing therefore runs off the main loop (in a
+--- thread that Neovim does not wait for when it ends, `util.dir_reader`) and a
 --- walk waits for it only up to `M.LISTING_BUDGET_MS`; a folder that has not
 --- answered by then is taken as "no match", and the walk's result is not cached.
 --- A later walk picks the answer up once it is there.
@@ -17,6 +18,7 @@
 local M = {}
 
 local uv = vim.uv or vim.loop
+local dir_reader = require("filetree.util.dir_reader")
 
 ---@type FiletreeProjectRootConfig
 local DEFAULTS = {
@@ -110,8 +112,8 @@ M.SETTLE_LIMIT_MS = 30000
 
 ---@class FiletreeProjectRootListing
 ---@field done? boolean
----@field handle? uv.uv_fs_t  Set until the entries are read; nil when the folder could not be read.
----@field names? string[]     The entries, kept until a walk has seen every folder it asked about.
+---@field names? string[]     The entries (none: the folder could not be read), kept until a walk has seen every
+---                           folder it asked about.
 ---@field waiters? fun()[]    Called on the main loop once the folder has answered (`M.settle`).
 
 ---@class FiletreeProjectRootWalk
@@ -131,7 +133,7 @@ local function list(dir, walk)
 
   local request = _listings[dir]
   if not request then
-    -- A listing that is never read would only occupy one of libuv's few worker threads.
+    -- A listing that is never read would only occupy one of the few threads that read folders.
     -- A walk that does not wait always asks for one: `settle` repeats it until nothing is missing, and
     -- without a new question that would go round in circles.
     if walk.left <= 0 and (walk.pending or not walk.no_wait) then
@@ -140,15 +142,17 @@ local function list(dir, walk)
     end
     request = {}
     _listings[dir] = request
-    local taken = uv.fs_scandir(dir, function(_, handle)
-      request.handle = handle
+    local taken = dir_reader.scandir(dir, function(_, entries)
+      request.names = vim.tbl_map(function(entry)
+        return entry.name
+      end, entries or {})
       request.done = true
       for _, waiter in ipairs(request.waiters or {}) do
         vim.schedule(waiter)
       end
       request.waiters = nil
     end)
-    -- A request libuv refuses never calls back (on Windows: a name that is not valid UTF-8).
+    -- A request that is refused never calls back.
     if not taken then request.done = true end
     local started = uv.hrtime()
     -- `fast_only`: nothing that was scheduled runs in the middle of the caller.
@@ -167,16 +171,7 @@ local function list(dir, walk)
     walk.pending = walk.pending or request
     return nil
   end
-  if not request.names then
-    local names = {}
-    while request.handle do
-      local name = uv.fs_scandir_next(request.handle)
-      if not name then break end
-      names[#names + 1] = name
-    end
-    request.names = names
-    request.handle = nil
-  end
+  request.names = request.names or {}
   walk.listed[dir] = request.names
   return request.names
 end

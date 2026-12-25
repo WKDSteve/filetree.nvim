@@ -2,7 +2,7 @@
 ---@brief Read one directory, once, for every tree view that shows it.
 ---@description
 --- The own tree is lazy: a folder is read when it is opened, never before. This module is that one read
---- (`uv.fs_scandir`) and the cache in front of it, shared by all views, so two tabs with a tree on the
+--- (`uv.fs_scandir`, for `list` in a thread that Neovim's end does not wait for) and the cache in front of it, shared by all views, so two tabs with a tree on the
 --- same root read each folder once.
 ---
 --- Key responsibilities:
@@ -20,6 +20,7 @@
 
 local uv = vim.uv
 local listing = require("lib.nvim.fs.listing")
+local dir_reader = require("filetree.util.dir_reader")
 
 local M = {}
 
@@ -91,13 +92,13 @@ function M.basename(path)
   return path:match("([^/]+)$") or path
 end
 
----@param handle uv_fs_t
+---@param next_entry fun(): string?, string?  The name and the type of the next one, nil after the last.
 ---@param dir string
 ---@return Filetree.Fs.Entry[]
-local function read(handle, dir)
+local function read(next_entry, dir)
   local out = {}
   while true do
-    local name, kind = uv.fs_scandir_next(handle)
+    local name, kind = next_entry()
     if not name then break end
     local full = M.join(dir, name)
     ---@type Filetree.Fs.Entry
@@ -135,7 +136,9 @@ function M.list_sync(dir)
     return nil, why
   end
   M.stats.scans = M.stats.scans + 1
-  local entries = read(handle, dir)
+  local entries = read(function()
+    return uv.fs_scandir_next(handle)
+  end, dir)
   cache[dir] = entries
   if not pending[dir] then
     state[dir], errors[dir] = "fresh", nil
@@ -162,11 +165,15 @@ function M.list(dir, cb)
   local function scan()
     local asked = generation[dir] or 0
     reads = reads + 1
-    uv.fs_scandir(dir, function(err, handle)
+    dir_reader.scandir(dir, function(err, found)
       local entries = nil
-      if handle then
+      if found then
         M.stats.scans = M.stats.scans + 1
-        entries = read(handle, dir)
+        local i = 0
+        entries = read(function()
+          i = i + 1
+          if found[i] then return found[i].name, found[i].type end
+        end, dir)
       end
       vim.schedule(function()
         local overtaken = (generation[dir] or 0) ~= asked
