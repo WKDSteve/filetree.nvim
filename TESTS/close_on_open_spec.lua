@@ -47,7 +47,11 @@ local function check(name, ok, detail)
   end
 end
 local function eq(name, got, want)
-  check(name, got == want, ("got %s want %s"):format(vim.inspect(got), vim.inspect(want)))
+  check(
+    name,
+    vim.deep_equal(got, want),
+    ("got %s want %s"):format(vim.inspect(got), vim.inspect(want))
+  )
 end
 
 local coo = require("filetree.features.nav.close_on_open")
@@ -249,6 +253,29 @@ vim.wait(100, function()
   return false
 end)
 eq("...and swap_close_tree = true closes it", tree_alive(), false)
+
+-- ── layout_guard: its window is no open from the tree ───────────────────────────
+
+local guard = require("filetree.features.nav.layout_guard")
+layout()
+guard.setup({ enabled = true, delay_ms = 10 }, stub)
+vim.api.nvim_set_current_win(tree_win)
+vim.api.nvim_win_close(editor_win, true)
+vim.wait(2000, function()
+  return #vim.api.nvim_tabpage_list_wins(0) == 2
+end)
+vim.wait(100, function()
+  return false
+end)
+eq("the last editor window closes: layout_guard opens another and the tree stays", {
+  tree_alive(),
+  #vim.api.nvim_tabpage_list_wins(0),
+}, { true, 2 })
+editor_win = vim.api.nvim_get_current_win()
+vim.api.nvim_set_current_win(tree_win)
+open_from_tree(file_b)
+eq("...and the next open from the tree closes it as ever", tree_alive(), false)
+guard.teardown()
 
 -- ── off ───────────────────────────────────────────────────────────────────────
 
