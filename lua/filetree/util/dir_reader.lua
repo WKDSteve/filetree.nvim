@@ -250,9 +250,11 @@ function M.scandir(dir, cb)
   end) ~= nil
 end
 
---- The threads of `answers`: one that is collected while it runs takes what it works with along.
----@type uv.luv_thread_t[]
-local asking = {}
+--- What the threads of `answers` work with. Held by the registry and not by this module, so that it is
+--- there for as long as the process: a thread may write its answer at any time, also after a reload.
+---@type table[]
+local kept = debug.getregistry()["filetree.dir_reader"] or {}
+debug.getregistry()["filetree.dir_reader"] = kept
 
 --- How long one thread may take for all the paths before each one left gets a thread of its own.
 local TOGETHER_MS = 30
@@ -262,6 +264,10 @@ local TOGETHER_MS = 30
 ---
 ---The event loop stands still meanwhile, on purpose: in `vim.wait` a timer that is due would still put
 ---work on the main loop, Neovim does that work after `VimLeave`, and it may look at the very folder.
+---
+---The threads answer in memory they share with this one, a byte for each path. A pipe would not do: on
+---Windows reading an empty one waits for a writer, `nonblock` or not. Every call has memory of its own,
+---so an answer that comes too late reaches nobody.
 ---@param paths string[]
 ---@param ms integer
 ---@return table<string, boolean> answered  true for each path that answered.
@@ -277,27 +283,37 @@ function M.answers(paths, ms)
     end
   end
   if #names == 0 then return answered end
-  local fds = uv.pipe({ nonblock = true }, { nonblock = false })
-  local open = #names
+
+  local has_ffi, ffi = pcall(require, "ffi")
+  local said, address
+  if has_ffi then
+    said = ffi.new("uint8_t[?]", #names + 1) -- zeroed; [0] stays unused
+    kept[#kept + 1] = said
+    -- a number holds it: no system gives a process addresses beyond 2^53
+    address = tonumber(ffi.cast("uintptr_t", said))
+  end
 
   ---Ask about the paths from number `first` on, one after the other, in a thread.
   ---@param first integer
   ---@param last integer
   ---@return boolean started
   local function ask(first, last)
-    local ok, thread = pcall(uv.new_thread, function(code, list, number, fd)
+    local ok, thread = pcall(uv.new_thread, function(code, list, number, at)
+      local shared = require("ffi").cast("uint8_t *", at)
       for name in list:gmatch("[^%z]+") do
         pcall(loadstring(code), name)
-        vim.uv.fs_write(fd, string.char(number))
+        shared[number] = 1
         number = number + 1
       end
-    end, string.dump(M._touch), table.concat(names, "\0", first, last), first, fds.write)
-    if ok and thread then asking[#asking + 1] = thread end
+    end, string.dump(M._touch), table.concat(names, "\0", first, last), first, address)
+    if ok and thread then kept[#kept + 1] = thread end
     return ok and thread ~= nil
   end
 
-  -- without a thread there is no telling: go on as if everything did
-  if not fds or not ask(1, #names) then
+  -- Without a thread, or without ffi (a Neovim built with PUC Lua), there is no telling. Then everything
+  -- counts as answered: calling it silent would lose the session at every exit, not only at the one with
+  -- a drive that is gone.
+  if not has_ffi or not ask(1, #names) then
     for _, name in ipairs(names) do
       answered[name] = true
     end
@@ -305,32 +321,23 @@ function M.answers(paths, ms)
   end
   local started = uv.hrtime()
   local together = true
-  while open > 0 do
-    local said = uv.fs_read(fds.read, 64) -- nil: nothing there yet
-    for i = 1, #(said or "") do
-      local name = names[said:byte(i)]
-      if not answered[name] then
-        answered[name] = true
-        open = open - 1
-      end
+  while true do
+    local open = 0
+    for number, name in ipairs(names) do
+      answered[name] = said[number] == 1
+      if not answered[name] then open = open + 1 end
     end
     local passed = (uv.hrtime() - started) / 1e6
-    if open > 0 and passed >= ms then break end
-    if open > 0 and together and passed >= TOGETHER_MS then
+    if open == 0 or passed >= ms then return answered end
+    if together and passed >= TOGETHER_MS then
       -- one that is silent holds up those behind it
       together = false
       for number, name in ipairs(names) do
         if not answered[name] then ask(number, number) end
       end
     end
-    if open > 0 then uv.sleep(1) end
+    uv.sleep(1)
   end
-  -- The pipe stays open when somebody may still write to it: its number could be another file by then.
-  if together and open == 0 then
-    uv.fs_close(fds.read)
-    uv.fs_close(fds.write)
-  end
-  return answered
 end
 
 return M
