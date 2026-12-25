@@ -328,7 +328,13 @@ return function(opts)
   ---@param rel string
   ---@return { text: string, name_hl: string?, line_hl: string? }|nil
   function T.drawn(rel)
-    local line = T.adapter.get_node_line(dir .. "/" .. rel)
+    return T.drawn_at(dir .. "/" .. rel)
+  end
+  ---The same for an absolute path, as the tree spells it.
+  ---@param path string
+  ---@return { text: string, name_hl: string?, line_hl: string? }|nil
+  function T.drawn_at(path)
+    local line = T.adapter.get_node_line(path)
     if not line then return nil end
     local out, chunks = { name_hl = nil, line_hl = nil }, {}
     local real = vim.api.nvim_buf_set_extmark
