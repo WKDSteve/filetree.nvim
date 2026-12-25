@@ -197,9 +197,11 @@ end
 ---around it.
 ---@param file string
 ---@param mode FiletreeCwdModeName
+---@param walk Lib.Fs.FindUpwardDir.Walk?  `walk.incomplete` afterwards: a slow folder has not been
+---                                        listed yet, the root is a guess
 ---@return string?
 ---@internal
-local function root_of(file, mode)
+local function root_of(file, mode, walk)
   local roots = require("filetree.roots")
   if roots.any() then
     local provided = canon(roots.resolve(file))
@@ -207,7 +209,7 @@ local function root_of(file, mode)
   end
   local finder = (mode == "nearest") and _finder_nearest or _finder
   if not finder then return nil end
-  local ok, root = pcall(finder.find, file)
+  local ok, root = pcall(finder.find, file, walk)
   if not ok then return nil end
   return canon(root)
 end
@@ -239,8 +241,8 @@ local function new_policy()
     sticky = _cfg.project.sticky,
     enforce = _cfg.lock.enforce,
     reveal_outside = _cfg.reveal_outside,
-    find_root = function(file, kind)
-      return root_of(file, kind)
+    find_root = function(file, kind, walk)
+      return root_of(file, kind, walk)
     end,
     seed = function(mode)
       if mode == "tree_leads" then

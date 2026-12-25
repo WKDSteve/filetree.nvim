@@ -237,6 +237,9 @@ local function do_reveal(path_, tab)
   if decision then
     allow_chdir = decision.chdir ~= false
     allow_reveal = decision.reveal ~= false
+    -- The root is not known yet, a folder on the way is slow to list: the next event for this file
+    -- has to ask again.
+    if decision.incomplete then S.last_path = nil end
     if not allow_chdir and not allow_reveal then return end
     root = decision.root
   end
