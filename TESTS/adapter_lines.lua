@@ -754,10 +754,12 @@ local function run_nvimtree_filter_line_check()
 
   local adapter = require("filetree.adapter.nvimtree")
   require("nvim-tree.api").tree.open({ path = work })
-  vim.wait(4000, function()
+  -- (without the root label the closed folder `src` is the only line)
+  local drawn = vim.wait(4000, function()
     local b = adapter.get_bufnr()
-    return b ~= nil and vim.api.nvim_buf_line_count(b) > 1
+    return b ~= nil and vim.api.nvim_buf_get_lines(b, 0, 1, false)[1]:find("src", 1, true) ~= nil
   end, 50)
+  check("filter-line: the tree is drawn", drawn)
   local bufnr = adapter.get_bufnr()
   check("filter-line: the tree buffer exists", bufnr ~= nil, tostring(bufnr))
   if not bufnr then return end
