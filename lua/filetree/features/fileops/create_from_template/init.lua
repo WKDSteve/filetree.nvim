@@ -264,16 +264,30 @@ end
 ---partial write from a crash) with no trace it ever existed. A present-but-
 ---broken file is therefore backed up before being treated as empty, and
 ---reported, instead of failing quietly.
+--- The order file is there but the last `load_order` could not read it: `save_order` leaves it alone.
+local order_unread = false
+
 ---@internal
 ---@return string[]
 local function load_order()
   local path = order_file() -- once: every call stats template_dir()
-  if vim.fn.filereadable(path) == 0 then return {} end -- nothing saved yet: not an error
+  order_unread = false
+  if vim.fn.filereadable(path) == 0 then -- nothing saved yet: not an error
+    local stat, _, code = (vim.uv or vim.loop).fs_stat(path)
+    order_unread = stat ~= nil or code ~= "ENOENT"
+    return {}
+  end
 
   local decoded, err = json.read(path)
   if type(decoded) == "table" and type(decoded.order) == "table" then return decoded.order end
 
-  local _, backup, kerr = require("filetree.util.may_replace")(path, is_order)
+  local backup, kerr
+  if tostring(err):find("^read failed") then
+    order_unread, kerr = true, err
+  else
+    local _
+    _, backup, kerr = require("filetree.util.may_replace")(path, is_order)
+  end
   notify.warn(
     "Template order file is unreadable or corrupt; falling back to alphabetical order ("
       .. (backup and ("original kept at " .. backup) or ("it is not overwritten: " .. tostring(kerr)))
@@ -292,7 +306,11 @@ end
 ---@return boolean ok
 local function save_order(order)
   local path = order_file()
-  local safe, _, kerr = require("filetree.util.may_replace")(path, is_order)
+  local safe, kerr = false, "it could not be read"
+  if not order_unread then
+    local _
+    safe, _, kerr = require("filetree.util.may_replace")(path, is_order)
+  end
   if not safe then
     notify.warn("Could not save the template order, the file stays as it is: " .. tostring(kerr))
     return false
