@@ -104,11 +104,9 @@ whether one is registered. Registering works before or after `filetree.setup()`.
 
 ## Sources, decorators and actions (the own tree)
 
-> **Being built.** filetree.nvim is getting a tree of its own (backend
-> `native`) next to the five tree plugins it drives today. This section is its
-> contract, and the registration below works now; the window that reads these
-> entries arrives with the next stages. Until then a registered entry is stored
-> and nothing draws it.
+This is the contract of the own tree (backend `native`, next to the five tree
+plugins filetree drives). Only that tree draws registered sources, decorators
+and actions; the [previewer](#a-previewer) works with every backend.
 
 The own tree keeps three things apart that a tree plugin usually packs into one
 "source":
