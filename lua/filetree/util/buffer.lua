@@ -367,6 +367,8 @@ end
 ---different separator convention than `nvim_buf_get_name()` returns on Windows,
 ---which would otherwise make every comparison silently miss (the same
 ---separator-mismatch class of bug fixed across the adapters and in relocate()).
+---A linked folder on the way is seen through, the deleted entry itself is not:
+---the buffer of a file a deleted link led to stays, see `relation_to`.
 ---
 ---Before deleting a buffer that is displayed in one or more windows, each of
 ---those windows is first switched to another real, listed file buffer (the
@@ -379,9 +381,7 @@ end
 ---@param target_path string  Absolute path of the trashed/deleted file or directory.
 ---@return integer  count of buffers closed
 function M.close_for_path(target_path)
-  local slashify = require("filetree.util.path").slashify
-  local key = slashify(target_path)
-  local prefix = key .. "/"
+  local below = relation_to(target_path)
 
   -- Collect the buffers to close.
   local doomed, doomed_set = {}, {}
@@ -389,8 +389,7 @@ function M.close_for_path(target_path)
     if vim.api.nvim_buf_is_valid(bufnr) then
       local name = vim.api.nvim_buf_get_name(bufnr)
       if name ~= "" then
-        local bkey = slashify(name)
-        if bkey == key or bkey:sub(1, #prefix) == prefix then
+        if below(name) then
           doomed[#doomed + 1] = bufnr
           doomed_set[bufnr] = true
         end
