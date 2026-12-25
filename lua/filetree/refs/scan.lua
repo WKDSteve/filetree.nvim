@@ -273,7 +273,7 @@ local function candidates_rg(root, needles, exts, cfg, cb)
   cmd[#cmd + 1] = "--"
   cmd[#cmd + 1] = root
 
-  local timeout = (cfg.scan and cfg.scan.timeout_ms) or 3000
+  local timeout = (cfg.scan and (cfg.scan.rg_timeout_ms or cfg.scan.timeout_ms)) or 3000
   -- `cwd = root`: rg matches `-g` globs against the path relative to its
   -- process cwd, not to the search root. From any other cwd the unanchored
   -- `!**/build/` also matched a pruned name in an *ancestor* of the root

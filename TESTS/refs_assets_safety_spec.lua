@@ -164,6 +164,21 @@ do
   limits = {}
   classify("limit/doc.md")
   t.eq("a higher limit is kept", shortest(), 90000)
+
+  -- only ripgrep runs beside the editor: the listing that stands in without it blocks, and keeps the
+  -- configured limit
+  local real_list, listed = scan.list_tree, {} ---@type function, integer[]
+  scan.list_tree = function(root, timeout, ...)
+    listed[#listed + 1] = timeout
+    return real_list(root, timeout, ...)
+  end
+  setup_refs({ scan = { timeout_ms = 2500 } })
+  without_rg(function()
+    return classify("limit/doc.md")
+  end)
+  t.eq("without ripgrep the listing ran", #listed > 0, true)
+  t.eq("... with the configured limit", math.max(0, unpack(listed)), 2500)
+  scan.list_tree = real_list
   setup_refs({ scan = { timeout_ms = 3000 } })
 
   local floor, after = assets.MIN_SEARCH_TIMEOUT_MS, assets.STILL_CHECKING_MS

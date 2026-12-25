@@ -123,6 +123,7 @@
 ---@field respect_gitignore boolean          Honour gitignore: ripgrep's ignore rules, and `git ls-files` for the fallback walk inside a git work tree (default true).
 ---@field max_files         integer          Cap for the fallback walk: no ripgrep, or a failed/timed-out run (default 5000).
 ---@field timeout_ms        integer          Per-scan timeout (default 3000).
+---@field rg_timeout_ms?    integer          Internal, not a user option: the limit of the ripgrep runs alone, for a search that may take longer. What blocks the editor (`git`, the fallback walk) keeps `timeout_ms`.
 
 ---@class FiletreeRefsProvidersConfig
 ---@field markdown? boolean
