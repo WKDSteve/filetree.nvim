@@ -21,7 +21,7 @@ require("filetree").setup({ adapter = "neotree" })
   adapter interface and nothing else. The moment a feature branches on
   `if adapter == "neotree"`, the whole premise of the plugin is gone. If the
   interface cannot express what a feature needs, extend the interface and
-  implement it in all five adapters — that is the cost, and it is the right one.
+  implement it in all six adapters — that is the cost, and it is the right one.
 - **On by default, opt-out by design.** A new feature is on by default
   unless there is an argument for why not, and that argument goes in
   [`FEATURES/README.md`](FEATURES/README.md) rather than being implicit in the
@@ -39,12 +39,12 @@ require("filetree").setup({ adapter = "neotree" })
 
 | Path | Contains |
 | --- | --- |
-| `lua/filetree/adapter/` | One file per backend: neo-tree, nvim-tree, netrw, oil, mini.files |
+| `lua/filetree/adapter/` | One file per backend: neo-tree, nvim-tree, netrw, oil, mini.files, the own tree |
 | `lua/filetree/features/` | Every feature, written against the adapter interface only |
 | `lua/filetree/refs/` | The reference engine: markdown, Lua, Python, TypeScript/JavaScript |
 | `lua/filetree/bindings/` | The `:Filetree`/`:Ft` route tree, keymaps and autocmds |
-| `lua/filetree/config/` | Defaults, the feature table, `setup()` validation |
-| `lua/filetree/integrations/` | Soft-dependency bridges (ui.contextmenu) |
+| `lua/filetree/config/` | Defaults, `setup()` validation (the feature table is `features/init.lua`) |
+| `lua/filetree/integrations/` | Soft-dependency bridges (context menu, lib.nvim explorer, replacer.nvim) |
 | `lua/filetree/util/`, `assets/` | Shared helpers and static assets |
 | `lua/filetree/health.lua` | `:checkhealth filetree` |
 | `docs/` | Everything the README links to |
