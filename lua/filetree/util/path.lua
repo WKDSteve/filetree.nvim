@@ -209,6 +209,18 @@ function M.entry_key(p, seen)
   return fold(entry), entry
 end
 
+---The folders `in_root(p, root)` looks at on the disk: none when `p` is spelled below `root`.
+---@param p string  Absolute path.
+---@param root string
+---@return string[]
+function M.in_root_asks(p, root)
+  local q, r = M.slashify(p), (M.slashify(root):gsub("/+$", ""))
+  if q == r or q:sub(1, #r + 1) == r .. "/" then return {} end
+  local dir = q:match("^(.*/)[^/]+/*$")
+  if not dir or not on_disk(q) or not on_disk(r .. "/") then return {} end
+  return { dir, r .. "/" }
+end
+
 ---`p` as a tree rooted at `root` spells it. Neovim resolves the folder in the name of a buffer, a tree shows its files
 ---below the root it was given: with a linked folder on the way (`/tmp` on macOS) the two never compare equal. A path
 ---that is spelled below `root`, or that does not lie below it at all, comes back untouched.
@@ -216,12 +228,11 @@ end
 ---@param root string
 ---@return string
 function M.in_root(p, root)
-  local q, r = M.slashify(p), (M.slashify(root):gsub("/+$", ""))
-  if q == r or q:sub(1, #r + 1) == r .. "/" then return p end
-  local dir, name = q:match("^(.*/)([^/]+)/*$")
-  if not dir or not on_disk(q) or not on_disk(r .. "/") then return p end
+  local asks = M.in_root_asks(p, root)
+  if #asks == 0 then return p end
+  local r, name = M.slashify(root):gsub("/+$", ""), M.slashify(p):match("([^/]+)/*$")
   local seen = this_turn()
-  local below, top = resolved(dir, seen), resolved(r .. "/", seen)
+  local below, top = resolved(asks[1], seen), resolved(asks[2], seen)
   if fold(below:sub(1, #top)) ~= fold(top) then return p end
   return r .. "/" .. below:sub(#top + 1) .. name
 end

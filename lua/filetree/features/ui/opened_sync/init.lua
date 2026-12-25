@@ -23,6 +23,8 @@
 --- (see `adapter/neotree.lua`'s doc comment on it).
 
 local au = require("filetree.util.autocmd")
+local decorate = require("filetree.util.decorate")
+local dir_reader = require("filetree.util.dir_reader")
 local lib_debounce = require("lib.nvim.debounce")
 local M = {}
 
@@ -54,33 +56,46 @@ local _decor_opened = nil
 ---@type Filetree.Decorate.Paths|nil
 local _decor_modified = nil
 
+---@return integer[]  The buffers that hold an open file.
+local function open_files()
+  return vim.tbl_filter(function(buf)
+    return vim.api.nvim_buf_is_loaded(buf)
+      and vim.bo[buf].buflisted
+      and vim.bo[buf].buftype == ""
+      and vim.api.nvim_buf_get_name(buf) ~= ""
+  end, vim.api.nvim_list_bufs())
+end
+
+---@param answered table<string, boolean>  The folders that may be looked at.
+local function mark_open(answered)
+  local opened, modified = {}, {}
+  local names_of = decorate.names_in_trees(_adapter, answered)
+  for _, buf in ipairs(open_files()) do
+    for _, spelled in ipairs(names_of(vim.api.nvim_buf_get_name(buf))) do
+      opened[spelled] = { hl = "FiletreeOpened" }
+      if vim.bo[buf].modified then modified[spelled] = { text = "[+]", hl = "FiletreeModified" } end
+    end
+  end
+  _decor_opened.set(opened)
+  _decor_modified.set(modified)
+end
+
+---Counts the redraws: an answer for an earlier one is dropped.
+local _redraws = 0
+
 local function redraw_now()
   if not _adapter then return end
   -- What was put off before `:qa` still runs after `VimLeave`. Nothing is drawn then, and finding out
   -- how the tree spells the open files would wait for a folder that does not answer.
   if vim.v.exiting ~= vim.NIL then return end
   if _decor_opened and _decor_modified then
-    local opened, modified = {}, {}
-    local names_of = require("filetree.util.decorate").names_in_trees(_adapter)
-    for _, buf in ipairs(vim.api.nvim_list_bufs()) do
-      if
-        vim.api.nvim_buf_is_loaded(buf)
-        and vim.bo[buf].buflisted
-        and vim.bo[buf].buftype == ""
-      then
-        local name = vim.api.nvim_buf_get_name(buf)
-        if name ~= "" then
-          for _, spelled in ipairs(names_of(name)) do
-            opened[spelled] = { hl = "FiletreeOpened" }
-            if vim.bo[buf].modified then
-              modified[spelled] = { text = "[+]", hl = "FiletreeModified" }
-            end
-          end
-        end
-      end
-    end
-    _decor_opened.set(opened)
-    _decor_modified.set(modified)
+    _redraws = _redraws + 1
+    local mine = _redraws
+    -- how a tree spells a file outside its root takes a look at both folders: asked first, in a thread
+    local names = vim.tbl_map(vim.api.nvim_buf_get_name, open_files())
+    dir_reader.ask_each(decorate.names_ask(_adapter, names), function(answered)
+      if mine == _redraws and _decor_opened and _decor_modified then mark_open(answered) end
+    end)
     return
   end
   if not _adapter.is_open() then return end
@@ -104,7 +119,6 @@ function M.setup(config, adapter)
   _cfg = config
   _adapter = adapter
 
-  local decorate = require("filetree.util.decorate")
   if _decor_opened then _decor_opened.remove() end
   if _decor_modified then _decor_modified.remove() end
   _decor_opened = decorate.by_path(adapter, { name = "opened", slot = "name", priority = 30 })

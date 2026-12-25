@@ -10,6 +10,12 @@
 --- on BufEnter in any editor buffer (syncing the breadcrumb to the editor
 --- file's path relative to the project root).
 ---
+--- Finding that root looks at the folders above the file, and one that does not
+--- answer (a network drive that is gone) would freeze the editor on every window
+--- change. So the folder is asked first, in a thread (`filetree.util.dir_reader`),
+--- and the breadcrumb stays what it was until it answers. For a file whose root was
+--- found before, the crumbs with that root are there at once.
+---
 --- Format: root  /  parent  /  child  /  filename
 --- The separator, max depth, and highlight groups are configurable.
 
@@ -17,6 +23,8 @@ local notify = require("filetree.util.notify").create("[filetree.breadcrumbs]")
 
 local bufevents = require("filetree.util.bufevents")
 local au = require("filetree.util.autocmd")
+local bufutil = require("filetree.util.buffer")
+local dir_reader = require("filetree.util.dir_reader")
 local ui_statusline = require("lib.nvim.ui.statusline")
 local M = {}
 
@@ -71,16 +79,9 @@ local function escaped(text)
 end
 
 ---@param path string  Absolute file or directory path.
+---@param root string
 ---@return string plain, string highlighted
-local function build(path)
-  if not path or path == "" then return "", "" end
-
-  -- Relative base: the root cwd_mode holds, if any, else the project root of
-  -- this very path. Under a lock the crumbs then count from the locked root —
-  -- the same directory the tree is showing — instead of from whatever marker
-  -- walk this individual file happens to sit under.
-  local root = require("filetree.util.root").find(path)
-
+local function build(path, root)
   -- Compute parts relative to root
   local rel = path
   if root and path:sub(1, #root) == root then
@@ -88,17 +89,8 @@ local function build(path)
   end
 
   local parts = {}
-  for part in (rel .. "/"):gmatch("([^/\\]+)[/\\]") do
+  for part in rel:gmatch("[^/\\]+") do
     parts[#parts + 1] = part
-  end
-  -- The last element might be the filename (no trailing slash in original)
-  if vim.fn.isdirectory(path) == 0 then
-    -- last part is a file — already in parts from above (rel ends without /)
-    -- Actually re-parse correctly:
-    parts = {}
-    for part in rel:gmatch("[^/\\]+") do
-      parts[#parts + 1] = part
-    end
   end
 
   -- Depth limit
@@ -213,10 +205,22 @@ end
 
 -- ── Public API ────────────────────────────────────────────────────────────────
 
----Recompute and display the breadcrumb for `path`.
+---The root found last for a path, so that going back to a file shows its crumbs without a look at the disk.
+---@type table<string, string>
+local _roots = {}
+local _roots_count = 0
+local ROOTS_MAX = 1000
+
+---Counts what `follow` was asked for: an answer for an earlier one is dropped.
+local _asked = 0
+
 ---@param path string
-function M.update(path)
-  local plain, highlighted = build(path)
+---@param root string?  nil: `path` is empty.
+local function show(path, root)
+  local plain, highlighted = "", ""
+  if root then
+    plain, highlighted = build(path, root)
+  end
   _current = plain
 
   local mode = _cfg.mode
@@ -227,6 +231,47 @@ function M.update(path)
     update_float(plain)
   end
   -- "statusline" mode: consumers call M.component()
+end
+
+---Recompute and display the breadcrumb for `path`. Looks for the root right here, and waits for the
+---folder if it has to.
+---@param path string
+function M.update(path)
+  if not path or path == "" then return show("", nil) end
+  -- Relative base: the root cwd_mode holds, if any, else the project root of
+  -- this very path. Under a lock the crumbs then count from the locked root —
+  -- the same directory the tree is showing — instead of from whatever marker
+  -- walk this individual file happens to sit under.
+  local root = require("filetree.util.root").find(path)
+  if not _roots[path] then
+    if _roots_count >= ROOTS_MAX then
+      _roots, _roots_count = {}, 0
+    end
+    _roots_count = _roots_count + 1
+  end
+  _roots[path] = root
+  show(path, root)
+end
+
+---The breadcrumb for `path`, for an event: nothing here waits for its folder.
+---@param path string
+local function follow(path)
+  _asked = _asked + 1
+  local mine = _asked
+  local mode = require("filetree.features").require("cwd_mode")
+  local held = mode and type(mode.pinned) == "function" and mode.pinned() or nil
+  if held and held ~= "" then return M.update(path) end -- a root that is held is not looked for
+
+  local known = _roots[path]
+  if known then show(path, known) end
+  local win, buf = vim.api.nvim_get_current_win(), vim.api.nvim_get_current_buf()
+  dir_reader.ask({ path }, function()
+    if mine ~= _asked or not _adapter or not bufutil.shows(win, buf) then return end
+    local before = _current
+    M.update(path)
+    -- the line may have been drawn since the event
+    if _cfg.mode == "statusline" and _current ~= before then vim.cmd.redrawstatus() end
+  end)
 end
 
 ---Return the current breadcrumb without highlights, for use in a statusline: "%" is doubled.
@@ -259,7 +304,7 @@ function M.setup(config, adapter)
       if not require("filetree.util.buffer").is_tree_buffer() then return end
       if not _adapter then return end
       local node = _adapter.get_current_node()
-      if node then M.update(node.path) end
+      if node then follow(node.path) end
     end,
   })
 
@@ -269,7 +314,7 @@ function M.setup(config, adapter)
     load = function(ctx)
       if vim.bo[ctx.buf].buftype ~= "" then return end
       local path = vim.api.nvim_buf_get_name(ctx.buf)
-      if path and path ~= "" then M.update(path) end
+      if path and path ~= "" then follow(path) end
     end,
   })
 
@@ -290,6 +335,7 @@ function M.teardown()
   bufevents.unregister("breadcrumbs")
   close_float()
   _current = ""
+  _roots, _roots_count = {}, 0
   _adapter = nil
   if _augroup then
     au.del_group(_augroup)

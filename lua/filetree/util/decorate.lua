@@ -29,12 +29,10 @@ function M.native(adapter)
   return adapter ~= nil and adapter.name == "native"
 end
 
----The names the trees that are shown have for the file of a buffer. A tree spells its nodes below the root it was given,
----and the name of a buffer can have another spelling of the same folder: Windows keeps a link in both, elsewhere
----Neovim resolves the one in the buffer. A badge has to be under the name of the node.
+---The roots of the trees that are shown.
 ---@param adapter FiletreeAdapter|nil
----@return fun(name: string): string[]  The name itself first, then each other one.
-function M.names_in_trees(adapter)
+---@return string[]
+local function tree_roots(adapter)
   local roots
   if M.native(adapter) then
     roots = require("filetree.native").roots()
@@ -43,11 +41,52 @@ function M.names_in_trees(adapter)
   end
   -- no tree yet: the next one opens in the working directory
   if #roots == 0 then roots = { vim.fn.getcwd() } end
-  local in_root = require("filetree.util.path").in_root
+  return roots
+end
+
+---The folders `names_in_trees` looks at on the disk for these names, each once. One that does not answer
+---would freeze the editor: ask them first (`dir_reader.ask_each`).
+---@param adapter FiletreeAdapter|nil
+---@param names string[]
+---@return string[]
+function M.names_ask(adapter, names)
+  local asks = require("filetree.util.path").in_root_asks
+  local out, seen = {}, {}
+  local roots = tree_roots(adapter)
+  for _, name in ipairs(names) do
+    for _, root in ipairs(roots) do
+      for _, dir in ipairs(asks(name, root)) do
+        if not seen[dir] then
+          seen[dir] = true
+          out[#out + 1] = dir
+        end
+      end
+    end
+  end
+  return out
+end
+
+---The names the trees that are shown have for the file of a buffer. A tree spells its nodes below the root it was given,
+---and the name of a buffer can have another spelling of the same folder: Windows keeps a link in both, elsewhere
+---Neovim resolves the one in the buffer. A badge has to be under the name of the node.
+---@param adapter FiletreeAdapter|nil
+---@param answered? table<string, boolean>  Look at these folders only (see `names_ask`); nil: at any.
+---@return fun(name: string): string[]  The name itself first, then each other one.
+function M.names_in_trees(adapter, answered)
+  local roots = tree_roots(adapter)
+  local path = require("filetree.util.path")
+  ---@param name string
+  ---@param root string
+  local function may_look(name, root)
+    for _, dir in ipairs(answered and path.in_root_asks(name, root) or {}) do
+      if not answered[dir] then return false end
+    end
+    return true
+  end
   return function(name)
     local out = { name }
     for _, root in ipairs(roots) do
-      local spelled = in_root(name, root)
+      local spelled = may_look(name, root) and path.in_root(name, root) or name
       if not vim.tbl_contains(out, spelled) then out[#out + 1] = spelled end
     end
     return out

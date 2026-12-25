@@ -8,6 +8,7 @@
 
 local bufevents = require("filetree.util.bufevents")
 local au = require("filetree.util.autocmd")
+local dir_reader = require("filetree.util.dir_reader")
 local lib_debounce = require("lib.nvim.debounce")
 local M = {}
 
@@ -96,8 +97,10 @@ local function clear_old()
   _last_parent = nil
 end
 
-local function apply()
+---@param buf integer
+local function apply_to(buf)
   if not _adapter or not _adapter.is_open() then return end
+  if vim.api.nvim_get_current_buf() ~= buf then return end
 
   local path = vim.fn.expand("%:p")
   if path == "" or vim.fn.filereadable(path) == 0 then return end
@@ -128,6 +131,17 @@ local function apply()
 
   _last_file = path
   _last_parent = parent
+end
+
+---The marks stay where they are until the folder of the file answers.
+local function apply()
+  if not _adapter or not _adapter.is_open() then return end
+  local buf = vim.api.nvim_get_current_buf()
+  local path = vim.api.nvim_buf_get_name(buf) -- not `expand("%:p")`: that looks at the file
+  if path == "" then return end
+  dir_reader.ask({ path }, function()
+    apply_to(buf)
+  end)
 end
 
 local function debounced_apply()

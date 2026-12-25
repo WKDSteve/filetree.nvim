@@ -175,12 +175,13 @@ local function resolved(path)
 end
 
 ---@internal
-local function recompute()
+---@param answered table<string, boolean>  The folders and files that may be looked at.
+local function recompute(answered)
   local new_counts = {}
   ---File path → every key it is counted under: its buffer name, the name a tree has for it and, if
   ---different, the resolved one.
   local spellings = {}
-  local names_of = require("filetree.util.decorate").names_in_trees(_adapter)
+  local names_of = require("filetree.util.decorate").names_in_trees(_adapter, answered)
   local all = vim.diagnostic.get(nil)
   for _, d in ipairs(all) do
     local bufnr = d.bufnr
@@ -194,7 +195,7 @@ local function recompute()
           c = { error = 0, warning = 0, hint = 0, info = 0 }
           new_counts[path] = c
           local list = names_of(path)
-          local real = resolved(path)
+          local real = (_real[path] ~= nil or answered[path]) and resolved(path) or nil
           if real and not vim.tbl_contains(list, real) then list[#list + 1] = real end
           spellings[path] = list
         end
@@ -388,10 +389,32 @@ end
 ---@type table?
 local _debounce = nil
 
+---Counts the updates: an answer for an earlier one is dropped.
+local _updates = 0
+
+---Count and draw. Which other names a file has takes a look at the disk the first time: it is asked first, in a
+---thread, and a file whose folder does not answer is counted under the name of its buffer only.
 ---@internal
 local function do_update()
-  recompute()
-  M._render()
+  _updates = _updates + 1
+  local mine = _updates
+  local names, seen = {}, {}
+  for _, d in ipairs(vim.diagnostic.get(nil)) do
+    if d.bufnr and not seen[d.bufnr] and vim.api.nvim_buf_is_valid(d.bufnr) then
+      seen[d.bufnr] = true
+      local path = vim.api.nvim_buf_get_name(d.bufnr):gsub("\\", "/")
+      if path ~= "" then names[#names + 1] = path end
+    end
+  end
+  local ask = require("filetree.util.decorate").names_ask(_adapter, names)
+  for _, path in ipairs(names) do
+    if _real[path] == nil then ask[#ask + 1] = path end
+  end
+  require("filetree.util.dir_reader").ask_each(ask, function(answered)
+    if mine ~= _updates or not _adapter then return end
+    recompute(answered)
+    M._render()
+  end)
 end
 
 ---@internal
@@ -434,10 +457,7 @@ function M.setup(config, adapter)
 
   bufevents.register("lsp_diagnostics", { "BufEnter:tree", "BufWritePost:tree" }, {
     desc = "[filetree] Recount LSP diagnostics and re-draw the tree's badges",
-    load = function()
-      recompute()
-      M._render()
-    end,
+    load = do_update,
   })
 
   -- ...and whenever the adapter re-renders the tree on ITS OWN schedule (git

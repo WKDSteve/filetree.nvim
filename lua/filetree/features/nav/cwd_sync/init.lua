@@ -52,6 +52,8 @@ local target_dir_util = require("filetree.util.target_dir")
 
 local bufevents = require("filetree.util.bufevents")
 local au = require("filetree.util.autocmd")
+local bufutil = require("filetree.util.buffer")
+local dir_reader = require("filetree.util.dir_reader")
 local M = {}
 
 ---Option schema (see `filetree.config.schema`): exactly what
@@ -200,7 +202,7 @@ end
 ---@internal
 ---@param path_ string
 ---@param tab integer?  the tab the file was entered in: neither the tree nor the cwd of another one is its
-local function do_reveal(path_, tab)
+local function reveal_now(path_, tab)
   if not _adapter then return end
   if tab and tab ~= vim.api.nvim_get_current_tabpage() then return end
   if paused() then return end
@@ -323,11 +325,36 @@ local function do_reveal(path_, tab)
   end
 end
 
+---Counts the files entered: an answer for an earlier one is dropped.
+local _entered = 0
+
+---`reveal_now` once the folders it looks at answer: that of the file, the root of the tree and the cwd. The cwd and
+---the tree stay as they are until then.
+---@internal
+---@param path_ string
+---@param tab integer?
+local function do_reveal(path_, tab)
+  if not _adapter then return end
+  local mine = _entered
+  local shown = _adapter.get_root_path and _adapter.get_root_path() or ""
+  dir_reader.ask({ path_, shown or "", vim.fn.getcwd() }, function()
+    if mine == _entered then reveal_now(path_, tab) end
+  end)
+end
+
 ---@internal
 local function debounced_reveal()
-  local file = vim.fn.expand("%:p")
-  if file == "" or vim.fn.filereadable(file) == 0 then return end
-  if _debounce then _debounce.call(file, vim.api.nvim_get_current_tabpage()) end
+  local win, buf = vim.api.nvim_get_current_win(), vim.api.nvim_get_current_buf()
+  local tab = vim.api.nvim_get_current_tabpage()
+  local file = vim.api.nvim_buf_get_name(buf) -- not `expand("%:p")`: that looks at the file
+  if file == "" then return end
+  _entered = _entered + 1
+  local mine = _entered
+  dir_reader.ask({ file }, function()
+    if mine ~= _entered or not bufutil.shows(win, buf) then return end
+    if vim.fn.filereadable(file) == 0 then return end
+    if _debounce then _debounce.call(file, tab) end
+  end)
 end
 
 ---@param config FiletreeCwdSyncConfig

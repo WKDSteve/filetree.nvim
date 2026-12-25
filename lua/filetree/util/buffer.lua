@@ -36,6 +36,14 @@ function M.is_tree_buffer(bufnr)
   return false
 end
 
+---Whether window `win` is still there and still shows `buf`: for what comes later than the event it is for.
+---@param win integer
+---@param buf integer
+---@return boolean
+function M.shows(win, buf)
+  return vim.api.nvim_win_is_valid(win) and vim.api.nvim_win_get_buf(win) == buf
+end
+
 ---Filetypes treated as tree/explorer windows — never valid editor targets.
 ---@type table<string, true>
 M.TREE_FT = {

@@ -103,6 +103,19 @@ function M.show_dir_buffer(buf)
   return true
 end
 
+---`show_dir_buffer` for an event. Whether the buffer is a folder is asked without waiting: one that does not
+---answer would freeze every window change. By the time it does, the buffer may not be the current one any more;
+---then nothing happens, and entering it again asks again.
+---@param buf integer
+local function show_when_known(buf)
+  if not api.nvim_buf_is_valid(buf) or vim.bo[buf].buftype ~= "" then return end
+  local name = api.nvim_buf_get_name(buf)
+  if name == "" or vim.fn.bufwinid(buf) == -1 then return end
+  require("filetree.util.dir_reader").ask({ name }, function()
+    if api.nvim_get_current_buf() == buf then M.show_dir_buffer(buf) end
+  end)
+end
+
 ---Turn the netrw replacement on or off. With it on, netrw's own folder listing is not used: its
 ---autocommands are taken out when it is loaded (they would draw over the tree first).
 ---@param on boolean
@@ -118,7 +131,7 @@ function M.hijack_netrw(on)
       if require("filetree.adapter").get() == nil then return end
       if require("filetree.adapter").get().name ~= "native" then return end
       vim.schedule(function()
-        M.show_dir_buffer(ev.buf)
+        show_when_known(ev.buf)
       end)
     end,
   })
@@ -126,7 +139,7 @@ function M.hijack_netrw(on)
   -- the folder buffer is already on screen
   vim.schedule(function()
     local adapter = require("filetree.adapter").get()
-    if adapter and adapter.name == "native" then M.show_dir_buffer(api.nvim_get_current_buf()) end
+    if adapter and adapter.name == "native" then show_when_known(api.nvim_get_current_buf()) end
   end)
 end
 

@@ -58,6 +58,8 @@
 
 local bufevents = require("filetree.util.bufevents")
 local au = require("filetree.util.autocmd")
+local bufutil = require("filetree.util.buffer")
+local dir_reader = require("filetree.util.dir_reader")
 local lib_debounce = require("lib.nvim.debounce")
 local path_util = require("filetree.util.path")
 local target_dir_util = require("filetree.util.target_dir")
@@ -335,34 +337,49 @@ local function reveal_to(path, by_hand)
   end
 end
 
----The editor-driven reveal: something entered a buffer, follow it in the tree.
+---Whether the tree may follow the editor now.
 ---@internal
----@param path string
 ---@param tab integer?  the tab the file was entered in; the tree of another tab has another project
 ---@param by_hand boolean?  see `reveal_to`
-local function do_reveal(path, tab, by_hand)
-  if not _adapter then return end
-  if tab and tab ~= vim.api.nvim_get_current_tabpage() then return end
+---@return boolean
+local function may_reveal(tab, by_hand)
+  if not _adapter then return false end
+  if tab and tab ~= vim.api.nvim_get_current_tabpage() then return false end
   -- the pauses are there to keep the tree from moving by itself; asked for by hand, it moves
-  if not by_hand and (is_paused() or tree_paused()) then return end
-  if cursor_in_tree() then return end
-  if _cfg.only_if_open and not tree_is_open() then return end
-  reveal_to(path, by_hand)
+  if not by_hand and (is_paused() or tree_paused()) then return false end
+  if cursor_in_tree() then return false end
+  return not _cfg.only_if_open or tree_is_open()
 end
 
+---Counts the files entered: an answer for an earlier one is dropped.
+local _entered = 0
+
+---@return string  "": there is none.
+local function tree_root()
+  return _adapter and _adapter.get_root_path and _adapter.get_root_path() or ""
+end
+
+---The editor-driven reveal: something entered a buffer, follow it in the tree. The folders are asked first, in a
+---thread: the tree stays as it is until that of the file and its own root answer.
 ---@internal
 ---@param path string
-local function schedule_reveal(path)
-  if _debounce then _debounce.call(path, vim.api.nvim_get_current_tabpage()) end
+---@param tab integer?
+local function do_reveal(path, tab)
+  if not may_reveal(tab) then return end
+  local mine = _entered
+  dir_reader.ask({ path, tree_root() }, function()
+    if mine == _entered and may_reveal(tab) then reveal_to(path) end
+  end)
 end
 
----The file the user was looking at before stepping into the tree. Prefers the
+---The files the user may have been looking at before stepping into the tree, best first. Prefers the
 ---window actually left behind (`winnr("#")`) over the alternate buffer or the
 ---last BufEnter, because with several editor windows open those disagree — and
 ---the one the user came from is the one they mean.
 ---@internal
----@return string?
-local function current_file_path()
+---@return string[]
+local function files_left()
+  local out = {}
   local nr = vim.fn.winnr("#")
   if nr > 0 then
     local win = vim.fn.win_getid(nr)
@@ -373,13 +390,13 @@ local function current_file_path()
       local buf = vim.api.nvim_win_get_buf(win)
       if not should_ignore(buf) then
         local p = vim.api.nvim_buf_get_name(buf)
-        if p ~= "" and vim.fn.filereadable(p) == 1 then return p end
+        if p ~= "" then out[1] = p end
       end
     end
   end
   local last = _last_editor_path[vim.api.nvim_get_current_tabpage()]
-  if last and vim.fn.filereadable(last) == 1 then return last end
-  return nil
+  if last and last ~= out[1] then out[#out + 1] = last end
+  return out
 end
 
 ---Whether the `WinEnter` being handled is the user stepping into the tree window from a window
@@ -408,22 +425,61 @@ local function stepped_into_tree()
   return not _left_float
 end
 
+---The line `path` has in the tree, if that takes no look at the disk: the file was found readable when it was
+---entered, it lies below the root as the tree spells it, and nobody else has a say in the root.
+---@internal
+---@param path string
+---@return integer?
+local function line_known(path)
+  if path ~= _last_editor_path[vim.api.nvim_get_current_tabpage()] then return nil end
+  if type(_adapter.get_node_line) ~= "function" or type(_adapter.scroll_to_line) ~= "function" then
+    return nil
+  end
+  if require("filetree.roots").any() then return nil end
+  local root = tree_root()
+  if root == "" or #path_util.in_root_asks(path, root) > 0 then return nil end
+  return _adapter.get_node_line(path)
+end
+
 ---Put the tree cursor on the current file's node, on entering the tree window.
 ---Unlike `do_reveal` this runs *while* the cursor is in the tree — that is the
 ---point — and ignores the entry pause it is about to arm. An explicit
 ---`M.pause()` still silences it: a batch operation that asked for no reveals
 ---means no reveals.
+---
+---A node that is on screen is gone to at once. Otherwise the folders are asked first, in a thread, and the cursor
+---moves when they answer, unless it was moved or the tree was left by then.
 ---@internal
 local function sync_on_enter()
   if not _cfg.sync_on_enter then return end
   if not _adapter or is_paused() then return end
   if not stepped_into_tree() then return end
-  local path = current_file_path()
-  if not path then return end
-  -- A reveal queued by the BufEnter that brought us here is now redundant, and
-  -- would fire from inside the tree only to drop itself.
-  if _debounce then _debounce.cancel() end
-  reveal_to(path)
+  local paths = files_left()
+  if not paths[1] then return end
+
+  local line = line_known(paths[1])
+  if line then
+    -- A reveal queued by the BufEnter that brought us here is now redundant, and
+    -- would fire from inside the tree only to drop itself.
+    if _debounce then _debounce.cancel() end
+    _adapter.scroll_to_line(line)
+    return
+  end
+
+  local win = vim.api.nvim_get_current_win()
+  local at = vim.api.nvim_win_get_cursor(win)[1]
+  paths[#paths + 1] = tree_root()
+  dir_reader.ask(paths, function()
+    if not _adapter or is_paused() or vim.api.nvim_get_current_win() ~= win then return end
+    if vim.api.nvim_win_get_cursor(win)[1] ~= at then return end
+    paths[#paths] = nil
+    for _, path in ipairs(paths) do
+      if vim.fn.filereadable(path) == 1 then
+        if _debounce then _debounce.cancel() end
+        return reveal_to(path)
+      end
+    end
+  end)
 end
 
 -- ── Public API ────────────────────────────────────────────────────────────────
@@ -445,7 +501,9 @@ end
 function M.reveal_current()
   local bufnr = vim.api.nvim_get_current_buf()
   local path = vim.api.nvim_buf_get_name(bufnr)
-  if path and path ~= "" and vim.fn.filereadable(path) == 1 then do_reveal(path, nil, true) end
+  if path and path ~= "" and vim.fn.filereadable(path) == 1 and may_reveal(nil, true) then
+    reveal_to(path, true)
+  end
 end
 
 ---@return boolean
@@ -485,14 +543,20 @@ function M.setup(config, adapter)
     load = function(ctx)
       if should_ignore(ctx.buf) then return end
       local path = vim.api.nvim_buf_get_name(ctx.buf)
-      if path and path ~= "" and vim.fn.filereadable(path) == 1 then
+      if not path or path == "" then return end
+      _entered = _entered + 1
+      local mine = _entered
+      local win, here = vim.api.nvim_get_current_win(), vim.api.nvim_get_current_tabpage()
+      dir_reader.ask({ path }, function()
+        if mine ~= _entered or not bufutil.shows(win, ctx.buf) then return end
+        if vim.fn.filereadable(path) == 0 then return end
         -- forget the tabs that are gone, so the table does not grow with every tab ever opened
         for tab in pairs(_last_editor_path) do
           if not vim.api.nvim_tabpage_is_valid(tab) then _last_editor_path[tab] = nil end
         end
-        _last_editor_path[vim.api.nvim_get_current_tabpage()] = path
-        schedule_reveal(path)
-      end
+        _last_editor_path[here] = path
+        if _debounce then _debounce.call(path, here) end
+      end)
     end,
   })
 
