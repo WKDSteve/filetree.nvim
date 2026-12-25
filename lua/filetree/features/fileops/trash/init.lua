@@ -12,11 +12,11 @@
 --- restore, so `U`/`:Filetree trash history` have nothing to show for it.
 ---
 --- Deleting `d` (current node, or all marked nodes if any are marked):
----   - `confirm = false`: deletes everything straight away, no prompt.
+---   - `confirm = false`: deletes everything straight away, no prompt. No references or assets are looked up.
 ---   - a single item: one y/N.
 ---   - multiple items: ONE batch chooser (via the shared hover_select float)
 ---     offering "delete all at once" / "confirm each individually" / "cancel",
----     instead of prompting once per file.
+---     instead of prompting once per file. "delete all at once" looks up no references or assets either.
 --- On a Windows drive nothing is deleted for good without a question of its own, whatever `confirm` says: the trash
 --- program does that where there is no Recycle Bin, and calls it a success (see trash.guard and `send` below).
 ---
@@ -1267,7 +1267,7 @@ function M.delete_current(opts)
       is_permanent() and "Permanently delete %d items (cannot be undone)"
         or "Move %d items to trash",
       #paths
-    ),
+    ) .. '\n"Delete all at once" does not check references.',
     { "Delete all at once", "Confirm individually", "Cancel" },
     function(choice)
       if choice == "Confirm individually" then

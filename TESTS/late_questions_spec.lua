@@ -185,6 +185,15 @@ vim.uv.now = real_now
 -- ── `d` on several ─────────────────────────────────────────────────────────────
 delay, found = 0, {}
 local real_input = dialog.input
+local searched = 0 -- reference and asset searches started
+for _, name in ipairs({ "for_delete", "outgoing_assets" }) do
+  local real = refs[name]
+  refs[name] = function(...)
+    searched = searched + 1
+    return real(...)
+  end
+end
+local UNCHECKED = '\n"Delete all at once" does not check references.'
 ---`d` on two files, "Delete all at once"; the question after that, if one comes.
 local function all_at_once(mode, dry_run)
   trash.setup({ enabled = true, confirm = true, mode = mode, dry_run = dry_run }, t.adapter)
@@ -206,8 +215,15 @@ local several, typed = all_at_once("trash")
 t.eq("`dd` on several: cancel is focused", { several.how, several.o.default }, { "ask", 3 })
 t.eq("... no button has the `d`", several.o.choices:lower():find("&d", 1, true), nil)
 t.eq("... to the trash without a second question", typed, nil)
+t.eq(
+  "... the question says that nothing is looked up",
+  several.o.question,
+  "Move 2 items to trash" .. UNCHECKED
+)
+t.eq("... and nothing is", searched, 0)
 several, typed = all_at_once("permanent")
 t.eq("for good: the question says so", several.o.question:find("Permanently", 1, true), 1)
+t.eq("... and that nothing is looked up", vim.endswith(several.o.question, UNCHECKED), true)
 t.eq("... and one more comes", typed and { typed.how, typed.o.kind }, { "ask", "danger" })
 t.eq("... nothing is gone yet", t.ls("several"), { "a", "b" })
 for _, word in ipairs({ "d", "delete" }) do
@@ -220,6 +236,27 @@ end
 dialog.input = real_input
 typed = select(2, all_at_once("permanent", true))
 t.eq("a dry run needs no word", typed, nil)
+
+-- `confirm = false`: no question, and nothing is looked up either, for one file or several
+-- (for good here: one path through the trash would start the real trash program)
+trash.setup({ enabled = true, confirm = false, mode = "permanent", dry_run = false }, t.adapter)
+for _, names in ipairs({ { "a" }, { "a", "b" } }) do
+  local paths = {}
+  for _, name in ipairs(names) do
+    t.put("off/" .. name, { name })
+    paths[#paths + 1] = t.path("off/" .. name)
+  end
+  shown, searched = nil, 0
+  trash.delete_current({ paths = paths })
+  vim.wait(5000, function()
+    return #t.ls("off") == 0
+  end, 5)
+  t.eq(
+    "`confirm = false`, " .. #names .. ": gone unasked, unsearched",
+    { #t.ls("off"), shown, searched },
+    { 0, nil, 0 }
+  )
+end
 trash.setup({ enabled = true, confirm = true, mode = "trash", dry_run = false }, t.adapter)
 
 -- ── `U` that had to wait ──────────────────────────────────────────────────────
