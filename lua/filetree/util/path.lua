@@ -180,21 +180,34 @@ local function resolved(dir, seen)
   return real
 end
 
+---@type table<string, string>?
+local _seen = nil
+
+---What was resolved in this turn of the event loop, for the rows of one list or the files of one search.
+---@return table<string, string>
+local function this_turn()
+  if not _seen then
+    _seen = {}
+    vim.schedule(function()
+      _seen = nil
+    end)
+  end
+  return _seen
+end
+
 ---The directory entry `p` stands for: its folder resolved, the entry itself not. A link is an entry of its own, not
 ---the file it leads to, and a file that is gone by now still has its folder. A share stays as it is spelled.
 ---@param p string
----@param seen table<string, string>  One table for the calls of one comparison.
+---@param seen? table<string, string>  One table for the calls of one comparison; default: that of this turn of the
+---  event loop, for many calls in a row.
 ---@return string key  Forward slashes; for comparing only (lower case on Windows).
 ---@return string entry  The same path, its case kept.
 function M.entry_key(p, seen)
   local q = M.slashify(p)
   local dir, name = q:match("^(.*/)([^/]+)/*$")
-  local entry = dir and on_disk(q) and resolved(dir, seen) .. name or q
+  local entry = dir and on_disk(q) and resolved(dir, seen or this_turn()) .. name or q
   return fold(entry), entry
 end
-
----@type table<string, string>?
-local _seen = nil
 
 ---`p` as a tree rooted at `root` spells it. Neovim resolves the folder in the name of a buffer, a tree shows its files
 ---below the root it was given: with a linked folder on the way (`/tmp` on macOS) the two never compare equal. A path
@@ -207,14 +220,8 @@ function M.in_root(p, root)
   if q == r or q:sub(1, #r + 1) == r .. "/" then return p end
   local dir, name = q:match("^(.*/)([^/]+)/*$")
   if not dir or not on_disk(q) or not on_disk(r .. "/") then return p end
-  if not _seen then
-    _seen = {}
-    -- for this turn of the event loop: the rows of one list
-    vim.schedule(function()
-      _seen = nil
-    end)
-  end
-  local below, top = resolved(dir, _seen), resolved(r .. "/", _seen)
+  local seen = this_turn()
+  local below, top = resolved(dir, seen), resolved(r .. "/", seen)
   if fold(below:sub(1, #top)) ~= fold(top) then return p end
   return r .. "/" .. below:sub(#top + 1) .. name
 end
