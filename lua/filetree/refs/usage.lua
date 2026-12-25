@@ -161,7 +161,9 @@ end
 ---search reads (a picture pasted into a note would show as unused).
 ---@param files string[]  Candidates, forward slashes.
 ---@param exts string[]  Extensions of the provider.
-local function add_unsaved(files, exts)
+---@param root string  The folder that is searched. The name of a buffer has its folder resolved by Neovim; a link in it
+---  leads to one of the asked files only when both are spelled below this root.
+local function add_unsaved(files, exts, root)
   local wanted, listed = {}, {}
   for _, e in ipairs(exts) do
     wanted[e:lower()] = true
@@ -172,7 +174,7 @@ local function add_unsaved(files, exts)
   for _, buf in ipairs(vim.api.nvim_list_bufs()) do
     local bo = vim.api.nvim_buf_is_loaded(buf) and vim.bo[buf]
     if bo and bo.modified and (bo.buftype == "" or bo.buftype == "acwrite") then
-      local file = ftpath.slashify(vim.api.nvim_buf_get_name(buf))
+      local file = ftpath.slashify(ftpath.in_root(vim.api.nvim_buf_get_name(buf), root))
       local ext = file:match("%.([%w_]+)$")
       if ext and wanted[ext:lower()] and not listed[file] then
         listed[file] = true
@@ -375,7 +377,7 @@ function M.count(paths, opts, cb)
       function(files, incomplete, timed_out)
         if incomplete then meta.incomplete = true end
         meta.timed_out = meta.timed_out or timed_out
-        add_unsaved(files, group.exts)
+        add_unsaved(files, group.exts, root)
         local total = #files
         local h = total > CHUNK_SIZE
             and progress.create({ title = "[filetree.refs] " .. group.provider.name })

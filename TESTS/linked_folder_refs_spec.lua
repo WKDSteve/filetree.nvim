@@ -13,9 +13,19 @@ local api = vim.api
 vim.o.hidden = true
 vim.o.swapfile = false
 
+local listed ---@type table[]?
+package.loaded["filetree.util.refs_picker"] = {
+  pick = function(entries)
+    listed = entries
+  end,
+}
 local refs = require("filetree.refs")
 local scan = require("filetree.refs.scan")
+local assets = require("filetree.refs.assets")
 refs.setup({ providers = { markdown = true }, outgoing_links = { mode = "off" } })
+require("filetree").adapter = function()
+  return t.adapter
+end
 
 t.put("real/.git/HEAD", { "ref: refs/heads/main" })
 if not vim.uv.fs_symlink(t.path("real"), t.path("link"), { dir = true, junction = true }) then
@@ -83,5 +93,43 @@ do
   end
   vim.fn.delete(t.path("real/own"), "rf")
 end
+
+-- ── refs unused: a reference that is typed and not saved is a use ─────────────
+t.put("real/note.md", { "nothing" })
+t.put("real/assets/pic.png", { "x" })
+t.put("real/assets/other.png", { "x" })
+local note = typed("real/note.md", { "![p](assets/pic.png)" })
+for _, way in ipairs({ "real", "link" }) do
+  listed = nil
+  require("filetree.refs.report").unused(t.path(way))
+  soon(function()
+    return listed ~= nil
+  end)
+  t.eq(
+    way .. ": refs unused does not offer the picture an unsaved file shows",
+    vim.tbl_map(function(entry)
+      return vim.fs.basename(entry.file)
+    end, listed or {}),
+    { "other.png" }
+  )
+end
+
+-- ── the cascade: the same for the pictures of a deleted file ──────────────────
+t.put("real/doc.md", { "![p](assets/pic.png)", "![o](assets/other.png)" })
+for _, way in ipairs({ "real", "link" }) do
+  local found
+  assets.classify(t.path(way .. "/doc.md"), {}, function(candidates)
+    found = candidates
+  end)
+  soon(function()
+    return found ~= nil
+  end)
+  t.eq(
+    way .. ": the cascade does not offer the picture an unsaved file shows",
+    assets.basenames((assets.split(found))),
+    { "other.png" }
+  )
+end
+api.nvim_buf_delete(note, { force = true })
 
 t.finish("linked_folder_refs_spec")
