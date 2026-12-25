@@ -196,6 +196,57 @@ local function build_groups(paths, root, cfg, meta)
   return groups
 end
 
+---`M.count` over every one of `roots`, merged: a file is unused only when no root finds a reference.
+---A link that is relative to the root of its package is only resolved under that root, one from
+---outside the package only under a wider one. Stops at the first root that leaves the result
+---incomplete or cancelled: nothing can be concluded then.
+---@param paths string[]
+---@param roots string[]
+---@param cb fun(by_path: table<string, FiletreeRefUsage>, meta: FiletreeRefUsageMeta)
+function M.count_all(paths, roots, cb)
+  local by_path, meta, seen = nil, nil, {}
+
+  ---@param next_path string
+  ---@param usage FiletreeRefUsage
+  local function add(next_path, usage)
+    local into = by_path[next_path]
+    for _, r in ipairs(usage.refs) do
+      local key = table.concat({ next_path, r.file, r.line, r.col }, "\0")
+      if not seen[key] then
+        seen[key] = true
+        into.refs[#into.refs + 1] = r
+        if not vim.tbl_contains(into.files, r.file) then into.files[#into.files + 1] = r.file end
+      end
+    end
+    into.count = #into.refs
+  end
+
+  local function step(i)
+    M.count(paths, { root = roots[i] }, function(found, m)
+      if not by_path then
+        by_path, meta = found, m
+        for path, usage in pairs(found) do
+          for _, r in ipairs(usage.refs) do
+            seen[table.concat({ path, r.file, r.line, r.col }, "\0")] = true
+          end
+        end
+      else
+        for path, usage in pairs(found) do
+          add(path, usage)
+        end
+        meta.files_scanned = meta.files_scanned + m.files_scanned
+        meta.cancelled = meta.cancelled or m.cancelled
+        meta.incomplete = meta.incomplete or m.incomplete
+        vim.list_extend(meta.unreadable, m.unreadable)
+        vim.list_extend(meta.failed, m.failed)
+      end
+      if meta.cancelled or meta.incomplete or i >= #roots then return cb(by_path, meta) end
+      step(i + 1)
+    end)
+  end
+  step(1)
+end
+
 ---Count the references to every path in `paths`.
 ---
 ---`cb(by_path, meta)` receives one `FiletreeRefUsage` per input path (a

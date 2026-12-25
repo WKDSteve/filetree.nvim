@@ -19,6 +19,7 @@ local ftpath = require("filetree.util.path")
 local buffer = require("filetree.util.buffer")
 local window = require("filetree.util.window")
 local settled = require("filetree.refs.settled")
+local delete_scope = require("filetree.refs.delete_scope")
 local ui_select = require("filetree.util.select")
 local refs_picker = require("filetree.util.refs_picker")
 local notify = require("filetree.util.notify").create("[filetree.refs]")
@@ -324,8 +325,9 @@ end
 ---made, and only those that nothing references now either.
 ---@param chosen table[]  Entries of the picker
 ---@param shown table<string, table>  file of the list → its `identity` at that time
----@param root string  The search root the list was made with
-local function trash_chosen(chosen, shown, root)
+---@param root string  The nearest project of the list, for the names shown
+---@param roots string[]  The search roots the list was made with
+local function trash_chosen(chosen, shown, root, roots)
   local left_out = {}
   ---@param file string?
   ---@param why string
@@ -350,7 +352,7 @@ local function trash_chosen(chosen, shown, root)
   if #files == 0 then return report_left_out() end
 
   -- the list may have been open for as long as it likes
-  usage.count(files, { root = root }, function(by_path, meta)
+  usage.count_all(files, roots, function(by_path, meta)
     if meta.cancelled or meta.incomplete or #meta.providers == 0 then
       local why = meta.incomplete and not meta.cancelled and (": " .. usage.blind_reason(meta))
         or ""
@@ -382,8 +384,9 @@ end
 ---root of `dirs[1]` is certain.
 ---@param dirs string[]
 ---@param all boolean?
----@param root string?  Search root; default the one of `dirs[1]`
-local function list_unused(dirs, all, root)
+---@param root string  The nearest project of the folders.
+---@param chain string[]  The marked folders above them (see `delete_scope`).
+local function list_unused(dirs, all, root, chain)
   local refs = require("filetree.refs")
   local cfg = refs.config()
   local report_cfg = cfg.report or {}
@@ -415,21 +418,29 @@ local function list_unused(dirs, all, root)
   -- The search only looks under the root. A folder outside it (no project
   -- marker, `scan.root = "cwd"`, a tree node elsewhere) would show every file
   -- as unreferenced -- refuse instead of offering them for deletion.
-  root = root or refs.resolve_root(dirs[1])
+  -- searched: the widest project first, then every package on the way down to the nearest one
+  local roots = { root }
+  for _, dir in ipairs(chain) do
+    if not vim.tbl_contains(roots, dir) then roots[#roots + 1] = dir end
+  end
+  table.sort(roots, function(a, b)
+    return #a < #b
+  end)
+  local widest = delete_scope.outermost(dirs[1], roots) or root
   for _, dir in ipairs(dirs) do
-    if not contained(dir, root) then
+    if not contained(dir, widest) then
       notify.warn(
         string.format(
           "%s is outside the search root %s -- references there would be missed; "
             .. "nothing is offered for deletion (open it from inside the project, or set refs.scan.root)",
           ftpath.relative(dir),
-          root
+          widest
         )
       )
       return
     end
   end
-  usage.count(files, { root = root }, function(by_path, meta)
+  usage.count_all(files, roots, function(by_path, meta)
     -- A partial or blind sweep would call referenced files unused -- never
     -- offer those for deletion.
     if meta.cancelled or meta.incomplete then
@@ -437,6 +448,9 @@ local function list_unused(dirs, all, root)
         meta.cancelled and "Cancelled -- no result, nothing is offered for deletion"
           or "The search could not see everything -- nothing is offered for deletion: "
             .. usage.blind_reason(meta)
+            .. " (searched "
+            .. widest
+            .. ")"
       )
       return
     end
@@ -478,7 +492,7 @@ local function list_unused(dirs, all, root)
       qf_hint = "Unused files in the quickfix list. Delete lines (e.g. `dd`) for files you "
         .. "want to KEEP, then run `:Filetree mdrefs confirm` to move the rest to the trash.",
     }, function(selected)
-      trash_chosen(selected, shown, root)
+      trash_chosen(selected, shown, root, roots)
     end, function() end)
   end)
 end
@@ -502,9 +516,16 @@ local function sweep(dirs, all, root)
     return
   end
 
-  once_root_known(dirs[1], function()
-    list_unused(dirs, all, root)
-  end)
+  delete_scope.run(dirs, function(chain)
+    if not chain then
+      return notify.warn(
+        "A folder does not answer: nothing is offered for deletion. Try again later"
+      )
+    end
+    once_root_known(dirs[1], function()
+      list_unused(dirs, all, root or require("filetree.refs").resolve_root(dirs[1]), chain)
+    end)
+  end, "A folder of this project answers slowly: unused files are listed once it is known")
 end
 
 ---`:Filetree refs unused [dir] [--all] [--picker|--popup]` -- list the files

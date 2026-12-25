@@ -82,6 +82,8 @@ local _cache = {}
 ---Listings that have been asked for and not read yet, so that a slow folder is asked once.
 ---@type table<string, FiletreeProjectRootListing>
 local _listings = {}
+---`marker_in` is used by the walks above its definition.
+local marker_in
 ---@return integer
 local function max_cache_entries()
   local ok, ft = pcall(require, "filetree.config")
@@ -248,6 +250,29 @@ end
 ---@type table<string, string|false>?
 local _settled = nil
 
+---@internal
+---Whether `current` itself holds one of the markers.
+---@param current string
+---@param walk FiletreeProjectRootWalk
+---@return boolean
+function marker_in(current, walk)
+  for _, marker in ipairs(_cfg.markers) do
+    -- Support simple glob patterns like "*.rockspec". Only `marker` is a pattern, `current` is
+    -- the name of a real folder and is taken literally.
+    if marker:find("*", 1, true) then
+      if has_match(current, vim.split(marker, "[/\\]+", { trimempty = true }), walk) then
+        return true
+      end
+    else
+      local candidate = current .. "/" .. marker
+      if vim.fn.isdirectory(candidate) == 1 or vim.fn.filereadable(candidate) == 1 then
+        return true
+      end
+    end
+  end
+  return false
+end
+
 ---@param dir string   Absolute directory path to search from.
 ---@param no_wait? boolean  Ask for the listings, but do not wait for them.
 ---@return string?  root      Found root, or nil.
@@ -283,22 +308,7 @@ local function find_from(dir, no_wait)
       end
     end
 
-    for _, marker in ipairs(_cfg.markers) do
-      -- Support simple glob patterns like "*.rockspec". Only `marker` is a pattern, `current` is
-      -- the name of a real folder and is taken literally.
-      if marker:find("*", 1, true) then
-        if has_match(current, vim.split(marker, "[/\\]+", { trimempty = true }), walk) then
-          found = current
-          break
-        end
-      else
-        local candidate = current .. "/" .. marker
-        if vim.fn.isdirectory(candidate) == 1 or vim.fn.filereadable(candidate) == 1 then
-          found = current
-          break
-        end
-      end
-    end
+    if marker_in(current, walk) then found = current end
     if found then break end
     prev = current
     current = vim.fn.fnamemodify(current, ":h")
@@ -321,6 +331,26 @@ local function find_from(dir, no_wait)
   end
 
   return found, not walk.incomplete, walk.pending
+end
+
+---@internal
+---Whether `dir` itself holds a marker.
+---@param dir string
+---@param no_wait? boolean
+---@return boolean marked
+---@return boolean complete  False when a folder has not answered: `marked` says nothing then.
+---@return FiletreeProjectRootListing? pending
+local function marked_here(dir, no_wait)
+  ---@type FiletreeProjectRootWalk
+  local walk = { left = M.LISTING_BUDGET_MS * 1e6, listed = {}, no_wait = no_wait }
+  local marked = marker_in(dir, walk)
+  if marked or not walk.incomplete then
+    for d in pairs(walk.listed) do
+      _listings[d] = nil
+    end
+    return marked, true
+  end
+  return false, false, walk.pending
 end
 
 ---@param path string
@@ -347,18 +377,16 @@ function M.find(path)
   return dir, complete
 end
 
----Run `cb(true)` once the root of every one of `paths` is known: `M.find` answers completely for them
----while `cb` runs. At once when no folder is slow, else later, without holding up the editor. After
----`M.SETTLE_LIMIT_MS` it is `cb(false)`: the root stays unknown, and nothing may be done that needs it.
----Asking again later is fine, the folder may have answered by then.
----@param paths string[]  Absolute file or directory paths.
+---@internal
+---Ask `probe` about every one of `dirs` until all have answered, then `cb(true)` with `install`ed
+---answers; `cb(false)` when a folder has not answered after `M.SETTLE_LIMIT_MS`.
+---@param dirs string[]
+---@param probe fun(dir: string, no_wait?: boolean): any, boolean, FiletreeProjectRootListing?
+---@param install fun(answers: table<string, any>): fun()  Makes them count; returns what undoes it.
 ---@param cb fun(known: boolean)
-function M.settle(paths, cb)
-  ---@type string[], table<string, string|false>
-  local dirs, answers = {}, {}
-  for _, path in ipairs(paths) do
-    dirs[#dirs + 1] = dir_of(path)
-  end
+local function wait_for(dirs, probe, install, cb)
+  ---@type table<string, any>
+  local answers = {}
 
   local over = false
   local limit ---@type uv.uv_timer_t?
@@ -367,10 +395,9 @@ function M.settle(paths, cb)
     if over then return end
     over = true
     if limit and not limit:is_closing() then limit:close() end
-    local outer = _settled
-    _settled = known and answers or outer
+    local restore = known and install(answers) or nil
     local ok, err = xpcall(cb, debug.traceback, known)
-    _settled = outer
+    if restore then restore() end
     if not ok then error(err, 0) end
   end
 
@@ -378,7 +405,7 @@ function M.settle(paths, cb)
     if over then return end
     for _, dir in ipairs(dirs) do
       if answers[dir] == nil then
-        local root, complete, pending = find_from(dir, no_wait)
+        local answer, complete, pending = probe(dir, no_wait)
         if not complete then
           limit = limit
             or vim.defer_fn(function()
@@ -395,12 +422,46 @@ function M.settle(paths, cb)
           end
           return
         end
-        answers[dir] = root or false
+        answers[dir] = answer or false
       end
     end
     finish(true)
   end
   step(false)
+end
+
+---Run `cb(true)` once the root of every one of `paths` is known: `M.find` answers completely for them
+---while `cb` runs. At once when no folder is slow, else later, without holding up the editor. After
+---`M.SETTLE_LIMIT_MS` it is `cb(false)`: the root stays unknown, and nothing may be done that needs it.
+---Asking again later is fine, the folder may have answered by then.
+---@param paths string[]  Absolute file or directory paths.
+---@param cb fun(known: boolean)
+function M.settle(paths, cb)
+  local dirs = {}
+  for _, path in ipairs(paths) do
+    dirs[#dirs + 1] = dir_of(path)
+  end
+  wait_for(dirs, find_from, function(answers)
+    local outer = _settled
+    _settled = answers
+    return function()
+      _settled = outer
+    end
+  end, cb)
+end
+
+---`M.settle` for the folders themselves: `cb(true, marked)` with, for each of `dirs`, whether it
+---holds a marker. Unlike `M.settle` nothing above them is read.
+---@param dirs string[]
+---@param cb fun(known: boolean, marked: table<string, boolean>)
+function M.settle_marked(dirs, cb)
+  local marked = {}
+  wait_for(dirs, marked_here, function(answers)
+    marked = answers
+    return function() end
+  end, function(known)
+    cb(known, marked)
+  end)
 end
 
 ---Return true when `path` is inside a detectable project root.

@@ -499,9 +499,13 @@ never a bare unlink.
   blind spot is visible. Review the list before trashing.
 - `refs.report.max_files` (default 5000) caps one sweep; past it the list is
   cut and a warning says so.
-- A cancelled sweep, a folder the search cannot list, or a setup with every
-  provider turned off, never offers anything — a partial result would call
-  referenced files unused. A ripgrep run that dies falls back to the walk for
+- The sweep searches the widest project around the folder (below), so a file
+  of a package that only another part of the repository uses is not offered.
+  `:Filetree references` keeps the nearest project.
+- A cancelled sweep, a folder the search cannot list, a referrer that cannot be
+  read, a failing reference provider, or a setup with every provider turned
+  off, never offers anything — a partial result would call referenced files
+  unused. The message names the file or provider and the folder searched. A ripgrep run that dies falls back to the walk for
   the same reason.
 - In a slow folder the sweep waits until the project root is known, and offers
   nothing when it stays unknown.
@@ -554,8 +558,10 @@ The search opens every file of the project, so it takes a while in a large one
 `refs.scan.timeout_ms` says so, and after a second a message says that the check
 is still running. Running out of time still keeps every asset.
 
-What is searched is the project, or the git repository around it (a submodule
-counts to the repository that holds it). In a slow folder nothing is judged
+What is searched, here and by `refs unused`, is the widest project around the
+file: the topmost folder above it that holds a root marker of `project_root`,
+or a git repository. The home folder, what is above it and drive roots do not
+count. `refs.scan.root = "cwd"` searches the cwd as configured. In a slow folder nothing is judged
 before the project root is known; a folder that never answers leaves every asset
 where it is. A document that is itself a symlink takes no asset along: only the
 link goes.
