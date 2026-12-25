@@ -990,7 +990,16 @@ setup_refs({ scan = { max_files = 5000 } })
 t.eq("auto, search cut short: the document goes", there("d-capped/doc.md"), false)
 t.eq("... the asset stays", there("d-capped/assets/shot.png"), true)
 t.eq("... and is named with the reason", t.heard("could not look everywhere"), true)
-t.eq("... the question announces no asset", questions[1]:find("asset", 1, true), nil)
+t.eq(
+  "... the question announces no asset to go",
+  questions[1]:find("will be deleted", 1, true),
+  nil
+)
+t.eq(
+  "... and says that one stays",
+  questions[1]:find("(1 asset stays: not proven unused)", 1, true) ~= nil,
+  true
+)
 
 ---Another file takes the place of `rel`.
 local function swap(rel)

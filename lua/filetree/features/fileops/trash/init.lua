@@ -32,6 +32,8 @@
 --- multi-item "delete all at once" batch, same as before this feature.
 --- "Inspect first" goes through the refs (the picker, where there are any) and then the assets
 --- (`trash.asset_picker`, a checklist, unless `refs.outgoing_assets.on_delete = "auto"`).
+--- With `mode = "permanent"` a delete that takes assets along is typed (`delete`), from every dialog and in "auto"
+--- mode too: it is more than the one file that was asked about.
 --- An asset that is not a proven orphan (the search was cut short, a file or folder could not be read, a link leads
 --- outside the assets folder) is kept and named with the reason, in "auto" mode too; one that changed after it was
 --- checked is left where it is.
@@ -502,6 +504,27 @@ local function info_body(path)
 end
 
 ---@internal
+---Why assets the document links to are not part of the delete, as the end of the question; nil when none stays.
+---@param kept FiletreeAssetCandidate[]
+---@return string?
+local function stay_note(kept)
+  if #kept == 0 then return nil end
+  local linked, open = false, false
+  for _, c in ipairs(kept) do
+    if c.referenced_by and #c.referenced_by > 0 then
+      linked = true
+    else
+      open = true
+    end
+  end
+  local why = "not proven unused"
+  if linked then
+    why = open and "referenced elsewhere or not proven unused" or "referenced elsewhere"
+  end
+  return (" (%d asset%s: %s)"):format(#kept, #kept == 1 and " stays" or "s stay", why)
+end
+
+---@internal
 ---Delete every approved asset through the same trash/undo path as the
 ---primary file (`do_trash`, defined above) — not a plain `fs_unlink` — so
 ---`:Filetree trash undo`/`U` can bring an asset back the same way it brings
@@ -616,7 +639,7 @@ local function confirm_popup(path, cb, require_symlink)
         title = title_bar,
         unprompted = late,
         body = info_body(path),
-        question = confirm_question(path),
+        question = confirm_question(path, stay_note(kept_assets)),
         on_choice = function(yes)
           if yes then
             do_trash(path, cb, require_symlink)
@@ -724,6 +747,31 @@ local function confirm_popup(path, cb, require_symlink)
       end, require_symlink, nil, group and { group = group, role = "primary" } or nil)
     end
 
+    ---@internal
+    ---`trash_then_cleanup`, after the word was typed where it deletes assets for good: no `U`, and more than the
+    ---one file that was asked about. As for "Delete all at once".
+    ---@param refs_to_apply FiletreeRef[]
+    ---@param assets FiletreeAssetCandidate[]
+    local function delete_with(refs_to_apply, assets)
+      if not is_permanent() or _cfg.dry_run or #assets == 0 then
+        return trash_then_cleanup(refs_to_apply, assets, cb)
+      end
+      confirm_typed(
+        ("Delete %s and %d asset(s) for good? U cannot bring them back."):format(
+          (name:gsub("%c", "?")),
+          #assets
+        ),
+        "delete",
+        function(yes)
+          if yes then
+            trash_then_cleanup(refs_to_apply, assets, cb)
+          else
+            cb(false)
+          end
+        end
+      )
+    end
+
     -- `refs.on_delete = "auto"` means "don't ask about the cleanup specifics"
     -- -- not "don't ask about the delete". So the ordinary confirmation still
     -- runs, and the cleanup happens only once it came back yes: a cancelled
@@ -746,32 +794,14 @@ local function confirm_popup(path, cb, require_symlink)
     ---The checklist of the assets, where there is one; then the delete with what stayed ticked.
     ---@param refs_to_apply FiletreeRef[]
     local function inspect_assets(refs_to_apply)
-      if not has_list then return trash_then_cleanup(refs_to_apply, deletable_assets, cb) end
+      if not has_list then return delete_with(refs_to_apply, deletable_assets) end
       asset_picker.open({
         doc = path,
         assets = deletable_assets,
         kept = kept_assets,
         permanent = is_permanent(),
         on_confirm = function(chosen)
-          if not is_permanent() or _cfg.dry_run then
-            return trash_then_cleanup(refs_to_apply, chosen, cb)
-          end
-          -- no `U`: typed, as for "Delete all at once"
-          local what, it = name, "it"
-          if #chosen > 0 then
-            what, it = ("%s and %d asset(s)"):format(name, #chosen), "them"
-          end
-          confirm_typed(
-            ("Delete %s for good? U cannot bring %s back."):format((what:gsub("%c", "?")), it),
-            "delete",
-            function(yes)
-              if yes then
-                trash_then_cleanup(refs_to_apply, chosen, cb)
-              else
-                cb(false)
-              end
-            end
-          )
+          delete_with(refs_to_apply, chosen)
         end,
         on_back = function()
           confirm_popup(path, cb, require_symlink)
@@ -798,7 +828,7 @@ local function confirm_popup(path, cb, require_symlink)
         question = confirm_question(path, string.format(" (%s)", table.concat(parts, "; "))),
         on_choice = function(yes)
           if yes then
-            trash_then_cleanup(incoming_refs, deletable_assets, cb)
+            delete_with(incoming_refs, deletable_assets)
           else
             cb(false)
           end
@@ -845,7 +875,7 @@ local function confirm_popup(path, cb, require_symlink)
 
     confirm_choice(title, options, function(choice)
       if choice == delete_label then
-        trash_then_cleanup(incoming_refs, deletable_assets, cb)
+        delete_with(incoming_refs, deletable_assets)
       elseif choice == "Inspect first" then
         if not has_refs then return inspect_assets(incoming_refs) end
         local assets_note = ""
@@ -863,7 +893,9 @@ local function confirm_popup(path, cb, require_symlink)
           function(selected)
             -- Selecting zero refs to update still goes on to the assets: which refs are rewritten says
             -- nothing about them.
-            if not has_list then return trash_then_cleanup(selected, deletable_assets, cb) end
+            if not has_list and not (is_permanent() and has_assets) then
+              return trash_then_cleanup(selected, deletable_assets, cb)
+            end
             -- later: the picker is still closing its own windows
             vim.schedule(function()
               inspect_assets(selected)

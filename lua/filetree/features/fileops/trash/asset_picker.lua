@@ -6,7 +6,7 @@
 ---     [x] assets/b.png
 ---      -  assets/c.png   kept: referenced by other.md
 ---     ----
----     Trash file + 2 asset(s)
+---     Trash file + 2 asset(s)        (for good: Delete file + 2 asset(s) permanently)
 ---     Back
 ---
 --- `<CR>` ticks or unticks the asset of the row, or takes the row's action. A kept asset is shown with why it stays;
@@ -120,9 +120,11 @@ local function text_of(row, ticked, permanent)
   elseif row.kind == "back" then
     return "  Back"
   end
-  local verb = permanent and "Delete permanently" or "Trash"
-  if ticked == 0 then return ("  %s file only"):format(verb) end
-  return ("  %s + %d asset(s)"):format(verb .. (permanent and "" or " file"), ticked)
+  if ticked == 0 then
+    return permanent and "  Delete permanently file only" or "  Trash file only"
+  end
+  if permanent then return ("  Delete file + %d asset(s) permanently"):format(ticked) end
+  return ("  Trash file + %d asset(s)"):format(ticked)
 end
 
 ---@param rows Filetree.Trash.AssetPicker.Row[]

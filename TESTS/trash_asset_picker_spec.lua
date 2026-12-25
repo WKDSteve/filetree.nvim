@@ -61,12 +61,12 @@ lua(
       get_winid = function() return nil end,
       refresh = function() return true end,
     }, { __index = function() return function() return false end end }))
-    _G.configure = function(mode, on_delete)
+    _G.configure = function(mode, on_delete, dry_run)
       ft.setup({
         adapter = "picker-spec",
         deps_popup = false,
         refs = { picker = "quickfix", outgoing_assets = { enabled = true, on_delete = on_delete } },
-        features = { trash = { enabled = true, confirm = true, mode = mode } },
+        features = { trash = { enabled = true, confirm = true, mode = mode, dry_run = dry_run == true } },
       })
       -- `d` is bound as a tree buffer attaches: a new one for the new setup
       vim.cmd("silent! %bwipeout!")
@@ -84,6 +84,8 @@ lua(
     _G.dialog_open = function() return vim.bo.filetype == "lib-kit-confirm" end
     _G.lines = function() return vim.api.nvim_buf_get_lines(0, 0, -1, false) end
     _G.text = function() return table.concat(_G.lines(), "\n") end
+    -- a dialog wraps its question: in one line
+    _G.flat = function() return (_G.text():gsub("%s+", " ")) end
     _G.here = function() return vim.api.nvim_get_current_line() end
     _G.title = function()
       local out = {}
@@ -371,11 +373,11 @@ open_list("forever")
 t.eq(
   "permanent: said in the title and in the line",
   { lua("return vim.trim(_G.title())"), lua("return _G.lines()[4]") },
-  { "Delete permanently Test.md: 2 assets", "  Delete permanently + 2 asset(s)" }
+  { "Delete permanently Test.md: 2 assets", "  Delete file + 2 asset(s) permanently" }
 )
 past_grace()
 keys("j<CR>")
-on("Delete permanently")
+on("Delete file")
 keys("<CR>")
 wait("_G.dialog_open()", "the typed question")
 t.eq("... it asks before anything goes", there("forever/Test.md"), true)
@@ -392,7 +394,7 @@ t.eq(
 open_list("forever")
 past_grace()
 keys("j<CR>")
-on("Delete permanently")
+on("Delete file")
 keys("<CR>")
 wait("_G.dialog_open()")
 past_grace()
@@ -406,6 +408,19 @@ t.eq(
   { false, false, true }
 )
 
+-- ── permanent: more than the one file is typed, from every dialog ─────────────
+---The typed question is open: answer it with `word`.
+local function type_word(word)
+  wait(
+    [[_G.dialog_open() and _G.flat():find("U cannot bring", 1, true) ~= nil]],
+    "the typed question"
+  )
+  past_grace()
+  keys("e")
+  wait([[vim.fn.mode() == "i"]], "the line to type in")
+  keys(word .. "<CR>")
+end
+
 local function left(name)
   return {
     there(name .. "/Test.md"),
@@ -413,7 +428,115 @@ local function left(name)
     there(name .. "/assets/b.png"),
   }
 end
+
+---Whether anything is left to type: false once the floats are gone with no question in between.
+local function no_typing(what)
+  vim.wait(300)
+  t.eq(what .. ": nothing to type", lua("return _G.floats()"), 0)
+end
+
+project("first")
+press_d("first")
+keys("e") -- "Delete + remove assets"
+wait([[_G.flat():find("for good?", 1, true) ~= nil]], "the typed question of the first dialog")
+t.eq('"Delete + remove assets", permanent: typed, with the number of assets', {
+  lua([[return _G.flat():find("Delete Test.md and 2 asset(s) for good?", 1, true) ~= nil]]),
+  left("first"),
+}, { true, { true, true, true } })
+type_word("yes")
+closed()
+t.eq("... another word deletes nothing", left("first"), { true, true, true })
+press_d("first")
+keys("e")
+type_word("delete")
+deleted()
+t.eq("... `delete` does", left("first"), { false, false, false })
+
+lua([[_G.configure("permanent", "auto")]])
+project("forced")
+press_d("forced")
+keys("y")
+wait(
+  [[_G.dialog_open() and _G.flat():find("for good?", 1, true) ~= nil]],
+  'the typed question of "auto"'
+)
+t.eq(
+  '"auto", permanent: the yes is followed by the typed question, with the number',
+  { lua([[return _G.flat():find("and 2 asset(s)", 1, true) ~= nil]]), left("forced") },
+  { true, { true, true, true } }
+)
+type_word("delete")
+deleted()
+t.eq("... then all go", left("forced"), { false, false, false })
+
+-- the references picked by hand, the assets not asked about
+project("picked")
+t.put("picked/index.md", { "[doc](Test.md)" })
+press_d("picked")
+keys("i")
+wait([[vim.bo.buftype == "quickfix"]], "the references")
+keys(":Filetree mdrefs confirm<CR>")
+wait(
+  [[_G.dialog_open() and _G.flat():find("for good?", 1, true) ~= nil]],
+  "typed after the references"
+)
+t.eq("after the reference picker: typed too", left("picked"), { true, true, true })
+type_word("delete")
+deleted()
+t.eq("... then all go", left("picked"), { false, false, false })
+
+lua([[_G.configure("permanent", "ask")]])
+project("alone")
+open_list("alone")
+past_grace()
+keys("<CR>")
+keys("j<CR>")
+on("Delete permanently file only")
+keys("<CR>")
+no_typing("permanent, nothing ticked")
+deleted()
+t.eq("... the one file goes", left("alone"), { false, true, true })
+
+lua([[_G.configure("permanent", "ask", true)]])
+project("dry")
+press_d("dry")
+keys("e")
+no_typing("dry run, first dialog")
+open_list("dry")
+past_grace()
+on("Delete file")
+keys("<CR>")
+no_typing("dry run, list")
+t.eq("... and nothing is deleted", left("dry"), { true, true, true })
 lua([[_G.configure("trash", "ask")]])
+
+-- ── only kept assets, no reference: the yes/no says that they stay ────────────
+project("stays", { "c.png" })
+t.put("stays/other.md", { "![c](assets/c.png)" })
+press_d("stays")
+t.eq(
+  "one linked from elsewhere",
+  lua([[return _G.flat():find("(1 asset stays: referenced elsewhere)", 1, true) ~= nil]]),
+  true
+)
+project("open", { "c.png", "d.png" })
+t.put("open/other.md", { "see assets/c.png and assets/d.png" })
+press_d("open")
+t.eq(
+  "two named where no link can be followed",
+  lua([[return _G.flat():find("(2 assets stay: not proven unused)", 1, true) ~= nil]]),
+  true
+)
+project("both", { "c.png", "d.png" })
+t.put("both/other.md", { "![c](assets/c.png)", "see assets/d.png" })
+press_d("both")
+t.eq(
+  "one of each",
+  lua(
+    [[return _G.flat():find("(2 assets stay: referenced elsewhere or not proven unused)", 1, true) ~= nil]]
+  ),
+  true
+)
 
 -- ── left for another window: a cancel ─────────────────────────────────────────
 project("away")
