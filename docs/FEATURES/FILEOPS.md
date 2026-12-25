@@ -311,7 +311,10 @@ primitive the "Overwrite" paste resolution uses. Opt-in on purpose: a
 permanent delete has no `U`/history entry to fall back on, so the confirm
 dialog's wording changes to make that explicit ("Permanently delete
 (cannot be undone)?") rather than sharing the "Send to trash?" phrasing.
-"Delete all at once" for several marked nodes then also wants `delete` typed.
+A delete for good that takes more than the one file asked about wants `delete`
+typed: "Delete all at once" for several marked nodes, and a document that takes
+assets with it (the question names how many; with `on_delete = "auto"` too). One
+file alone stays a yes or no, and a dry run asks for no word.
 
 The question for several marked nodes has "Cancel" focused, and a second `d`
 pressed too quickly does not answer it: it ignores letters and digits for half a
@@ -336,8 +339,10 @@ the file ([Cascade-delete-assets](#cascade-delete-assets)); **Inspect first**
 then lists them: `<CR>` ticks or unticks an asset and takes the action of the
 last two rows (**Trash file + n asset(s)**, **Back**), `<Esc>` leads back with
 nothing deleted, and the list takes no key for half a second after it opens.
-With `mode = "permanent"` it says **Delete permanently** and wants `delete`
-typed.
+With `mode = "permanent"` the row reads **Delete file + n asset(s) permanently**
+and wants `delete` typed. Where nothing but kept assets and no link is found,
+the plain yes/no stays and says that they stay and why ("2 assets stay:
+referenced elsewhere").
 Undoing such a delete with `U` restores the `REF!` markers along with the
 file. See [References](#references). For a large batch, the reference
 rewrite can still be in flight when `U` fires — undo does not wait for it.
@@ -577,9 +582,11 @@ it. With nothing ticked the row reads **Trash file only**. **Back**, `<Esc>` and
 `q` lead back to the delete dialog with nothing deleted; closing the window, or
 leaving it for another one, cancels the delete. The list takes no key for half a
 second after it opens, so that typing ahead does not answer it, and it is laid
-out again when the editor is resized. With `mode = "permanent"` it says **Delete
-permanently** and then wants `delete` typed. A ticked asset is compared with what
-was checked once more right before it goes. `on_delete = "auto"` shows no list.
+out again when the editor is resized. With `mode = "permanent"` the row reads
+**Delete file + n asset(s) permanently**, and `delete` has to be typed before
+they go; with nothing ticked it reads **Delete permanently file only** and needs
+no word. A ticked asset is compared with what was checked once more right before
+it goes. `on_delete = "auto"` shows no list.
 
 What nobody looks at cannot keep an asset: files outside the repository,
 linked folders and files ripgrep does not follow, installed packages and caches
