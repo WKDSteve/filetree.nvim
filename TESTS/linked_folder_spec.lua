@@ -94,6 +94,34 @@ do
   vim.bo[kept].modified = false
 end
 
+-- ── what is shown: a file below the linked folder is named relative to it ──────
+do
+  local path = require("filetree.util.path")
+  t.eq(
+    "relative: below the linked folder",
+    path.relative(t.path("real/s/x.md"), t.path("link")),
+    "s/x.md"
+  )
+  t.eq(
+    "... and the other way round",
+    path.relative(t.path("link/s/x.md"), t.path("real")),
+    "s/x.md"
+  )
+  t.eq(
+    "a neighbour is not below it",
+    path.in_root(t.path("real2/x.md"), t.path("link")),
+    t.path("real2/x.md")
+  )
+  -- the entry itself is not followed: a link in the folder is shown as the link
+  if vim.uv.fs_symlink(t.path("other/k.md"), t.path("real/out.md")) then
+    t.eq(
+      "a link in it is shown as itself",
+      path.relative(t.path("real/out.md"), t.path("link")),
+      "out.md"
+    )
+  end
+end
+
 -- ── a share is not looked at ──────────────────────────────────────────────────
 do
   local realpath, asked = vim.uv.fs_realpath, {}
@@ -109,6 +137,8 @@ do
   end
   buffer.close_for_path(t.path("link/nothing.md"))
   buffer.relocate("//server/other/dir", "//server/other/dir2")
+  require("filetree.util.path").in_root("//server/share/dir/f.md", t.path("link"))
+  require("filetree.util.path").in_root(t.path("real/a.md"), "//server/share")
   vim.uv.fs_realpath, api.nvim_buf_get_name = realpath, get_name
   ---@diagnostic enable: duplicate-set-field
   local on_share = vim.tbl_filter(function(p)

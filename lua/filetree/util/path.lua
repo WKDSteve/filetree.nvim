@@ -303,6 +303,9 @@ function M.relative(p, base)
   -- does for the non-descendant case — it only gets called for the exact case
   -- both algorithms are known to agree on.
   if abs_p:sub(1, #abs_base) == abs_base then return lib_relpath(abs_p, abs_base) end
+  -- The same with a linked folder on the way: `getcwd()` is resolved, a node is not.
+  local here = M.in_root(abs_p, abs_base)
+  if here ~= abs_p then return lib_relpath(here, abs_base) end
 
   -- Not under base: fall back to fnamemodify's ":~:.", which additionally
   -- tildifies the home directory — a UX nicety this plugin's display
