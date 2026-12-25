@@ -19,6 +19,8 @@
 local registry = require("filetree.refs.registry")
 local scan = require("filetree.refs.scan")
 local pathutil = require("filetree.refs.pathutil")
+local mentions = require("filetree.refs.mentions")
+local ftpath = require("filetree.util.path")
 local progress = require("filetree.util.progress")
 local notify = require("filetree.util.notify").create("[filetree.refs]")
 
@@ -45,7 +47,10 @@ local MIN_WALK_FILES = 50000
 ---@field providers     string[]  Providers that took part.
 ---@field files_scanned integer   Candidate files that were verified.
 ---@field cancelled     boolean   The user cancelled the progress indicator; results are partial.
----@field incomplete     boolean   The candidate search was cut short (walk fallback capped or cancelled); results are partial.
+---@field incomplete    boolean   References may be missing: the candidate search was cut short (walk fallback capped or
+---  cancelled, a folder that cannot be listed), a referrer could not be read, or a provider failed.
+---@field unreadable    string[]  Candidate referrers that are there but could not be read, each once.
+---@field failed        string[]  Providers that failed, "<provider> for <file>", each once.
 
 ---@internal
 ---@param lowered string  Already-lowercased haystack.
@@ -70,14 +75,59 @@ local function lowered(needles)
 end
 
 ---@internal
+---Note that references may be missing because of `item`, listed once in `list`.
+---@param meta FiletreeRefUsageMeta
+---@param list string[]
+---@param item string
+local function miss(meta, list, item)
+  meta.incomplete = true
+  if not vim.tbl_contains(list, item) then list[#list + 1] = item end
+end
+
+---@internal
+---@param meta FiletreeRefUsageMeta
+---@param provider string
+---@param file string  what it failed for
+---@param err any
+local function provider_failed(meta, provider, file, err)
+  miss(meta, meta.failed, string.format("'%s' for %s", provider, ftpath.relative(file)))
+  notify.debug(string.format("provider '%s' failed for %s: %s", provider, file, tostring(err)))
+end
+
+---Why `meta` is only a lower bound, naming what could not be read or which provider failed.
+---@param meta FiletreeRefUsageMeta
+---@return string
+function M.blind_reason(meta)
+  local parts = {}
+  if #meta.unreadable > 0 then
+    parts[#parts + 1] = string.format(
+      "%d file(s) could not be read: %s",
+      #meta.unreadable,
+      mentions.name_some(meta.unreadable)
+    )
+  end
+  if #meta.failed > 0 then
+    parts[#parts + 1] = "a reference provider failed: "
+      .. table.concat(meta.failed, ", ", 1, math.min(#meta.failed, 5))
+  end
+  if #parts == 0 then return "too many files, or an unreadable folder" end
+  return table.concat(parts, "; ")
+end
+
+---@internal
 ---Verify one candidate file against every plan of its provider group.
 ---@param group table
 ---@param file string
 ---@param out table<string, FiletreeRefUsage>
 ---@param seen table<string, boolean>
-local function verify_file(group, file, out, seen)
+---@param meta FiletreeRefUsageMeta
+local function verify_file(group, file, out, seen, meta)
   local lines = scan.lines_of(file)
-  if not lines then return end
+  if not lines then
+    -- what is gone (a dangling link, deleted since the search) holds no references
+    if not scan.is_gone(file) then miss(meta, meta.unreadable, file) end
+    return
+  end
   local text = table.concat(lines, "\n"):lower()
 
   for _, entry in ipairs(group.plans) do
@@ -87,9 +137,7 @@ local function verify_file(group, file, out, seen)
         if has_needle(line:lower(), entry.lneedles) then
           local ok, found = pcall(entry.plan.extract, file, lineno, line)
           if not ok then
-            notify.debug(
-              string.format("provider '%s' failed in %s: %s", group.provider.name, file, found)
-            )
+            provider_failed(meta, group.provider.name, file, found)
           else
             for _, r in ipairs(found or {}) do
               local key = table.concat({ entry.path, r.file, r.line, r.col }, "\0")
@@ -112,8 +160,9 @@ end
 ---@param paths string[]
 ---@param root string
 ---@param cfg FiletreeRefsConfig
+---@param meta FiletreeRefUsageMeta
 ---@return table[]
-local function build_groups(paths, root, cfg)
+local function build_groups(paths, root, cfg, meta)
   local refs = require("filetree.refs")
   local groups = {}
   for _, provider in ipairs(registry.enabled(cfg)) do
@@ -138,7 +187,8 @@ local function build_groups(paths, root, cfg)
           end
         end
       elseif not ok then
-        notify.debug(string.format("provider '%s' failed to plan: %s", provider.name, plan))
+        -- nobody looked for this file's references: none found is no proof
+        provider_failed(meta, provider.name, path, plan)
       end
     end
     if #group.plans > 0 then groups[#groups + 1] = group end
@@ -169,11 +219,18 @@ function M.count(paths, opts, cb)
     out[p] = { count = 0, refs = {}, files = {} }
   end
   ---@type FiletreeRefUsageMeta
-  local meta = { providers = {}, files_scanned = 0, cancelled = false, incomplete = false }
+  local meta = {
+    providers = {},
+    files_scanned = 0,
+    cancelled = false,
+    incomplete = false,
+    unreadable = {},
+    failed = {},
+  }
   if #paths == 0 then return cb(out, meta) end
 
   local root = opts.root or refs.resolve_root(paths[1])
-  local groups = build_groups(paths, root, cfg)
+  local groups = build_groups(paths, root, cfg, meta)
   local scan_cfg = vim.tbl_deep_extend("force", cfg, {
     scan = {
       timeout_ms = math.max((cfg.scan and cfg.scan.timeout_ms) or 0, MIN_TIMEOUT_MS),
@@ -229,7 +286,7 @@ function M.count(paths, opts, cb)
         end
         local last = math.min(i + CHUNK_SIZE, total)
         for j = i + 1, last do
-          verify_file(group, files[j], out, seen)
+          verify_file(group, files[j], out, seen, meta)
         end
         meta.files_scanned = meta.files_scanned + (last - i)
         i = last

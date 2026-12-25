@@ -138,6 +138,9 @@ function M.references(arg, opts)
 
   usage.count({ target }, nil, function(by_path, meta)
     local u = by_path[target]
+    if meta.incomplete and not meta.cancelled then
+      notify.warn("References may be missing: " .. usage.blind_reason(meta))
+    end
     if not u or u.count == 0 then
       notify.info(
         string.format(
@@ -349,7 +352,11 @@ local function trash_chosen(chosen, shown, root)
   -- the list may have been open for as long as it likes
   usage.count(files, { root = root }, function(by_path, meta)
     if meta.cancelled or meta.incomplete or #meta.providers == 0 then
-      notify.warn("Could not check again whether the files are still unused -- nothing was deleted")
+      local why = meta.incomplete and not meta.cancelled and (": " .. usage.blind_reason(meta))
+        or ""
+      notify.warn(
+        "Could not check again whether the files are still unused -- nothing was deleted" .. why
+      )
       return
     end
     local paths = {}
@@ -428,7 +435,8 @@ local function list_unused(dirs, all, root)
     if meta.cancelled or meta.incomplete then
       notify.warn(
         meta.cancelled and "Cancelled -- no result, nothing is offered for deletion"
-          or "The search was cut short (too many files, cancelled, or an unreadable folder) -- nothing is offered for deletion"
+          or "The search could not see everything -- nothing is offered for deletion: "
+            .. usage.blind_reason(meta)
       )
       return
     end

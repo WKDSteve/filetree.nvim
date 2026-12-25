@@ -187,6 +187,10 @@ end
 ---@param result FiletreeRefScanResult
 ---@return string?
 local function blind_spot(refs, result)
+  if result.failed then
+    return "a reference provider failed: "
+      .. table.concat(result.failed, ", ", 1, math.min(#result.failed, 5))
+  end
   if result.incomplete then
     return "the reference search could not look everywhere (cut short, or an unreadable folder)"
   end
