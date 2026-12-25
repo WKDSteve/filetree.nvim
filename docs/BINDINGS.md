@@ -11,7 +11,7 @@ it is documented, and the handful of facts that are easy to get wrong.
 | --- | --- | --- |
 | Keymaps | [`BINDINGS/KEYMAPS.md`](BINDINGS/KEYMAPS.md) | 86 tree-buffer keys across 43 features (plus 4 global keys of the opt-in `tree_toggle` and 2 of the opt-in `quickpick`) |
 | User commands | [`BINDINGS/USERCOMMANDS.md`](BINDINGS/USERCOMMANDS.md) | one `:Filetree` composer |
-| Autocommands | [`BINDINGS/AUTOCMDS.md`](BINDINGS/AUTOCMDS.md) | one shared attach autocmd + 12 behavioural ones |
+| Autocommands | [`BINDINGS/AUTOCMDS.md`](BINDINGS/AUTOCMDS.md) | one shared attach autocmd, then the behavioural groups [below](#autocommands) |
 
 **Machine-readable:** [`docs/BINDINGS.lua`](BINDINGS.lua) returns the same data
 as a table (`require("filetree.bindings").catalog()`), read straight from
@@ -90,20 +90,68 @@ off are in [`BINDINGS/AUTOCMDS.md`](BINDINGS/AUTOCMDS.md)):
 
 | Group | Events | Purpose |
 | --- | --- | --- |
-| `filetree_bufevents` | BufEnter, BufWipeout, BufWritePost, TextChanged, WinEnter | One shared dispatcher for the buffer-lifecycle events; features register handlers with it instead of owning an autocmd each |
-| `filetree_buffer_cache` | BufDelete | Drop a deleted buffer from the buffer cache |
-| `filetree_breadcrumbs` | CursorMoved | Update the breadcrumb (winbar, float or statusline) for the node under the cursor |
+| `filetree_tree_attach` | FileType | The one shared attach: run every feature's `on_attach` for a new tree buffer |
+| `filetree_bufevents` | BufEnter, BufWritePost, TextChanged, WinEnter | One shared dispatcher for the buffer-lifecycle events; features register handlers with it instead of owning an autocmd each |
+| `filetree_adapter_keymaps` | FileType | Apply `adapter_keymaps` to the tree buffer |
+| `filetree_auto_resize` | VimResized | Re-apply the tree width breakpoint after a terminal resize |
+| `filetree_auto_reveal` | WinLeave | Remember whether the window that is left is a float |
+| `filetree_breadcrumbs` | CursorMoved, WinClosed | Update the breadcrumb (winbar, float or statusline) for the node under the cursor |
 | `filetree_broken_link_notify` | BufNewFile | Warn when a just-opened buffer is the target of a broken symlink |
+| `filetree_buffer_cache` | BufDelete | Drop a deleted buffer from the buffer cache |
+| `filetree_close_on_open` | WinLeave, BufWinEnter | Close the tree after a file was opened from it |
+| `filetree_current_hl` | ColorScheme | Rebuild the current-file highlight groups |
 | `filetree_cursor_hide` | BufLeave, WinClosed, WinLeave | Restore the block cursor when leaving the tree window |
 | `filetree_cwd_mode` | BufWinEnter, TabEnter, WinClosed, WinEnter | Move the cwd-mode badge to wherever the tree window now is |
+| `filetree_cwd_sync` | VimEnter | Sync the working directory once at startup (later changes come through the dispatcher) |
 | `filetree_file_watcher` | DirChanged | Re-watch the new tree root after the cwd changed |
-| `filetree_git_status` | BufWritePost, FocusGained | Refresh git decorations after a write or when focus returns |
+| `filetree_git_status` | BufWritePost, CursorMoved, FocusGained, User | Refresh git decorations after a write, on focus, or when another plugin reports a change |
+| `filetree_kit_slot` | BufWinEnter, WinClosed, WinEnter | Tell the kit sidebar slots that the tree appeared or went away |
 | `filetree_layout_guard` | BufDelete, BufWipeout, WinClosed | Open an empty split when only the tree window remains |
-| `filetree_lsp_diagnostics` | DiagnosticChanged | Refresh the diagnostic decorations in the tree |
+| `filetree_link_marker` | CursorMoved | Follow the cursor for the symlink markers |
+| `filetree_lsp_diagnostics` | DiagnosticChanged, User | Refresh the diagnostic decorations in the tree |
 | `filetree_no_name_guard` | BufAdd, BufDelete, BufWinEnter, BufWipeout | Redirect a stray `[No Name]` window or buffer to a real named buffer |
+| `filetree_opened_sync` | BufAdd, BufDelete, BufWinEnter, BufWinLeave, BufWipeout, and where the own tree shows the marks BufWritePost, BufModifiedSet, User | Re-draw the open-file and unsaved markers |
+| `filetree_path_copy` | WinClosed, WinLeave | Remember the window used last, for the line of a copied path |
 | `filetree_preview` | BufLeave, CursorMoved, WinLeave | Close the preview float on leave; live-update it on cursor move |
 | `filetree_session` | BufHidden, VimLeavePre | Auto-save the project session when the tree hides or Neovim exits |
-| `filetree_window_style` | BufWinEnter, WinEnter | Apply the tree window style (blank statusline, isolated highlights) |
+| `filetree_sidebar_guard` | BufWinEnter | Keep the tree in its sidebar; send foreign buffers to an editor window |
+| `filetree_size_info` | CursorHold, CursorMoved, WinScrolled | Keep the size column current |
+| `filetree_window_style` | BufWinEnter, ColorScheme, WinEnter | Apply the tree window style (blank statusline, isolated highlights) |
+
+Groups that exist only while something is open or running:
+
+| Group | Events | Lives while |
+| --- | --- | --- |
+| `filetree_quickpick` | BufDelete, BufWipeout, TabLeave, VimResized, WinClosed, WinLeave, WinResized, WinScrolled | the `quickpick` mode is on |
+| `filetree_rename_batch_<buf>` | BufDelete, BufWriteCmd | a batch-rename buffer is open |
+| `filetree_asset_picker_<win>` | CursorMoved, VimResized, WinLeave, WinScrolled | the asset picker of `trash` is open |
+| `filetree_refs_picker_qf` | WinClosed, WinEnter | a list of references waits in the quickfix window |
+
+Integrations and process cleanup:
+
+| Group | Events | Purpose |
+| --- | --- | --- |
+| `filetree_neotree_late_install` | FileType | Install the neo-tree render hook once a lazy neo-tree shows its first buffer |
+| `filetree_neotree_popup_search` | FileType | Give `/` back its native search in neo-tree's help popup |
+| `filetree_replacer_done` | User `ReplacerDone` | Read the trees again after a replacer.nvim run |
+| `FiletreeContextMenuHlFallback` | CursorMoved | Highlight fallback of the context menu |
+| `FiletreeTrashGuard` | VimLeavePre | Wait for the Recycle Bin before Neovim exits |
+| `filetree.grep_in_dir`, `filetree.refs.scan.rg`, `filetree.live_procs`, `filetree.helper.build` | VimLeavePre | Stop external processes that are still running |
+
+The own tree (`adapter = "native"`) creates its groups with the plain
+`nvim_create_augroup`, so they are not part of the read-back above:
+
+| Group | Events | Purpose |
+| --- | --- | --- |
+| `filetree_native_view` | BufLeave, BufWipeout, ColorScheme, CursorMoved, WinClosed, WinLeave, WinNew, WinResized, WinScrolled | The tree buffers and their windows |
+| `filetree_native_actions` | User `FiletreeAttached`, `FiletreeChanged` | Fill the action table; read changed folders again |
+| `filetree_native_explorer` | User `FileopsChanged` | Read the folder of a fileops.nvim operation again |
+| `filetree_native_netrw` | BufEnter | Take over directory buffers from netrw |
+| `filetree_files_section_<n>` | User `FiletreeChanged` | Follow renames and moves in the files section |
+| `filetree_source_buffers_<n>` | BufAdd, BufDelete, BufFilePost, BufWipeout, BufWritePost, TermClose, TermOpen | The buffers view, while subscribed |
+| `filetree_source_diagnostics_<n>` | DiagnosticChanged | The diagnostics view, while subscribed |
+| `filetree_source_git_<n>` | BufWritePost, FocusGained, User | The git view, while subscribed |
+| `filetree_source_symbols_<n>` | BufEnter, BufWipeout, BufWritePost, CursorMoved, InsertLeave, LspAttach, LspDetach, TextChanged | The symbols view, while subscribed |
 
 ## Keymap prefixes at a glance
 
