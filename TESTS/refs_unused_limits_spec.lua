@@ -151,6 +151,47 @@ t.eq("the check before the trash names them", has(check.note, "vendor/"), true)
 offered = cascade("p/doc.md")
 t.eq("the cascade names them", { offered, t.heard("vendor/") }, { { "w.png" }, true })
 
+-- ── the check before the trash looks as wide as the other offers ─────────────
+t.put("mono/package.json", { "{}" })
+t.put("mono/sub/package.json", { "{}" })
+t.put("mono/sub/img.png", { "PNG" })
+t.put("mono/doc.md", { "![i](sub/img.png)" })
+t.put("mono/sub/near.md", { "![i](img.png)" })
+t.put("mono/dist/page.md", { "" })
+
+check = before_trash("mono/sub/img.png")
+t.eq("a user outside the package is found before the trash", check.count, 2)
+t.eq("... and the widest project's unread folders are named", has(check.note, "dist/"), true)
+
+-- ── the chooser says what was left out, as the plain question does ────────────
+local asked ---@type string?
+package.loaded["filetree.util.confirm_choice"] = function(question, _, cb)
+  asked = question
+  cb(nil)
+end
+local trash = require("filetree.features.fileops.trash")
+trash.setup({ enabled = true, confirm = true }, t.adapter)
+reset()
+trash.delete_current({ paths = { t.path("p/assets/w.png") } })
+soon(function()
+  return asked ~= nil
+end)
+t.eq("the chooser names the unread folders", has(asked or "", "vendor/"), true)
+
+-- ── a look for unread folders that runs out of time says so ──────────────────
+local real_clock = scan.clock
+local ticks = 0
+scan.clock = function()
+  ticks = ticks + 1
+  return ticks * 1e9
+end
+t.eq(
+  "cut short, nothing found: the folders are still named",
+  has(scan.unread_note(t.path("p")) or "", "build/, dist/, target/ and vendor/"),
+  true
+)
+scan.clock = real_clock
+
 -- ── ripgrep runs out of time ─────────────────────────────────────────────────
 if vim.fn.executable("rg") ~= 1 then
   print("  n/a  timeouts: no ripgrep here")
@@ -207,6 +248,38 @@ else
     return got ~= nil
   end)
   t.eq("timeout: what was found by then is kept, as incomplete", got, { { "other.md" }, true })
+
+  -- a rename: what was found is asked about first, also under "auto", and the question says why
+  setup_refs({ on_rename = "auto" })
+  local question, choices, default ---@type string?, string[]?, integer?
+  package.loaded["filetree.util.confirm_choice"] = function(q, c, cb, opts)
+    question, choices, default = q, c, opts and opts.default
+    cb(nil)
+  end
+  reset()
+  local done
+  refs.prefetch({ t.path("slow/assets/a.png") }, { op = "rename" }).await(function(result)
+    refs.handle_result(result, { [t.path("slow/assets/a.png")] = t.path("slow/assets/b.png") }, {
+      op = "rename",
+    }, function(applied)
+      done = applied
+    end)
+  end)
+  soon(function()
+    return done ~= nil
+  end)
+  t.eq(
+    "rename, search aborted: the question says that links may be missing",
+    has(question or "", "aborted") and has(question or "", "links may be missing"),
+    true
+  )
+  t.eq("... with Cancel as the default", choices and choices[default or 0], "Cancel")
+  t.eq(
+    "... and nothing is rewritten before the answer",
+    t.cat("slow/other.md"),
+    "![a](assets/a.png)"
+  )
+  setup_refs()
 
   -- the two passes of the second look: one out of time, the other unusable
   local mentions = require("filetree.refs.mentions")
