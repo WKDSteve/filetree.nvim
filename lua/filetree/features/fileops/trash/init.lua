@@ -860,6 +860,10 @@ local function confirm_popup(path, cb, require_symlink)
     elseif has_assets then
       delete_label = "Delete + remove assets"
     end
+    -- for good, the button says what goes and that it goes for good
+    if is_permanent() and has_assets then
+      delete_label = ("Delete file + %d asset(s) permanently"):format(#deletable_assets)
+    end
     local keep_label = "Delete, keep refs"
     if has_refs and has_assets then
       keep_label = "Delete, keep refs & assets"

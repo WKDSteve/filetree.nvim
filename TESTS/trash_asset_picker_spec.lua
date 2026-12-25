@@ -435,9 +435,33 @@ local function no_typing(what)
   t.eq(what .. ": nothing to type", lua("return _G.floats()"), 0)
 end
 
+---Whether the open dialog holds `text`.
+local function asks(text)
+  return lua("return _G.flat():find(..., 1, true) ~= nil", text)
+end
+
 project("first")
 press_d("first")
-keys("e") -- "Delete + remove assets"
+t.eq(
+  "permanent: the button of the first dialog says what goes, and for good",
+  { asks("Delete file + 2 asset(s) permanently"), asks("remove assets") },
+  { true, false }
+)
+project("first-refs")
+t.put("first-refs/index.md", { "[doc](Test.md)" })
+press_d("first-refs")
+t.eq("... with references too", asks("Delete file + 2 asset(s) permanently"), true)
+lua([[_G.configure("trash", "ask")]])
+project("first-trash")
+press_d("first-trash")
+t.eq(
+  "to the trash: the button is as it was",
+  { asks("Delete + remove assets"), asks("permanently") },
+  { true, false }
+)
+lua([[_G.configure("permanent", "ask")]])
+press_d("first")
+keys("e") -- "Delete file + 2 asset(s) permanently"
 wait([[_G.flat():find("for good?", 1, true) ~= nil]], "the typed question of the first dialog")
 t.eq('"Delete + remove assets", permanent: typed, with the number of assets', {
   lua([[return _G.flat():find("Delete Test.md and 2 asset(s) for good?", 1, true) ~= nil]]),
@@ -491,7 +515,7 @@ open_list("alone")
 past_grace()
 keys("<CR>")
 keys("j<CR>")
-on("Delete permanently file only")
+on("Delete file only, permanently")
 keys("<CR>")
 no_typing("permanent, nothing ticked")
 deleted()
@@ -623,6 +647,97 @@ t.eq("... and only the ticked ones go", {
   there("resize/assets/a.png"),
 }, { false, true, false })
 vim.rpcrequest(child, "nvim_ui_try_resize", 110, 30)
+vim.wait(200)
+
+-- ── exactly one answer ────────────────────────────────────────────────────────
+---Open the list alone, `n` assets in it; what it answers lands in `_G.outcome`.
+local function list_alone(n)
+  lua(
+    [[local n = ...
+    local picker = require("filetree.features.fileops.trash.asset_picker")
+    local dir = vim.fn.getcwd() .. "/nowhere"
+    local assets = {}
+    for i = 1, n do
+      assets[i] = { resolved = dir .. ("/assets/a%02d.png"):format(i) }
+    end
+    _G.outcome = {}
+    vim.api.nvim_set_current_win(_G.tree)
+    picker.open({
+      doc = dir .. "/Test.md",
+      assets = assets,
+      kept = {},
+      permanent = false,
+      on_confirm = function(chosen) _G.outcome[#_G.outcome + 1] = #chosen end,
+      on_back = function() _G.outcome[#_G.outcome + 1] = "back" end,
+      on_cancel = function() _G.outcome[#_G.outcome + 1] = "cancel" end,
+    })]],
+    n
+  )
+  past_grace()
+end
+
+-- closing the window from the confirm row leaves it, too: that must not count as a cancel besides
+for _, way in ipairs({
+  { "<CR> on the confirm row", "Trash file", "<CR>", { 2 } },
+  { "<CR> on Back", "Back", "<CR>", { "back" } },
+  { "<Esc>", nil, "<Esc>", { "back" } },
+}) do
+  list_alone(2)
+  if way[2] then on(way[2]) end
+  keys(way[3])
+  vim.wait(300)
+  t.eq(way[1] .. ": one answer and no more", lua("return _G.outcome"), way[4])
+end
+
+-- ── a long list says what has not been on the screen ──────────────────────────
+local function footer()
+  return lua([[local out = {}
+    for _, chunk in ipairs(vim.api.nvim_win_get_config(0).footer or {}) do out[#out + 1] = chunk[1] end
+    return vim.trim(table.concat(out))]])
+end
+
+list_alone(3)
+t.eq("a list that fits says nothing", footer(), "")
+lua("vim.cmd('close!')")
+vim.wait(200)
+
+list_alone(80)
+local high = lua("return vim.api.nvim_win_get_height(0)")
+assert(high > 10 and high < 40, "window height " .. high)
+t.eq("at the top: the rest is below", footer(), ("%d more below"):format(80 - high))
+keys("G")
+vim.wait(200)
+-- the bottom shows the last assets and the three lines under them, the first window the top ones
+local between = 80 - high - (high - 3)
+t.eq("`G` jumps over rows: they are above, unseen", footer(), ("%d more above"):format(between))
+keys("gg")
+vim.wait(200)
+t.eq("... and below, seen from the top", footer(), ("%d more below"):format(between))
+t.eq(
+  "the title and the count on the confirm row stay",
+  { lua("return vim.trim(_G.title())"), lua("return _G.lines()[82]") },
+  { "Trash Test.md: 80 assets", "  Trash file + 80 asset(s)" }
+)
+local half
+for _ = 1, 85 do
+  keys("j")
+  if not half and lua("return vim.fn.line('.')") >= 45 then half = footer() end
+  if lua("return _G.here()") == "  Back" then break end
+end
+t.eq("on the way down the number falls", tonumber(half:match("^(%d+) more below")) < between, true)
+t.eq("every row has been there: nothing is said", footer(), "")
+lua("vim.cmd('close!')")
+vim.wait(200)
+
+-- an unticked row is not deleted, so it is not counted
+list_alone(80)
+keys("<CR>")
+t.eq(
+  "a tick taken on a visible row changes nothing below",
+  footer(),
+  ("%d more below"):format(80 - high)
+)
+lua("vim.cmd('close!')")
 vim.wait(200)
 
 -- ── names and long lists (the list alone, nothing is deleted) ─────────────────

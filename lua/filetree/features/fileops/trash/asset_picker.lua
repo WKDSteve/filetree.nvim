@@ -16,6 +16,9 @@
 --- from outside or left is a cancel, as for the dialogs: what the list says was found then, and may not hold later.
 --- A double click counts on a row of the list only. A resized editor gets the list laid out again, so that no name
 --- is cut off. Exactly one of the three callbacks is called, once.
+---
+--- A list longer than the window says in its footer how many ticked assets were never in it ("12 more below"),
+--- until each has been there. Nothing is locked: the confirm row counts them all.
 
 local surface = require("ui.kit.surface")
 local theme = require("ui.kit.theme")
@@ -55,6 +58,8 @@ local KEPT_HL = "Comment"
 ---@field dir string?     Of a kept row: the folder its referrers are named from.
 ---@field first integer?  Its first line, 1-based; set by `layout`.
 ---@field last integer?   Its last line; more than `first` where it is wrapped.
+---@field shown table<integer, boolean>?  Of an asset row: which of its lines have been in the window.
+---@field seen boolean?   All of them have.
 
 ---`path` as seen from the folder of the document, in one line: `assets/a.png`, `../assets/b.png`.
 ---@param path string
@@ -121,7 +126,7 @@ local function text_of(row, ticked, permanent)
     return "  Back"
   end
   if ticked == 0 then
-    return permanent and "  Delete permanently file only" or "  Trash file only"
+    return permanent and "  Delete file only, permanently" or "  Trash file only"
   end
   if permanent then return ("  Delete file + %d asset(s) permanently"):format(ticked) end
   return ("  Trash file + %d asset(s)"):format(ticked)
@@ -162,7 +167,8 @@ function M.open(opts)
   ---@type Filetree.Trash.AssetPicker.Row[]
   local rows = {}
   for _, c in ipairs(opts.assets) do
-    rows[#rows + 1] = { kind = "asset", asset = c, checked = true, label = short(c.resolved, dir) }
+    rows[#rows + 1] =
+      { kind = "asset", asset = c, checked = true, label = short(c.resolved, dir), shown = {} }
   end
   for _, c in ipairs(opts.kept) do
     rows[#rows + 1] = { kind = "kept", asset = c, label = short(c.resolved, dir), dir = dir }
@@ -244,6 +250,40 @@ function M.open(opts)
   end
 
   local done = false
+
+  local noted = "" -- what the footer says
+  ---Say how many ticked assets have not been in the window yet, from their first line to their last: they would
+  ---be deleted unseen.
+  local function note_unseen()
+    if done or not surf:is_valid() then return end
+    local top = vim.fn.line("w0", surf.winid)
+    local bottom = vim.fn.line("w$", surf.winid)
+    local above, below = 0, 0
+    for _, row in ipairs(rows) do
+      if row.kind == "asset" and not row.seen then
+        for line = math.max(row.first, top), math.min(row.last, bottom) do
+          row.shown[line - row.first + 1] = true
+        end
+        row.seen = vim.tbl_count(row.shown) == row.last - row.first + 1
+        if not row.seen and row.checked then
+          if row.first < top then
+            above = above + 1
+          else
+            below = below + 1
+          end
+        end
+      end
+    end
+    local parts = {}
+    if above > 0 then parts[#parts + 1] = ("%d more above"):format(above) end
+    if below > 0 then parts[#parts + 1] = ("%d more below"):format(below) end
+    local text = #parts > 0 and (" %s "):format(table.concat(parts, ", ")) or ""
+    if text == noted then return end
+    noted = text
+    -- a theme without a border has no place for it
+    pcall(api.nvim_win_set_config, surf.winid, { footer = text, footer_pos = "right" })
+  end
+
   ---@param callback function
   local function finish(callback, ...)
     if done then return end
@@ -271,10 +311,22 @@ function M.open(opts)
       vim.fn.winrestview({ topline = 1 })
     end)
     to_line(rows[at].first, rows[at].last)
+    -- the lines of a row are others now: what was seen only in part counts from the start
+    for _, row in ipairs(rows) do
+      if row.kind == "asset" and not row.seen then row.shown = {} end
+    end
+    note_unseen()
   end
 
   local group = au.group("filetree_asset_picker_" .. surf.winid, true)
   au.create("VimResized", resize, { group = group, record = false })
+  -- `G`, `<C-d>` and the like scroll without a mapping of the list
+  au.create(
+    "WinScrolled",
+    note_unseen,
+    { group = group, pattern = tostring(surf.winid), record = false }
+  )
+  au.create("CursorMoved", note_unseen, { group = group, buffer = surf.bufnr, record = false })
   -- Left open behind another window it could be answered at any time, about files that have changed since.
   au.create("WinLeave", function()
     if done then return end
@@ -304,6 +356,7 @@ function M.open(opts)
       surf:set_lines(lines)
       vim.fn.winrestview(view)
       paint()
+      note_unseen()
     elseif row.kind == "go" then
       local chosen = {}
       for _, r in ipairs(rows) do
@@ -364,6 +417,7 @@ function M.open(opts)
   -- the first asset, and the way out where nothing can be ticked
   local start = #opts.assets > 0 and rows[1] or rows[#rows]
   to_line(start.first, start.last)
+  note_unseen()
 end
 
 return M
