@@ -13,7 +13,8 @@ oil → mini_files`, first `is_available()` wins — fine for a single-tree
 setup, but pin it explicitly (`opts.adapter = "neotree"`, etc.) the moment
 two tree plugins are installed side by side, or "auto" silently always
 picks neo-tree over nvim-tree regardless of which one you actually meant to
-configure that session. See [BACKENDS.md](FEATURES/BACKENDS.md) for the
+configure that session. `netrw` is always available, so `auto` never reaches
+`oil` or `mini_files`: name them. See [BACKENDS.md](FEATURES/BACKENDS.md) for the
 full per-adapter table; the two traps worth internalizing before touching
 `cwd_sync`:
 
@@ -52,7 +53,8 @@ cwd_sync.enabled = true`, not touching `cwd_mode` at all. `lock` and
 `tree_traverse`'s manual-reroot reporting drive those directly, so they
 work with `cwd_sync` off.
 
-A concrete daily sequence for a monorepo: `L` (cycle) to `nearest` so the
+A concrete daily sequence for a monorepo: `:Filetree cwd mode nearest` (the
+`L` cycle goes `follow` → `project` → `lock` unless you add it to `cycle`) so the
 cwd tracks the package boundary (`package.json`/`Cargo.toml`/`go.mod`)
 instead of the repo root that plain `project` mode would use — then `gp`
 on a specific vendored subtree to drop into `lock` when you need to pin
