@@ -385,9 +385,14 @@ do
   local ok = restore(entry)
   eq("mac: unknown which file it was: nothing is moved", { ok, read(a) }, { false, nil })
   entry.dev, entry.ino = before.dev, before.ino
-  ok = restore(entry)
-  eq("mac: the deleted file, under its new name in the trash", { ok, read(a) }, { true, "A" })
-  eq("mac: the other one stays", read(bin_mac .. "/todo.txt"), "other")
+  if uv.fs_lstat(bin_mac .. "/todo.txt").ino == before.ino then
+    -- Windows only: a file id of NTFS can lie beyond 2^53, where a Lua number cannot tell two neighbours apart
+    print("  n/a  mac: the file ids of this Windows volume are too large to tell two files apart")
+  else
+    ok = restore(entry)
+    eq("mac: the deleted file, under its new name in the trash", { ok, read(a) }, { true, "A" })
+    eq("mac: the other one stays", read(bin_mac .. "/todo.txt"), "other")
+  end
   vim.fn.has, vim.env.HOME = real_has, home
 end
 
