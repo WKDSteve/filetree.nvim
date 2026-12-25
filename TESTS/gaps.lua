@@ -3831,6 +3831,32 @@ do
     return program == "rundll32.exe" and argv[2] == "url.dll,FileProtocolHandler" and #argv == 3
   end
 
+  ---On the machine with `NVIM_MACHINE_ROLE=workstation`, lib.nvim opens a path with explorer.exe through
+  ---`uv.spawn`, which the `jobstart` stubs below do not see: a real window would open. This records that start
+  ---in `jobs` too, the path without the quotes explorer.exe needs around it.
+  ---@param jobs string[][]
+  ---@param role? string  Taken for the role of this machine, so that explorer.exe is asked for here too
+  ---@return fun() restore
+  local function record_explorer(jobs, role)
+    local ok, windows = pcall(require, "lib.nvim.cross.open_default.windows")
+    if not ok then
+      return function() end
+    end
+    local orig_start, orig_role = windows.start, vim.env.NVIM_MACHINE_ROLE
+    if role then vim.env.NVIM_MACHINE_ROLE = role end
+    ---@diagnostic disable-next-line: duplicate-set-field
+    windows.start = function(argv)
+      local copy = vim.deepcopy(argv)
+      copy[#copy] = copy[#copy]:gsub('^"(.*)"$', "%1")
+      jobs[#jobs + 1] = copy
+      return true
+    end
+    return function()
+      windows.start = orig_start
+      vim.env.NVIM_MACHINE_ROLE = orig_role
+    end
+  end
+
   -- Regression: `{ "explorer.exe", path:gsub("/", "\\") }` -- gsub returns the
   -- replacement count as a second value and the last expression of a table
   -- constructor keeps all of them, so explorer.exe got the count ("2") as an
@@ -3868,6 +3894,7 @@ do
       if id == FAKE_JOB then return 0 end
       return orig_jobpid(id)
     end
+    local restore_explorer = record_explorer(jobs, "workstation")
     preview.setup({
       enabled = true,
       mode = "buffer",
@@ -3878,6 +3905,7 @@ do
     platform.is_windows = orig_is_windows
     vim.fn.jobstart = orig_jobstart
     vim.fn.jobpid = orig_jobpid
+    restore_explorer()
     for key, mod in pairs(lib_saved) do
       package.loaded[key] = mod
     end
@@ -4055,6 +4083,7 @@ do
       if id == FAKE_JOB then return 0 end
       return orig_jobpid(id)
     end
+    local restore_explorer = record_explorer(jobs)
 
     local mail_file = tmp .. "/mail.MSG"
     local OLE = "\208\207\017\224\161\177\026\225"
@@ -4166,6 +4195,7 @@ do
     platform.is_windows = orig_is_windows
     vim.fn.jobstart = orig_jobstart
     vim.fn.jobpid = orig_jobpid
+    restore_explorer()
     for key, mod in pairs(lib_saved) do
       package.loaded[key] = mod
     end
