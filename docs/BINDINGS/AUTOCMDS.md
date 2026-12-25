@@ -44,6 +44,24 @@ filetree.nvim creates autocmds in two categories:
 | `kit_slot` | `BufWinEnter`, `WinEnter`, `WinClosed` | Share the sidebar slot with `ui.kit` sidebars | `enabled = false` or `autocmds = { kit_slot = false }` |
 | `marks` | `BufEnter`, `BufWritePost` | Re-draw the node marks | `enabled = false` or `autocmds = { marks = false }` |
 | `copy_move` | `BufEnter` (tree) | Re-draw the copy/cut clipboard marks | `enabled = false` or `autocmds = { copy_move = false }` |
+| `path_copy` | `WinLeave`, `WinClosed` | Remembers the window used last, for the line number of a copied path | `enabled = false` |
+| own tree (`adapter = "native"`) | `ColorScheme`, `WinResized`, `WinScrolled`, `WinClosed`, `WinNew`; `BufEnter` with netrw replacement | Highlights, redraw, size of a docked tree; a folder opened as a buffer shows the tree | adapter other than `native` |
+| integrations | `User FileopsChanged` (own tree), `User ReplacerDone`, `User FiletreeFsChanged`, `User GitsuiteBranchSwitched`, `User GitsuiteConflictsResolved`, `User FiletreeRoots` | Re-read folders and refresh git and diagnostic decorations after others changed files | none (the event never fires without its sender) |
+
+---
+
+## Events this plugin fires
+
+`User` autocommands; any number of listeners, nothing to register.
+
+| Event | When | `ev.data` |
+|---|---|---|
+| `FiletreeAttached` | A tree buffer is set up and every feature has bound its keys | `{ buf }` |
+| `FiletreeChanged` | A file operation of filetree (create, move, copy, delete) | `{ op, from, to }` |
+| `FiletreeFsChanged` | The own tree's watcher saw the disk change | `{ dirs }` |
+| `FiletreeRoots` | The folders the own tree shows changed | `{ roots }` |
+| `FiletreeView` | The own tree switched its view (files, buffers, git, ...) | `{ buf, view }` |
+| `FiletreeCwdModeChanged` | The cwd mode or its pinned path changed | none |
 
 ---
 
