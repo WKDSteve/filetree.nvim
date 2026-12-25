@@ -91,7 +91,8 @@ end
 ---@param raw string
 ---@return boolean
 local function is_store(raw)
-  local ok, data = pcall(vim.fn.json_decode, raw)
+  -- `load_store` reads through `readfile`, which drops a BOM
+  local ok, data = pcall(vim.fn.json_decode, (raw:gsub("^\239\187\191", "")))
   return ok and type(data) == "table"
 end
 
@@ -133,6 +134,14 @@ local function save_store(key)
   -- last editor to be closed brings back the state of the time it was started for all of them.
   if key then
     local ok_read, content = pcall(vim.fn.readfile, _store_path)
+    if not ok_read then
+      local stat, _, code = (vim.uv or vim.loop).fs_stat(_store_path)
+      if stat or code ~= "ENOENT" then
+        -- writing now would drop every project this session has not read
+        notify.warn("Session store not saved, it cannot be read: " .. tostring(content))
+        return false
+      end
+    end
     local ok_json, disk = pcall(vim.json.decode, ok_read and table.concat(content, "\n") or "")
     if ok_json and type(disk) == "table" and (next(disk) == nil or not vim.islist(disk)) then
       disk[key] = _sessions[key]
@@ -159,7 +168,12 @@ local function save_store(key)
   end
   -- Temp file and rename (lib.nvim): a crash or a full disk mid-write keeps the previous store
   -- instead of truncating every project's saved state.
-  pcall(require("lib.nvim.fs.write.atomic"), _store_path, encoded .. "\n")
+  local called, written, werr =
+    pcall(require("lib.nvim.fs.write.atomic"), _store_path, encoded .. "\n")
+  if not (called and written) then
+    notify.warn("Session store not saved: " .. tostring(called and werr or written))
+    return false
+  end
   return true
 end
 

@@ -148,6 +148,65 @@ without_quarantine(function()
   )
 end)
 
+-- valid data is not copied aside, unreadable data is not replaced ---------------------------
+for _, path in ipairs({ store, order }) do
+  vim.fn.delete(path .. ".corrupt")
+  vim.fn.delete(path .. ".corrupt.2")
+end
+
+write(store, '\239\187\191{"/other/project":{"adapter":"stub","saved_at":1,"expanded":{}}}')
+session.save()
+check("session: no copy of valid data with a BOM", read(store .. ".corrupt") == nil)
+
+local valid = '{"/other/project":{"adapter":"stub","saved_at":1,"expanded":{}}}'
+write(store, valid)
+local real_readfile = vim.fn.readfile
+vim.fn.readfile = function(name, ...)
+  if name:gsub("\\", "/") == store:gsub("\\", "/") then error("E484: locked") end
+  return real_readfile(name, ...)
+end
+local ran = pcall(session.save)
+vim.fn.readfile = real_readfile
+check("session: an unreadable store is not replaced", ran and read(store) == valid, read(store))
+
+do
+  local said = {}
+  vim.notify = function(message)
+    said[#said + 1] = tostring(message)
+  end
+  local name = "lib.nvim.fs.write.atomic"
+  local loaded = package.loaded[name]
+  package.loaded[name] = function()
+    return false, "disk full"
+  end
+  session.clear_all()
+  package.loaded[name] = loaded
+  vim.wait(200)
+  local text = table.concat(said, "\n")
+  check(
+    "session: a failed write is not reported as cleared",
+    not text:find("All sessions cleared", 1, true) and text:find("disk full", 1, true) ~= nil,
+    text
+  )
+  vim.notify = function() end
+end
+
+local json = require("lib.nvim.fs.json")
+local custom = '{"order":["b.txt","a.txt"]}'
+write(order, custom)
+local real_read = json.read
+json.read = function()
+  return nil, "read failed: locked"
+end
+local moved_ok, moved = pcall(templates.move, "a.txt", -1)
+json.read = real_read
+check(
+  "order: an unreadable order file is not replaced",
+  moved_ok and read(order) == custom,
+  read(order)
+)
+check("order: and the move is not reported as done", moved ~= true, moved)
+
 vim.fn.stdpath = real_stdpath
 vim.fn.delete(data_dir, "rf")
 if failures > 0 then
