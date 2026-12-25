@@ -531,7 +531,8 @@ end
 ---@param more string[]  further arguments
 ---@param skip table<string, boolean>  folders to leave out
 ---@param timeout integer
----@param cb fun(files: string[]?, problems: string[])  `files` nil: ripgrep is not usable here
+---@param cb fun(files: string[]?, problems: string[], out_of_time: boolean?)  `files` nil: ripgrep is not
+---  usable here
 local function rg_pass(root, patterns, more, skip, timeout, cb)
   local cmd = {
     scan.rg_binary(),
@@ -563,7 +564,7 @@ local function rg_pass(root, patterns, more, skip, timeout, cb)
       problems[1] = ("the search did not finish within %d ms (refs.scan.timeout_ms)"):format(
         timeout
       )
-      return cb({}, problems)
+      return cb({}, problems, true)
     end
     if result.code > 1 then
       local unreadable, understood = {}, false
@@ -693,10 +694,11 @@ local function find(root, pieces, cfg, cb)
     return piece.rx
   end, pieces)
   local files, seen, problems = {}, {}, {}
-  local pending, unusable = #passes, false
+  local pending, unusable, out_of_time = #passes, false, false
   for _, pass in ipairs(passes) do
-    rg_pass(root, patterns, pass.args, pass.skip, timeout, function(found, trouble)
+    rg_pass(root, patterns, pass.args, pass.skip, timeout, function(found, trouble, late)
       if not found then unusable = true end
+      out_of_time = out_of_time or late == true
       for _, file in ipairs(found or {}) do
         if not seen[file] then
           seen[file] = true
@@ -708,7 +710,8 @@ local function find(root, pieces, cfg, cb)
       end
       pending = pending - 1
       if pending > 0 then return end
-      if unusable then return walk(root, pieces, cfg, cb) end
+      -- no listing of the tree after a timeout: it is synchronous, and the answer stays "incomplete"
+      if unusable and not out_of_time then return walk(root, pieces, cfg, cb) end
       cb(files, problems)
     end)
   end

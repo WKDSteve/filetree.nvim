@@ -53,6 +53,69 @@ M.PRUNE_DIRS = {
 }
 local PRUNE_DIRS = M.PRUNE_DIRS
 
+-- Of those, the ones that hold generated or third-party files. A project may keep files of its own under
+-- such a name, so what offers something for deletion names the ones it found (`unread_note`).
+---@type table<string, boolean>
+M.UNREAD_DIRS = {
+  ["build"] = true,
+  ["dist"] = true,
+  ["target"] = true,
+  ["vendor"] = true,
+}
+
+-- How long `unread_dirs` looks for them, and how many of them a note names.
+local UNREAD_BUDGET_MS = 50
+local UNREAD_NAMED = 5
+
+---The folders under `root` that are not read for references, relative to it, shallow ones found
+---first. Looks for a short time only: in a very large tree a deep one can be missed.
+---@param root string
+---@return string[]
+function M.unread_dirs(root)
+  local uv = vim.uv
+  local base = ftpath.slashify(root):gsub("/+$", "")
+  local found, queue, head = {}, { "" }, 1
+  local deadline = uv.hrtime() + UNREAD_BUDGET_MS * 1e6
+  while queue[head] and uv.hrtime() < deadline do
+    local rel = queue[head]
+    head = head + 1
+    local handle = uv.fs_scandir(base .. "/" .. rel)
+    while handle do
+      local name, kind = uv.fs_scandir_next(handle)
+      if not name then break end
+      if kind == "directory" then
+        local sub = rel == "" and name or (rel .. "/" .. name)
+        if M.UNREAD_DIRS[name] then
+          found[#found + 1] = sub .. "/"
+        elseif not PRUNE_DIRS[name] then
+          queue[#queue + 1] = sub
+        end
+      end
+    end
+  end
+  table.sort(found)
+  return found
+end
+
+---`unread_dirs` as the end of a message; nil when there is none.
+---@param root string
+---@return string?
+function M.unread_note(root)
+  local found = M.unread_dirs(root)
+  if #found == 0 then return nil end
+  local more = #found > UNREAD_NAMED and (" and %d more"):format(#found - UNREAD_NAMED) or ""
+  return "not searched (generated or third-party): "
+    .. table.concat(found, ", ", 1, math.min(#found, UNREAD_NAMED))
+    .. more
+end
+
+---What to say about a search that ripgrep did not finish.
+---@param ms integer  the limit it had
+---@return string
+function M.timeout_text(ms)
+  return ("the reference search did not finish within %d ms (refs.scan.timeout_ms)"):format(ms)
+end
+
 -- ── Line access ───────────────────────────────────────────────────────────────
 
 ---@internal
@@ -242,8 +305,9 @@ end
 ---@param needles string[]
 ---@param exts string[]
 ---@param cfg FiletreeRefsConfig
----@param cb fun(files: string[]|nil, blind?: boolean)  nil signals "ripgrep unusable, fall back";
----  `blind`: something could not be searched (an unreadable folder), so `files` may not be all
+---@param cb fun(files: string[]|nil, blind?: boolean, timed_out?: integer)  nil signals "ripgrep
+---  unusable, fall back"; `blind`: something could not be searched (an unreadable folder), so `files` may
+---  not be all; `timed_out`: the limit in ms the run did not finish within, `files` is what it had by then
 local function candidates_rg(root, needles, exts, cfg, cb)
   if vim.fn.executable("rg") == 0 then return cb(nil) end
 
@@ -298,8 +362,17 @@ local function candidates_rg(root, needles, exts, cfg, cb)
   -- (a project under `.../build/proj`) and dropped every file.
   local opts = { text = true, timeout = timeout, stdin = stdin, cwd = root }
   local started = M.spawn_rg(cmd, opts, function(result)
-    -- rg: 0 = matches, 1 = no matches, >1 = error (including a timeout kill)
-    -- A dead search (timeout kill on a loaded machine, a crash) is never
+    -- Out of time: what it printed so far, marked as incomplete. No walk takes over: listing the tree
+    -- is synchronous and would block the editor, on top of the time already spent.
+    if result.code == 124 then
+      local hits = {}
+      for line in (result.stdout or ""):gmatch("[^\r\n]+") do
+        hits[#hits + 1] = ftpath.literal(line)
+      end
+      return cb(hits, true, timeout)
+    end
+    -- rg: 0 = matches, 1 = no matches, >1 = error
+    -- A dead search (a crash, a signal) is never
     -- "nothing matches": a rename would then land without its reference
     -- rewrites and nobody would notice. The walk takes over instead; when
     -- its cap cuts it short, it warns and the result is flagged incomplete.
@@ -307,8 +380,8 @@ local function candidates_rg(root, needles, exts, cfg, cb)
     -- rg also exits 2 when it merely hit an error on the way (one
     -- unreadable directory, a locked file) and still printed every hit it
     -- found. Those hits are a usable answer -- the walk could not read
-    -- the unreadable files either -- so only a killed run (timeout: code
-    -- 124 or a signal) or one without any output counts as dead.
+    -- the unreadable files either -- so only a run a signal ended or one
+    -- without any output counts as dead.
     --
     -- A run whose only errors are files it could not open (a dangling symlink, a locked
     -- file) finished its search too, even without a hit: its answer is whole once those
@@ -319,7 +392,7 @@ local function candidates_rg(root, needles, exts, cfg, cb)
     local extra = {}
     local blind = false
     -- a run a signal ended has `code` 0
-    local killed = result.code == 124 or (result.signal ~= nil and result.signal ~= 0)
+    local killed = result.signal ~= nil and result.signal ~= 0
     if result.code > 1 or killed then
       local open_errors = not killed and M.rg_open_errors(result.stderr or "") or nil
       extra = open_errors or {}
@@ -616,7 +689,7 @@ local function candidates_walk(root, needles, exts, cfg, cb, rg_failed, session)
     notify.warn(
       rg_failed
           and string.format(
-            "ripgrep reference scan failed or timed out; the fallback walk stopped at %d files, references may be missing (raise refs.scan.timeout_ms or refs.scan.max_files)",
+            "ripgrep reference scan failed; the fallback walk stopped at %d files, references may be missing (raise refs.scan.max_files)",
             max_files
           )
         or string.format(
@@ -673,7 +746,7 @@ end
 ---@param needles string[]
 ---@param exts string[]
 ---@param cfg FiletreeRefsConfig
----@param cb fun(files: string[], incomplete?: boolean)  `incomplete`: files may be missing: the walk fallback (which takes over when ripgrep is missing or its run died) was capped or cancelled, or either search met a folder it could not list
+---@param cb fun(files: string[], incomplete?: boolean, timed_out?: integer)  `incomplete`: files may be missing: the walk fallback (which takes over when ripgrep is missing or its run died) was capped or cancelled, either search met a folder it could not list, or ripgrep ran out of time; `timed_out`: that limit in ms
 ---@param session? FiletreeRefScanSession  shared by the calls of one scan (see `new_session`); a fresh one when omitted
 function M.candidates(root, needles, exts, cfg, cb, session)
   if #needles == 0 or #exts == 0 then return cb({}) end
@@ -693,15 +766,15 @@ function M.candidates(root, needles, exts, cfg, cb, session)
   -- something dedups on it. `slashify` is this repo's canonical separator, so
   -- candidates get it once, here, rather than at each of the places that
   -- would otherwise have to remember.
-  local function normalized(files, next_cb, incomplete)
+  local function normalized(files, next_cb, incomplete, timed_out)
     for i = 1, #files do
       files[i] = ftpath.slashify(files[i])
     end
-    return next_cb(files, incomplete)
+    return next_cb(files, incomplete, timed_out)
   end
 
-  candidates_rg(root, needles, exts, cfg, function(files, blind)
-    if files then return normalized(files, cb, blind or nil) end
+  candidates_rg(root, needles, exts, cfg, function(files, blind, timed_out)
+    if files then return normalized(files, cb, blind or nil, timed_out) end
     candidates_walk(root, needles, exts, cfg, function(walked, incomplete)
       return normalized(walked, cb, incomplete or blind or nil)
     end, vim.fn.executable("rg") == 1, session)
@@ -713,28 +786,35 @@ end
 ---Run one provider plan for one moved path and deliver the refs it found.
 ---@param plan FiletreeRefPlan
 ---@param ctx FiletreeRefCtx
----@param cb fun(refs: FiletreeRef[], incomplete?: boolean, unreadable?: string[])  `incomplete`: the candidate search was cut short, refs may be missing; `unreadable`: candidates that could not be read (locked, no permission), whose refs are missing
+---@param cb fun(refs: FiletreeRef[], incomplete?: boolean, unreadable?: string[], timed_out?: integer)  `incomplete`: the candidate search was cut short, refs may be missing; `unreadable`: candidates that could not be read (locked, no permission), whose refs are missing; `timed_out`: see `candidates`
 ---@param session? FiletreeRefScanSession  shared by every job of one scan (see `new_session`)
 function M.run_plan(plan, ctx, cb, session)
-  M.candidates(ctx.root, plan.needles, plan.extensions, ctx.cfg, function(files, incomplete)
-    local refs, unreadable = {}, {}
-    for _, file in ipairs(files) do
-      local lines = M.lines_of(file)
-      -- A candidate the search named but nobody can read may hold references: the count is then
-      -- only a lower bound, and the caller must be able to say so. A dangling symlink, or a file
-      -- deleted since the search, holds none: not unreadable.
-      if not lines and not M.is_gone(file) then unreadable[#unreadable + 1] = file end
-      if lines then
-        for i, text in ipairs(lines) do
-          local found = plan.extract(file, i, text)
-          for _, r in ipairs(found or {}) do
-            refs[#refs + 1] = r
+  M.candidates(
+    ctx.root,
+    plan.needles,
+    plan.extensions,
+    ctx.cfg,
+    function(files, incomplete, timed_out)
+      local refs, unreadable = {}, {}
+      for _, file in ipairs(files) do
+        local lines = M.lines_of(file)
+        -- A candidate the search named but nobody can read may hold references: the count is then
+        -- only a lower bound, and the caller must be able to say so. A dangling symlink, or a file
+        -- deleted since the search, holds none: not unreadable.
+        if not lines and not M.is_gone(file) then unreadable[#unreadable + 1] = file end
+        if lines then
+          for i, text in ipairs(lines) do
+            local found = plan.extract(file, i, text)
+            for _, r in ipairs(found or {}) do
+              refs[#refs + 1] = r
+            end
           end
         end
       end
-    end
-    cb(refs, incomplete, unreadable)
-  end, session)
+      cb(refs, incomplete, unreadable, timed_out)
+    end,
+    session
+  )
 end
 
 return M

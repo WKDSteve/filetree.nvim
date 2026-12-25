@@ -512,6 +512,15 @@ never a bare unlink.
   off, never offers anything — a partial result would call referenced files
   unused. The message names the file or provider and the folder searched. A ripgrep run that dies falls back to the walk for
   the same reason.
+- With no project around the folder (no root marker and no git repository above
+  it, below the home folder) nothing is offered: a file one level up could use
+  what looks unused. The message says `no project found, searched only in
+  <folder>`. Put a marker there, or set `refs.scan.root = "cwd"` to say that the
+  cwd is all there is.
+- `build/`, `dist/`, `target/` and `vendor/` are not read (generated or
+  third-party files). The result names the ones the project has, so that a file
+  only they use does not surprise. In a very large tree a deeply nested one can
+  go unnamed.
 - In a slow folder the sweep waits until the project root is known, and offers
   nothing when it stays unknown.
 - The selection is checked once more before it goes to the trash, also with
@@ -553,6 +562,8 @@ in `on_delete = "auto"` too:
 - a search was cut short (timeout, `refs.scan.max_files` without ripgrep,
   cancelled), met a file or a folder it could not read, or a reference provider
   failed;
+- there is no project around the document (`no project found, searched only in
+  <folder>`);
 - the asset really lies outside the folder that is searched: a document from
   elsewhere with `refs.scan.root = "cwd"`, or a symlink or junction leading out
   of the project (also an assets folder shared between projects);
@@ -563,12 +574,21 @@ The search opens every file of the project, so it takes a while in a large one
 `refs.scan.timeout_ms` says so, and after a second a message says that the check
 is still running. Running out of time still keeps every asset.
 
+The reference providers do not read `build/`, `dist/`, `target/` and `vendor/`;
+when assets are offered, a message names those folders the project has. (The
+search for the file name does read one that git does not ignore.)
+
+**The check before the trash** says in its question what the search left out:
+those folders, no project (`no project found, searched only in <folder>`), or a
+search that did not finish. The counts then read "at least".
+
 What is searched, here and by `refs unused`, is the widest project around the
 file: the topmost folder above it that holds a root marker of `project_root`,
 or a git repository. The home folder, what is above it and drive roots do not
 count. `refs.scan.root = "cwd"` searches the cwd as configured. In a slow folder nothing is judged
 before the project root is known; a folder that never answers leaves every asset
-where it is. A document that is itself a symlink takes no asset along: only the
+where it is. With no such folder at all there is no project, and no asset is
+offered. A document that is itself a symlink takes no asset along: only the
 link goes.
 
 Right before each asset goes it is compared with what was checked (`lstat`:
@@ -762,7 +782,13 @@ require("filetree").setup({
 
 The scan uses **ripgrep** as a pre-filter when it is installed (only files
 that mention the name at all are read). Without ripgrep it falls back to a
-capped libuv walk, which is slower but still correct. Over ~20 extension-
+capped libuv walk, which is slower but still correct. A ripgrep run that is out
+of time (`refs.scan.timeout_ms`; a count and the asset searches get longer) is
+not followed by that walk, which lists the tree synchronously and would block
+the editor: the search is reported as incomplete, with what ripgrep had found by
+then. Nothing is offered for deletion then, and a rename rewrites only the
+references found (and says that some may be missing); raise the limit if that
+happens. Over ~20 extension-
 matching files that walk reads them in chunks across event-loop ticks with a
 `[filetree.refs]` progress indicator instead of freezing the editor for the
 whole scan.

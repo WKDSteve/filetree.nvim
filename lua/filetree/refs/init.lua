@@ -34,6 +34,7 @@ local outgoing = require("filetree.refs.outgoing")
 local own_links = require("filetree.refs.own_links")
 local assets = require("filetree.refs.assets")
 local usage = require("filetree.refs.usage")
+local delete_scope = require("filetree.refs.delete_scope")
 local ftpath = require("filetree.util.path")
 local pathutil = require("filetree.refs.pathutil")
 local notify = require("filetree.util.notify").create("[filetree.refs]")
@@ -290,8 +291,9 @@ function M.prefetch(paths, opts)
     -- fallback lists the tree once and warns once, not once per job.
     local session = scan.new_session()
     for _, job in ipairs(jobs) do
-      scan.run_plan(job.plan, job.ctx, function(refs, incomplete, unreadable)
+      scan.run_plan(job.plan, job.ctx, function(refs, incomplete, unreadable, timed_out)
         if incomplete then result.incomplete = true end
+        result.timed_out = result.timed_out or timed_out
         for _, file in ipairs(unreadable or {}) do
           result.unreadable = result.unreadable or {}
           result.unreadable[#result.unreadable + 1] = file
@@ -321,7 +323,10 @@ end
 ---dialog (or its absence when nothing was found) would otherwise read as "all references seen".
 ---@param result FiletreeRefScanResult
 local function warn_if_incomplete(result)
-  if result and result.incomplete then
+  if result and result.timed_out then
+    local why = scan.timeout_text(result.timed_out)
+    notify.warn(why:sub(1, 1):upper() .. why:sub(2) .. ": some references may be missing")
+  elseif result and result.incomplete then
     notify.warn("The reference search was cut short: some references may be missing")
   end
   local unreadable = M.unreadable_files(result)
@@ -590,7 +595,9 @@ end
 ---sit this one out.
 ---@param paths string[]
 ---@param opts? table
----@param cb fun(refs: FiletreeRef[], lower_bound: boolean)  `lower_bound`: references may be missing (see `is_lower_bound`), so a count of `refs` is "at least"
+---@param cb fun(refs: FiletreeRef[], lower_bound: boolean, note: string?)  `lower_bound`: references may be
+---  missing (see `is_lower_bound`, or there is no project around `paths`), so a count of `refs` is "at
+---  least"; `note`: what the search left out, to be said where the user decides
 function M.for_delete(paths, opts, cb)
   opts = vim.tbl_extend("force", { op = "delete" }, opts or {})
   M.scan(paths, opts, function(result)
@@ -604,7 +611,26 @@ function M.for_delete(paths, opts, cb)
         out[#out + 1] = ref
       end
     end
-    cb(out, M.is_lower_bound(result))
+    local lower_bound = M.is_lower_bound(result)
+    local timed_out = result.timed_out and scan.timeout_text(result.timed_out) or nil
+    if opts.root or #paths == 0 or not M.active("delete", opts.mode) then
+      return cb(out, lower_bound, timed_out)
+    end
+
+    local dirs = vim.tbl_map(ftpath.parent, paths)
+    delete_scope.run(dirs, function(chain)
+      local root = resolve_root(paths[1])
+      if not chain then
+        return cb(out, true, "a folder does not answer: references may be missing")
+      end
+      if delete_scope.unprojected(dirs, chain) then
+        local why = delete_scope.no_project_text(root)
+        notify.warn("References may be missing: " .. why)
+        return cb(out, true, why)
+      end
+      if timed_out then return cb(out, lower_bound, timed_out) end
+      cb(out, lower_bound, scan.unread_note(root))
+    end)
   end)
 end
 

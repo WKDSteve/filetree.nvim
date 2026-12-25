@@ -32,6 +32,7 @@ local pathutil = require("filetree.refs.pathutil")
 local mentions = require("filetree.refs.mentions")
 local settled = require("filetree.refs.settled")
 local delete_scope = require("filetree.refs.delete_scope")
+local scan = require("filetree.refs.scan")
 local symlink = require("filetree.util.symlink")
 local ftpath = require("filetree.util.path")
 local notify = require("filetree.util.notify").create("[filetree.refs]")
@@ -169,6 +170,7 @@ local function blind_spot(refs, result)
     return "a reference provider failed: "
       .. table.concat(result.failed, ", ", 1, math.min(#result.failed, 5))
   end
+  if result.timed_out then return scan.timeout_text(result.timed_out) end
   if result.incomplete then
     return "the reference search could not look everywhere (cut short, or an unreadable folder)"
   end
@@ -243,7 +245,8 @@ end
 ---@param opts { root?: string, roots?: string[], extensions?: string[] }
 ---@param cb fun(candidates: FiletreeAssetCandidate[])
 ---@param widest string?  The outermost marked folder around `path`, searched instead of its root
-local function classify_now(path, opts, cb, widest)
+---@param unprojected boolean?  No marked folder holds `path`: nothing can be proven unused
+local function classify_now(path, opts, cb, widest, unprojected)
   local roots = opts.roots or M.DEFAULT_ROOTS
   local extensions = opts.extensions or M.DEFAULT_EXTENSIONS
 
@@ -301,8 +304,11 @@ local function classify_now(path, opts, cb, widest)
     end
 
     local function done()
-      local _, kept = M.split(candidates)
+      local deletable, kept = M.split(candidates)
       M.report_kept(kept)
+      -- what is offered was judged without these folders
+      local unread = #deletable > 0 and scan.unread_note(search_root)
+      if unread then notify.info("Links in some folders are not followed, " .. unread) end
       cb(candidates)
     end
 
@@ -326,7 +332,8 @@ local function classify_now(path, opts, cb, widest)
       pending = pending - 1
       if pending > 0 then return end
       -- the one that names the folder or file, when there is one
-      local missed = unsearched and "the reference search could not look everywhere: " .. unsearched
+      local missed = unprojected and delete_scope.no_project_text(search_root)
+        or unsearched and "the reference search could not look everywhere: " .. unsearched
         or blind
       for _, c in ipairs(asset_candidates) do
         local hits = found[c.resolved] or { linked = {}, named = {} }
@@ -411,9 +418,10 @@ function M.classify(path, opts, cb)
   delete_scope.run({ dir }, function(chain)
     if not chain then return unknown() end
     local widest = delete_scope.outermost(dir, chain)
+    local unprojected = delete_scope.unprojected({ dir }, chain)
     settled.run({ path }, function(known)
       if not known then return unknown() end
-      classify_now(path, opts, cb, widest)
+      classify_now(path, opts, cb, widest, unprojected)
     end, waiting)
   end, waiting)
 end
