@@ -2663,6 +2663,12 @@ the `on_select` hook; an older one just opens the file).
 unless `hidden`, dot folders left out) in the selection prompt and reveals the
 one you pick.
 
+Without a node under the cursor the search is about the project root. In a
+folder that is slow to list (a large one on a network path) that root is not
+known at once: find files, find directory and grep then wait for it without
+blocking the editor and say so. A root that stays unknown is named: `searching
+only <folder>`. `:Filetree references` waits the same way.
+
 Keymaps: f tf <leader>fd
 
 Module: lua/filetree/features/search/find_files/

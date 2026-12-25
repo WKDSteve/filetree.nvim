@@ -137,24 +137,35 @@ function M.references(arg, opts)
     return
   end
 
-  usage.count({ target }, nil, function(by_path, meta)
-    local u = by_path[target]
-    if meta.incomplete and not meta.cancelled then
-      notify.warn("References may be missing: " .. usage.blind_reason(meta))
+  local function count(known)
+    local root = require("filetree.refs").resolve_root(target)
+    if not known then
+      notify.warn("The project root is not known, searching only " .. ftpath.relative(root))
     end
-    if not u or u.count == 0 then
-      notify.info(
-        string.format(
-          "0 references to %s (%s)",
-          ftpath.relative(target),
-          #meta.providers > 0 and table.concat(meta.providers, ", ") .. " scanned"
-            or "no provider is enabled"
+    usage.count({ target }, root, function(by_path, meta)
+      local u = by_path[target]
+      if meta.incomplete and not meta.cancelled then
+        notify.warn("References may be missing: " .. usage.blind_reason(meta))
+      end
+      if not u or u.count == 0 then
+        notify.info(
+          string.format(
+            "0 references to %s (%s)",
+            ftpath.relative(target),
+            #meta.providers > 0 and table.concat(meta.providers, ", ") .. " scanned"
+              or "no provider is enabled"
+          )
         )
-      )
-      return
-    end
-    M.present(target, u, opts)
-  end)
+        return
+      end
+      M.present(target, u, opts)
+    end)
+  end
+  settled.run(
+    { target },
+    count,
+    "A folder of this project answers slowly: the references are counted once it is known"
+  )
 end
 
 -- ── Unused files ──────────────────────────────────────────────────────────────

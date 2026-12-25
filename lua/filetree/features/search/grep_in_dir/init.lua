@@ -101,18 +101,14 @@ local _adapter = nil
 -- ── Root ──────────────────────────────────────────────────────────────────────
 
 ---@internal
----Directory to grep in: the node under the cursor's directory, or the
----held/project/cwd root via `filetree.util.root`.
----@return string
-local function get_dir()
-  -- No node under the cursor (or no tree at all): fall back to the root
-  -- cwd_mode holds, if any, before the plain cwd — a locked session must
-  -- grep in the locked project, not in whichever one the focused buffer
-  -- happens to belong to.
-  if not _adapter then return require("filetree.util.root").find() end
-  local node = _adapter.get_current_node()
-  if not node then return require("filetree.util.root").find() end
-  return node.type == "directory" and node.path or vim.fn.fnamemodify(node.path, ":h")
+---Run `cb` with the directory to grep in: `dir`, the node under the cursor's directory, or the
+---held/project/cwd root via `filetree.util.root`, once that is known. Without a node the root
+---cwd_mode holds comes first: a locked session must grep in the locked project.
+---@param dir string?
+---@param cb fun(dir: string)
+local function with_dir(dir, cb)
+  local node = _adapter and _adapter.get_current_node()
+  require("filetree.util.root").for_search(dir, node, cb)
 end
 
 -- ── Backends ──────────────────────────────────────────────────────────────────
@@ -320,11 +316,10 @@ end
 
 -- ── Public API ────────────────────────────────────────────────────────────────
 
----Run grep in `dir` for `pattern`.
----@param dir?     string
----@param pattern? string  If nil, a prompt is shown (telescope/fzf do their own input).
-function M.grep(dir, pattern)
-  dir = dir or get_dir()
+---@internal
+---@param dir     string
+---@param pattern string?
+local function search(dir, pattern)
   local prefer = _cfg.prefer or "auto"
 
   if prefer == "pickers" then
@@ -353,25 +348,36 @@ function M.grep(dir, pattern)
   end
 end
 
+---Run grep in `dir` for `pattern`.
+---@param dir?     string
+---@param pattern? string  If nil, a prompt is shown (telescope/fzf do their own input).
+function M.grep(dir, pattern)
+  with_dir(dir, function(found)
+    search(found, pattern)
+  end)
+end
+
 ---Grep the word under the cursor in the current node's directory.
 function M.grep_cword()
-  M.grep(get_dir(), vim.fn.expand("<cword>"))
+  M.grep(nil, vim.fn.expand("<cword>"))
 end
 
 ---Force pickers.nvim specifically, regardless of the configured `prefer` backend.
 ---@param dir?     string
 ---@param pattern? string
 function M.grep_pickers(dir, pattern)
-  dir = dir or get_dir()
-  if not via_pickers(dir, pattern) then notify.warn("pickers.nvim not available") end
+  with_dir(dir, function(found)
+    if not via_pickers(found, pattern) then notify.warn("pickers.nvim not available") end
+  end)
 end
 
 ---Force telescope specifically, regardless of the configured `prefer` backend.
 ---@param dir?     string
 ---@param pattern? string
 function M.grep_telescope(dir, pattern)
-  dir = dir or get_dir()
-  if not via_telescope(dir, pattern) then notify.warn("telescope.nvim not available") end
+  with_dir(dir, function(found)
+    if not via_telescope(found, pattern) then notify.warn("telescope.nvim not available") end
+  end)
 end
 
 -- ── Setup ─────────────────────────────────────────────────────────────────────
