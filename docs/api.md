@@ -62,7 +62,7 @@ require("filetree.refs").register({
 
 See [`lua/filetree/@types/refs.lua`](../lua/filetree/@types/refs.lua) for the
 full annotated contract and
-[`lua/filetree/refs/providers/`](../lua/filetree/refs/providers/) for the four
+[`lua/filetree/refs/providers/`](../lua/filetree/refs/providers/) for the
 built-in implementations.
 
 ## Name suggestions for the create prompt
