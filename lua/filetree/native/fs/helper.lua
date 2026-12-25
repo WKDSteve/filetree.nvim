@@ -9,8 +9,8 @@
 ---
 --- - the option `native.fs.helper`, handed to lib.nvim as its mode: `"auto"` (default) uses the program
 ---   below `stdpath("data")/filetree-helper/` when it is there, except on a machine with
----   `NVIM_MACHINE_ROLE=workstation` (nothing native runs there until the EDR check clears it); `false`
----   never uses one; a path uses exactly that program
+---   `NVIM_MACHINE_ROLE=workstation`; `false` never uses one; a path uses exactly that program. On the
+---   workstation a path is refused too (nothing native runs there until the EDR check clears it)
 --- - `build()`: puts the program there, built with cargo or downloaded from the release (blocks: the
 ---   build step of a plugin manager); `build_async()` does it in the background with a progress
 ---   indicator, cancellable (`:Filetree helper build`, `:Filetree helper cancel`)
