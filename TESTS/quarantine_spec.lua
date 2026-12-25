@@ -68,7 +68,27 @@ local function without_quarantine(fn)
   local name = "lib.nvim.fs.quarantine"
   local loaded, preload = package.loaded[name], package.preload[name]
   package.loaded[name] = nil
+  -- lib.nvim.fs.may_replace holds its own reference to it, so that one has to be loaded anew
+  local dependent = "lib.nvim.fs.may_replace"
+  local kept = package.loaded[dependent]
+  package.loaded[dependent] = nil
   package.preload[name] = function()
+    error("not there")
+  end
+  local ok, err = pcall(fn)
+  package.loaded[name], package.preload[name] = loaded, preload
+  package.loaded[dependent] = kept
+  assert(ok, err)
+end
+
+---Run `fn` with `require("lib.nvim.fs.may_replace")` answering `module`, or failing when it is nil (an older
+---lib.nvim).
+local function with_lib_may_replace(module, fn)
+  local name = "lib.nvim.fs.may_replace"
+  local loaded, preload = package.loaded[name], package.preload[name]
+  package.loaded[name] = nil
+  package.preload[name] = function()
+    if module then return module end
     error("not there")
   end
   local ok, err = pcall(fn)
@@ -224,6 +244,47 @@ check(
   read(order)
 )
 check("order: and the move is not reported as done", moved ~= true, moved)
+
+-- lib.nvim.fs.may_replace decides; an older lib.nvim copies nothing, so a broken file stays --------
+for _, case in ipairs({
+  { name = "session", path = store, valid = valid, write = session.save },
+  {
+    name = "order",
+    path = order,
+    valid = custom,
+    write = function()
+      templates.move("b.txt", 1)
+    end,
+  },
+}) do
+  write(case.path, case.valid)
+  with_lib_may_replace(function()
+    return false, nil, "lib says no"
+  end, case.write)
+  check(
+    case.name .. ": lib.nvim.fs.may_replace is asked and obeyed",
+    read(case.path) == case.valid,
+    read(case.path)
+  )
+  with_lib_may_replace(nil, function()
+    vim.fn.delete(case.path .. ".corrupt")
+    write(case.path, "{ broken four")
+    case.write()
+    check(
+      case.name .. ": an older lib.nvim leaves a broken file as it is",
+      read(case.path) == "{ broken four",
+      read(case.path)
+    )
+    check(case.name .. ": and makes no copy", read(case.path .. ".corrupt") == nil)
+    write(case.path, case.valid)
+    case.write()
+    check(
+      case.name .. ": and still saves a healthy one",
+      read(case.path) ~= case.valid,
+      read(case.path)
+    )
+  end)
+end
 
 vim.fn.stdpath = real_stdpath
 vim.fn.delete(data_dir, "rf")
