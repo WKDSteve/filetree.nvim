@@ -56,6 +56,13 @@ for _, fn in ipairs({ "start", "ok", "info", "warn", "error" }) do
     lines[#lines + 1] = tostring(msg)
   end
 end
+-- spotlight.nvim as lazy.nvim lists it before it is loaded
+local spotlight_loads = 0
+package.preload["spotlight"] = function()
+  spotlight_loads = spotlight_loads + 1
+  return {}
+end
+package.loaded["lazy.core.config"] = { plugins = { ["spotlight.nvim"] = { dir = root } } }
 package.loaded["filetree.health"] = nil
 local ok_call, err = pcall(require("filetree.health").check)
 for fn, f in pairs(orig) do
@@ -74,9 +81,12 @@ check("markdown.nvim is not listed as an optional dependency", not saw_markdown)
 check("gitsuite.nvim, which the git view loads, has its line", saw_gitsuite)
 local saw_spotlight = false
 for _, l in ipairs(lines) do
-  if l:find("spotlight.nvim (menu entry", 1, true) then saw_spotlight = true end
+  if l:find("spotlight.nvim (menu entry", 1, true) and l:find("found", 1, true) then
+    saw_spotlight = true
+  end
 end
 check("spotlight.nvim, whose menu entry is left out without it, has its line", saw_spotlight)
+check("... and asking does not load it", spotlight_loads == 0)
 
 print(("\nfiletree.nvim health_optional: %d passed, %d failed"):format(passed, failed))
 if failed > 0 then
