@@ -181,6 +181,10 @@ elseif not exe or not uv.fs_stat(exe) then
 else
   helper.configure(exe)
   say("  info program " .. exe)
+  -- lib.nvim asks a program `--version` before it starts it and takes no request meanwhile. The first
+  -- start of a fresh build can take long (macOS looks at it first): wait, do not give up after 3 s.
+  local client = require("lib.nvim.fs.helper")
+  client.PING_TIMEOUT_MS = 30000
 
   -- a fixture without ignore rules: every tier must list the same files
   local function mkfile(rel, text)
@@ -212,6 +216,16 @@ else
 
   eq("the deep listing names the helper as its tier", (deep.tier()), "helper")
   local by_lua = listing("lua")
+
+  -- from here on the helper itself is under test: it has to run before it is asked
+  helper.configure(exe)
+  helper.request("size", dir, function() end)
+  vim.wait(35000, function()
+    local state = helper.state()
+    return state.running or state.lost ~= nil
+  end, 10)
+  ok("the helper runs before it is asked: " .. vim.inspect(helper.state()), helper.state().running)
+
   local by_helper, done = listing("helper")
   eq("the helper lists what the Lua walk lists (2501 files, never .git)", #by_helper, #by_lua)
   eq("... the same paths", by_helper, by_lua)
@@ -253,13 +267,14 @@ else
   do
     local function walk(opts)
       local found, last = 0, nil
-      helper.request("walk", dir, function(kind, payload)
+      local taken = helper.request("walk", dir, function(kind, payload)
         if kind == "files" then
           found = found + #payload
           return true
         end
         last = { kind = kind, payload = payload }
       end, opts)
+      ok("the helper takes the walk: " .. vim.inspect(helper.state()), taken)
       vim.wait(10000, function()
         return last ~= nil
       end, 5)
