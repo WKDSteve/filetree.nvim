@@ -25,8 +25,8 @@ local sub = ft.submenu()   -- or a single fly-out entry
 
 Entries are self-gating: an action whose feature is disabled is omitted
 rather than wired to something that would error when clicked. Opt out per
-group via `config.menu` (`fileops`, `clipboard`, `delete`, `open`, `paths`,
-`search`, `info`).
+group via `config.menu` (`fileops`, `clipboard`, `delete`, `open`, `media`,
+`paths`, `search`, `info`, `marks`, `actions`, `window`).
 
 The full wiring — right-click out of the box, the kit-renderer extras
 (highlighted node, edge-anchored popup), and every entry offered — is
