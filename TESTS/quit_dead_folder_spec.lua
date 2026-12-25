@@ -348,4 +348,19 @@ t.eq("the folder of the store is dead: Neovim ends and says so", {
   got.said:find("Session not saved", 1, true) ~= nil,
 }, { true, true })
 
+got = leave(
+  "late",
+  [[
+local adapter = tree(work .. "/alive")
+adapter.name, adapter.redraw, adapter.is_open = "native", function() end, function() return true end
+vim.cmd.edit(vim.fn.fnameescape(dead .. "/a.txt"))
+require("filetree.features.ui.opened_sync").setup({ enabled = true, debounce_ms = 1 }, adapter)
+vim.wait(100, function() return false end)
+die()
+vim.api.nvim_exec_autocmds("BufAdd", {})
+uv.sleep(50)
+quit()]]
+)
+t.eq("a redraw that was put off does not look at the folder any more", got.ended, true)
+
 t.finish("quit_dead_folder_spec")

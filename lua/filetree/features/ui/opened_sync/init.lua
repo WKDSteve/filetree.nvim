@@ -56,6 +56,9 @@ local _decor_modified = nil
 
 local function redraw_now()
   if not _adapter then return end
+  -- What was put off before `:qa` still runs after `VimLeave`. Nothing is drawn then, and finding out
+  -- how the tree spells the open files would wait for a folder that does not answer.
+  if vim.v.exiting ~= vim.NIL then return end
   if _decor_opened and _decor_modified then
     local opened, modified = {}, {}
     local names_of = require("filetree.util.decorate").names_in_trees(_adapter)
