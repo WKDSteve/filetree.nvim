@@ -70,8 +70,8 @@ is `:Filetree marks show`. Both the name and the aliases are configurable via
 ### Autocommands
 
 **Behavioural autocommands** are the second category: reveal, cwd sync, git
-refresh, diagnostics, breadcrumbs and so on. Each belongs to a feature and each
-can be switched off individually through the top-level `autocmds` table.
+refresh, diagnostics, breadcrumbs and so on. Each belongs to a feature and goes
+away when that feature is disabled.
 
 To see what is actually registered — with the file and line it came from —
 ask the plugin instead of a document:
@@ -184,36 +184,29 @@ applied after the adapter's buffer-local keymaps are in place.
 
 ## Remapping and disabling
 
-Three levels, from broad to narrow:
+Set a feature's key in its own config field; `adapter_keymaps` is for what the
+tree plugin binds itself:
 
 ```lua
 require("filetree").setup({
-  -- 1. globally, by key: rename or drop any key across all features
-  keymaps = {
-    ["gs"]    = "<leader>gs",  -- live_search: gs → <leader>gs
-    ["<leader>mc"] = false,    -- marks.keymap_clear: gone
-  },
-
-  -- 2. per feature: set the field directly
+  -- per feature: set the field directly
   features = {
-    live_search = { enabled = true, keymap = "<leader>gs" },
+    live_search = { keymap = "<leader>gs" },
+    marks       = { keymap_clear = false },
   },
 
-  -- 3. per adapter key: noop or remap what neo-tree binds itself
+  -- per adapter key: noop or remap what neo-tree binds itself
   adapter_keymaps = { ["i"] = false },
 })
 ```
 
-The `keymaps` remap runs *after* all feature configs are merged, so it beats
-both the defaults and any per-feature override.
+There is also a top-level `keymaps = { [old] = new }` table. It rewrites only
+keys that are written in the config (the ones you set yourself, and `cwd_mode`'s
+two), not a feature's built-in default.
 
-Behavioural autocommands are switched off by feature name:
-
-```lua
-require("filetree").setup({
-  autocmds = { auto_reveal = false, cwd_sync = false },
-})
-```
+Behavioural autocommands go away with their feature
+(`features.auto_reveal = { enabled = false }`). The top-level `autocmds` table is
+accepted but currently has no effect.
 
 ## The `?` cheatsheet
 
