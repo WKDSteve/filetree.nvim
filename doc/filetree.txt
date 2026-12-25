@@ -33,6 +33,7 @@ CONTENTS                                                    *filetree-contents*
   7. Public API ............................. |filetree-api|
   8. Health check ........................... |filetree-health|
   9. Custom adapters ........................ |filetree-custom-adapters|
+  10. Commands .............................. |filetree-commands|
 
 ==============================================================================
 1. INTRODUCTION                                               *filetree-intro*
@@ -3406,6 +3407,309 @@ Implement the `FiletreeAdapter` interface and register before setup(): >lua
 See lua/filetree/@types/adapter.lua for the full interface definition.
 
 ==============================================================================
+10. COMMANDS                                               *filetree-commands*
+
+All sub-commands of `:Filetree` (alias `:Ft`; the name is configurable), with
+<Tab> completion at every level. Most of them work only while the feature
+behind them is enabled.
+
+Marks ~
+  :Filetree marks clear
+      Clear all marks
+  :Filetree marks show
+      Show floating list
+  :Filetree marks all
+      Mark all visible nodes
+
+Tree view ~
+  :Filetree source [name]
+      Pick a tree source or view from a list, or switch to a named one
+  :Filetree source pick
+      Pick a tree source or view from a floating list
+  :Filetree source next
+      Switch to the next tree source or view (wrapping)
+  :Filetree source prev
+      Switch to the previous tree source or view (wrapping)
+  :Filetree source debug
+      Print the source list, where it came from, and which sources can load
+  :Filetree toggle [left|right|float|current]
+      Toggle the tree at left, right, float or current (default left),
+      revealing the current file
+  :Filetree collapse
+      Collapse every folder back to the root
+  :Filetree quickpick [levels]
+      Number the tree's visible entries and open one by typing its number
+  :Filetree quickpick cwd
+      Number the tree's entries with the tree rooted at the cwd
+  :Filetree quickpick cancel
+      Leave the mode
+  :Filetree sort
+      Next sort criterion (name, size, modified); the cursor stays on its
+      entry
+  :Filetree sort reverse
+      Reverse the current sort
+  :Filetree resize [width]
+      Set tree window width
+  :Filetree size refresh
+      Refresh size annotations
+  :Filetree breadcrumbs update
+      Update breadcrumb display
+
+Navigation ~
+  :Filetree reveal
+      Reveal current buffer in tree
+  :Filetree reveal pause [ms]
+      Pause auto-reveal for [ms] milliseconds (default 2000)
+  :Filetree reveal resume
+      Resume auto-reveal
+  :Filetree traverse up
+      Navigate to parent directory
+  :Filetree traverse down
+      Set current dir as root
+  :Filetree traverse goto <dir>
+      Change the tree root to a directory
+  :Filetree cwd mode <name>
+      Set the cwd policy: follow, project, nearest, lock, manual or tree_leads
+  :Filetree cwd scope <name>
+      Directory scope of the policy: global, tab or win
+  :Filetree cwd lock [dir]
+      Pin the cwd to a directory (default: the current one)
+  :Filetree cwd here
+      Pin the cwd to the node under the cursor
+  :Filetree cwd unlock
+      Leave lock mode, back to the previous one
+  :Filetree cwd toggle
+      Cycle through the configured modes
+  :Filetree cwd status
+      Show the active mode, its scope, root and the cwd
+  :Filetree cwd forget
+      Drop the policy saved for this project (persist)
+
+Open ~
+  :Filetree open <dir-or-file>
+      Open the tree on a directory, or with its cursor on a file
+  :Filetree open system
+      Open with system default
+  :Filetree open pick
+      Open with app picker
+  :Filetree open app <name>
+      Open with named app
+  :Filetree openas vsplit
+      Open current node in a vertical split
+  :Filetree openas split
+      Open current node in a horizontal split
+  :Filetree openas tabnew
+      Open current node in a new tab
+  :Filetree openas badd
+      Add current node to buffer list (no focus switch)
+
+Search and filter ~
+  :Filetree find [dir]
+      Find files (optionally scoped to a directory)
+  :Filetree grep [pattern]
+      Grep in the node's directory (picker if installed, else rg/grep
+      quickfix)
+  :Filetree filter [query]
+      Open the filter input, or apply a query directly
+  :Filetree filter clear
+      Clear current filter
+  :Filetree search
+      Open live search
+  :Filetree search clear
+      Clear search highlighting
+
+Files ~
+  :Filetree create
+      Smart create file or directory
+  :Filetree template
+      Create file from template — pick a template first
+  :Filetree rename
+      Open batch rename buffer
+  :Filetree smartrename
+      Rename with LSP reference update
+  :Filetree renamebatch dry-run
+      Toggle dry-run for the batch rename at runtime
+  :Filetree move [dest]
+      Move the current node (or all marked): prompts for a destination unless
+      one is given
+  :Filetree copymove dry-run
+      Toggle dry-run for copy/move at runtime — trash and safety always had
+      one
+  :Filetree clipboard show
+      Show copy/cut clipboard
+  :Filetree clipboard clear
+      Clear clipboard
+  :Filetree clipboard copy
+      Stage the marked nodes (else the current one) for copy
+  :Filetree clipboard cut
+      Stage the marked nodes (else the current one) for cut
+  :Filetree clipboard paste
+      Paste staged nodes
+  :Filetree clipfiles
+      Copy the marked nodes (else the current one) to the OS clipboard as
+      files
+  :Filetree compress
+      Compress the marked nodes (else the current one) to .zip
+  :Filetree compress each
+      Compress every marked node to its own .zip
+  :Filetree compress together
+      Compress the marked nodes into one .zip (name asked)
+  :Filetree trash undo
+      Undo last trash operation
+  :Filetree trash history
+      Show trash history
+  :Filetree trash dry-run
+      Toggle dry-run mode
+  :Filetree safety list
+      List safety backups
+  :Filetree safety dry-run
+      Toggle safety dry-run
+
+Links ~
+  :Filetree symlink
+      Prompt for a target path, create a symlink/hardlink to it in the current
+      tree directory
+  :Filetree symlink mark [path]
+      Mark a link source (node/buffer/explicit path), no prompt
+  :Filetree symlink paste
+      Paste the marked source as a link, kind picked automatically
+  :Filetree symlink check [path]
+      Report whether the node/path is a symlink, and whether it's broken
+  :Filetree symlink checkall
+      Report symlink state of every marked node (else the node under the
+      cursor)
+  :Filetree symlink repair [path]
+      If broken, search the filesystem for a new target
+  :Filetree symlink repairall
+      Repair every broken symlink among the marked nodes
+  :Filetree symlink delete
+      Remove marked symlinks (else the node under the cursor) via trash —
+      never a non-symlink
+
+Copy text ~
+  :Filetree copy absolute
+      Copy the real absolute path ($REPOS_DIR/… form: env_rooted)
+  :Filetree copy absolute_raw
+      Copy the real absolute path (older name of absolute)
+  :Filetree copy relative
+      Copy relative path
+  :Filetree copy name
+      Copy filename
+  :Filetree copy dirname
+      Copy absolute parent directory
+  :Filetree copy uri
+      Copy as file:// URI
+  :Filetree copy line
+      Copy path with the cursor line of the file, if a window shows it
+  :Filetree copy stem
+      Copy stem (no extension)
+  :Filetree copy project_root
+      Copy the detected project root (cwd-independent)
+  :Filetree copy project_relative
+      Copy path relative to the project root
+  :Filetree copy buffer_relative
+      Copy path relative to the buffer open in the editor (./x, ../x)
+  :Filetree copy env_rooted
+      Copy absolute path with an env-var root folded in ($REPOS_DIR/…)
+  :Filetree copy pick
+      Open format picker
+  :Filetree require
+      Copy as require("…") string
+  :Filetree require relative
+      Copy as relative require
+  :Filetree mdlink
+      Copy Markdown links for the marked nodes (else the current one)
+  :Filetree mdlink recursive
+      Markdown links for every file under current node
+  :Filetree mdlink marked
+      Markdown links for all marked nodes
+  :Filetree mdlink insert
+      Insert markdown link(s) (marked nodes, else the current one) into the
+      editor window
+  :Filetree filelist files abs
+      Copy recursive file list (absolute)
+  :Filetree filelist files rel
+      Copy recursive file list (relative)
+  :Filetree filelist dirs abs
+      Copy recursive dir list (absolute)
+  :Filetree filelist dirs rel
+      Copy recursive dir list (relative)
+  :Filetree filelist save
+      Save the recursive file list (relative) to a file
+
+References ~
+  :Filetree references [path]
+      List where the file under the cursor (or a path) is referenced (--picker
+      / --popup); a directory runs refs unused
+  :Filetree refs list [path]
+      List where the file under the cursor (or a path) is referenced
+  :Filetree refs undo
+      Revert the last reference rewrite
+  :Filetree refs status
+      Show engine state: modes, providers, ripgrep, pending undo
+  :Filetree refs unused [dir] [--all]
+      List unreferenced asset files under a dir (--all: any file); pick to
+      trash
+  :Filetree mdrefs confirm
+      Confirm the pending references fix-up (quickfix picker)
+  :Filetree mdrefs cancel
+      Cancel the pending references fix-up (quickfix picker)
+
+Diff, git, run ~
+  :Filetree diff marked
+      Diff marked nodes
+  :Filetree diff close
+      Close diff windows
+  :Filetree git refresh
+      Refresh git status
+  :Filetree exec
+      Run the script under the cursor in a terminal (else type its path there)
+  :Filetree exec terminal
+      Run the script under the cursor in terminal.nvim (else type its path
+      there)
+  :Filetree exec cmdline
+      Put the script's command line (or path) on the command line as :! (not
+      run)
+
+Session and info ~
+  :Filetree session save
+      Save current session
+  :Filetree session restore
+      Restore session
+  :Filetree session clear
+      Clear saved session
+  :Filetree info
+      Show node info float
+  :Filetree info close
+      Close info float
+  :Filetree keys
+      List keys claimed by more than one filetree action
+  :Filetree handles
+      List tracked neo-tree watcher handles
+  :Filetree hooks events
+      List registered hook events
+  :Filetree hooks clear [event]
+      Clear hooks
+  :Filetree watcher enter [ms]
+      Enter watcher quarantine
+  :Filetree watcher exit
+      Exit watcher quarantine
+  :Filetree wholocks [path] [--json]
+      Diagnose who is holding a file open (--json for structured output)
+  :Filetree health
+      Run :checkhealth filetree
+
+Own tree ~
+  :Filetree action <name> [key=value ...]
+      Own tree: run an action of its table by name on the selection or the
+      node under the cursor
+  :Filetree ask [text]
+      Own tree, native.ai: turn a sentence into actions of the tree (ai.nvim)
+  :Filetree helper build [download|source]
+      Build (cargo) or download filetree-helper in the background; arg
+      download|source
+  :Filetree helper cancel
+      Stop the running build of filetree-helper
 
 ==============================================================================
 COMMAND TAGS                                           *filetree-command-tags*
