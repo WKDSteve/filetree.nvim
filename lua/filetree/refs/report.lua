@@ -546,9 +546,11 @@ local function sweep(dirs, all, root)
     return
   end
 
+  -- the folder's own root, a marker in it counts: from its parent, a repository that was asked about
+  -- would be searched from whatever lies around it
   once_root_known(dirs[1], function()
-    list_unused(dirs, all, root or require("filetree.refs").resolve_root(dirs[1]))
-  end)
+    list_unused(dirs, all, root or require("filetree.refs").resolve_dir_root(dirs[1]))
+  end, true)
 end
 
 ---`:Filetree refs unused [dir] [--all] [--picker|--popup]` -- list the files
