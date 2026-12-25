@@ -668,9 +668,12 @@ for _, how in ipairs({ "list", "lazy", "late" }) do
   end
   ---Wait until the node is there, then let what follows its arrival run.
   local function arrived()
-    vim.wait(2000, function()
-      return view.tree:node(dir_id) ~= nil
-    end, 10)
+    ok(
+      how .. ": (the node is there)",
+      vim.wait(2000, function()
+        return view.tree:node(dir_id) ~= nil
+      end, 10)
+    )
     settle(60)
   end
   local remove_opens = register_opens()
