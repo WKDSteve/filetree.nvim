@@ -177,8 +177,10 @@ end
 ---@internal
 local function recompute()
   local new_counts = {}
-  ---File path → every key it is counted under (its buffer name and, if different, the resolved one).
+  ---File path → every key it is counted under: its buffer name, the name a tree has for it and, if
+  ---different, the resolved one.
   local spellings = {}
+  local names_of = require("filetree.util.decorate").names_in_trees(_adapter)
   local all = vim.diagnostic.get(nil)
   for _, d in ipairs(all) do
     local bufnr = d.bufnr
@@ -191,7 +193,10 @@ local function recompute()
         if not c then
           c = { error = 0, warning = 0, hint = 0, info = 0 }
           new_counts[path] = c
-          spellings[path] = { path, resolved(path) }
+          local list = names_of(path)
+          local real = resolved(path)
+          if real and not vim.tbl_contains(list, real) then list[#list + 1] = real end
+          spellings[path] = list
         end
         if d.severity == sev.ERROR then
           c.error = c.error + 1
@@ -206,8 +211,8 @@ local function recompute()
     end
   end
 
-  -- Fold every file's counts into each of its ancestor directories, under both spellings; a
-  -- directory both spellings share (the link inside the project) gets the file once.
+  -- Fold every file's counts into each of its ancestor directories, under every spelling; a
+  -- directory two spellings share (the link inside the project) gets the file once.
   local new_dirs = {}
   for path, pc in pairs(new_counts) do
     local seen = {}
@@ -232,9 +237,11 @@ local function recompute()
       end
     end
   end
-  -- The file nodes under the resolved spelling too (after the fold: counted once above).
+  -- The file nodes under the other spellings too (after the fold: counted once above).
   for path, list in pairs(spellings) do
-    if list[2] and not new_counts[list[2]] then new_counts[list[2]] = new_counts[path] end
+    for i = 2, #list do
+      new_counts[list[i]] = new_counts[list[i]] or new_counts[path]
+    end
   end
   _counts = new_counts
   _dir_counts = new_dirs
@@ -415,6 +422,13 @@ function M.setup(config, adapter)
   au.acmd("DiagnosticChanged", {
     group = _augroup,
     desc = "[filetree] Re-draw the tree's diagnostic badges when diagnostics change",
+    callback = schedule_update,
+  })
+
+  au.acmd("User", {
+    group = _augroup,
+    pattern = "FiletreeRoots",
+    desc = "[filetree] Name the files with diagnostics as a tree at another root does",
     callback = schedule_update,
   })
 

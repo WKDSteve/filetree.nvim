@@ -29,6 +29,31 @@ function M.native(adapter)
   return adapter ~= nil and adapter.name == "native"
 end
 
+---The names the trees that are shown have for the file of a buffer. A tree spells its nodes below the root it was given,
+---and the name of a buffer can have another spelling of the same folder: Windows keeps a link in both, elsewhere
+---Neovim resolves the one in the buffer. A badge has to be under the name of the node.
+---@param adapter FiletreeAdapter|nil
+---@return fun(name: string): string[]  The name itself first, then each other one.
+function M.names_in_trees(adapter)
+  local roots
+  if M.native(adapter) then
+    roots = require("filetree.native").roots()
+  else
+    roots = { adapter and adapter.get_root_path and adapter.get_root_path() or nil }
+  end
+  -- no tree yet: the next one opens in the working directory
+  if #roots == 0 then roots = { vim.fn.getcwd() } end
+  local in_root = require("filetree.util.path").in_root
+  return function(name)
+    local out = { name }
+    for _, root in ipairs(roots) do
+      local spelled = in_root(name, root)
+      if not vim.tbl_contains(out, spelled) then out[#out + 1] = spelled end
+    end
+    return out
+  end
+end
+
 ---A decorator keyed by path, for the own tree only.
 ---@param adapter FiletreeAdapter|nil
 ---@param spec { name: string, slot?: string, priority?: integer, roll_up?: string|false, severity?: string[] }

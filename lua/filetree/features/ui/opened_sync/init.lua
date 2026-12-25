@@ -58,6 +58,7 @@ local function redraw_now()
   if not _adapter then return end
   if _decor_opened and _decor_modified then
     local opened, modified = {}, {}
+    local names_of = require("filetree.util.decorate").names_in_trees(_adapter)
     for _, buf in ipairs(vim.api.nvim_list_bufs()) do
       if
         vim.api.nvim_buf_is_loaded(buf)
@@ -66,9 +67,11 @@ local function redraw_now()
       then
         local name = vim.api.nvim_buf_get_name(buf)
         if name ~= "" then
-          opened[name] = { hl = "FiletreeOpened" }
-          if vim.bo[buf].modified then
-            modified[name] = { text = "[+]", hl = "FiletreeModified" }
+          for _, spelled in ipairs(names_of(name)) do
+            opened[spelled] = { hl = "FiletreeOpened" }
+            if vim.bo[buf].modified then
+              modified[spelled] = { text = "[+]", hl = "FiletreeModified" }
+            end
           end
         end
       end
@@ -128,7 +131,15 @@ function M.setup(config, adapter)
     desc = "[filetree] Re-draw the tree's open-file markers when the buffer list changes",
     callback = debounced_redraw,
   })
-  if _decor_opened then debounced_redraw() end
+  if _decor_opened then
+    au.acmd("User", {
+      group = _augroup,
+      pattern = "FiletreeRoots",
+      desc = "[filetree] Name the open files as a tree at another root does",
+      callback = debounced_redraw,
+    })
+    debounced_redraw()
+  end
 end
 
 function M.teardown()
