@@ -5,12 +5,19 @@
 --- Returns the deepest directory that contains a recognized marker file,
 --- or the original directory when no marker is found.
 ---
---- A glob marker needs a folder's listing, and listing a large folder on a network
---- path takes tens of seconds. The listing therefore runs off the main loop (in a
---- thread that Neovim does not wait for when it ends, `util.dir_reader`) and a
---- walk waits for it only up to `M.LISTING_BUDGET_MS`; a folder that has not
---- answered by then is taken as "no match", and the walk's result is not cached.
---- A later walk picks the answer up once it is there.
+--- A network path answers slowly: every marker of every folder above is a question,
+--- and a glob marker needs the folder's listing, which takes tens of seconds for a
+--- large one. Both are asked off the main loop, in threads that Neovim does not wait
+--- for when it ends (the listing through `util.dir_reader`).
+---
+--- What a caller of `M.find` gets, always at once or after `M.LISTING_BUDGET_MS`:
+--- - every folder has answered: the root and `true`. Only this is cached.
+--- - a folder has not answered: a stand-in and `false`. The folder counts as "no
+---   marker", so the stand-in is a root further up, or the fallback. It is never
+---   cached. Asking again neither waits nor asks the same folder again; it gives
+---   the stand-in until the answer is there, and the real root from then on.
+---
+--- `M.settle` calls back once the real root is known.
 ---
 --- Integrates with cwd_sync: when enabled, open_reveal uses the project root
 --- as the tree root instead of the buffer's immediate parent directory.
@@ -84,8 +91,11 @@ local _cache = {}
 ---Listings that have been asked for and not read yet, so that a slow folder is asked once.
 ---@type table<string, FiletreeProjectRootListing>
 local _listings = {}
----`marker_in` is used by the walks above its definition.
-local marker_in
+---Folder -> the newest question about its plain markers (`<glob marker>\0<folder>`: about the plain name that
+---marker ends in). Kept like `_listings`: what has been answered is not asked again until a walk has seen every
+---folder.
+---@type table<string, FiletreeProjectRootProbe>
+local _probes = {}
 ---@return integer
 local function max_cache_entries()
   local ok, ft = pcall(require, "filetree.config")
@@ -100,12 +110,17 @@ end
 function M.clear_cache()
   _cache = {}
   _listings = {}
+  _probes = {}
 end
 
 -- ── Listings ──────────────────────────────────────────────────────────────────
 
----How long one walk waits for folder listings, all of them together.
+---How long one walk waits for answers (plain markers and listings), all of them together.
 M.LISTING_BUDGET_MS = 200
+
+---How many questions about plain markers may be on their way at once. A folder that never answers keeps
+---its thread.
+M.MAX_PROBES = 16
 
 ---How long `M.settle` waits for slow folders before it gives up (a network drive that is gone).
 M.SETTLE_LIMIT_MS = 30000
@@ -119,9 +134,28 @@ M.SETTLE_LIMIT_MS = 30000
 ---@class FiletreeProjectRootWalk
 ---@field left integer                   Nanoseconds this walk may still wait.
 ---@field listed table<string, string[]> Listings this walk has read.
+---@field probed table<string, true>     Keys of `_probes` this walk has read.
+---@field probe? FiletreeProjectRootProbe  The question this walk has asked itself.
 ---@field incomplete? boolean            A folder did not answer in time.
 ---@field no_wait? boolean               Ask, but never hold up the editor for the answer.
----@field pending? FiletreeProjectRootListing  One of the listings that have not answered.
+---@field pending? FiletreeProjectRootListing|FiletreeProjectRootProbe  One of the questions without an answer.
+
+---@param no_wait? boolean
+---@return FiletreeProjectRootWalk
+local function new_walk(no_wait)
+  return { left = M.LISTING_BUDGET_MS * 1e6, listed = {}, probed = {}, no_wait = no_wait }
+end
+
+---A walk has seen every folder: what was kept for it is dropped.
+---@param walk FiletreeProjectRootWalk
+local function forget(walk)
+  for dir in pairs(walk.listed) do
+    _listings[dir] = nil
+  end
+  for key in pairs(walk.probed) do
+    _probes[key] = nil
+  end
+end
 
 ---@internal
 ---The entries of `dir`, or nil when it has not answered within the walk's budget.
@@ -176,6 +210,144 @@ local function list(dir, walk)
   return request.names
 end
 
+-- ── Plain markers ─────────────────────────────────────────────────────────────
+
+---@class FiletreeProjectRootProbe
+---@field index table<string, integer>  Folder -> its number.
+---@field count integer
+---@field said table<integer, integer>  An answer for each number: 0 none yet, 1 no marker, 2 a marker. Memory shared
+---                                     with the thread (`uint8_t[?]`), or a plain table without one.
+---@field thread? uv.luv_thread_t
+
+---What a thread asks the system: which of `dirs`, nearest first, holds one of `names`. The first one that does
+---ends it, nobody asks about the folders above. Handed over as bytecode, so nothing from outside is visible here.
+---@internal
+---@param dirs string    Separated by `\0`.
+---@param names string   Separated by `\0`.
+---@param exists boolean  Any entry counts. Otherwise a folder or a readable file, as for
+---                      `isdirectory()` and `filereadable()`.
+---@param said table<integer, integer>
+function M._probe(dirs, names, exists, said)
+  local fs = vim.uv or vim.loop
+  local number = 0
+  for dir in dirs:gmatch("[^%z]+") do
+    number = number + 1
+    local answer = 1
+    for name in names:gmatch("[^%z]+") do
+      local path = dir .. "/" .. name
+      local stat = fs.fs_stat(path)
+      if stat and (exists or stat.type == "directory" or fs.fs_access(path, "R")) then
+        answer = 2
+        break
+      end
+    end
+    said[number] = answer
+    if answer == 2 then return end
+  end
+end
+
+---Every question whose thread is not known to be over. Held by the registry and not by this module: the memory
+---has to be there for as long as the thread may write, also after a reload.
+---@type FiletreeProjectRootProbe[]
+local running = debug.getregistry()["filetree.project_root"] or {}
+debug.getregistry()["filetree.project_root"] = running
+
+---Whether everything `probe` will ever say has been said.
+---@param probe FiletreeProjectRootProbe
+---@return boolean
+local function probe_done(probe)
+  for number = 1, probe.count do
+    if probe.said[number] == 2 then return true end
+    if probe.said[number] == 0 then return false end
+  end
+  return true
+end
+
+---@internal
+---@param dirs string[]
+---@param names string[]
+---@param exists boolean
+---@return FiletreeProjectRootProbe?  nil: too many questions are without an answer.
+local function start_probe(dirs, names, exists)
+  for i = #running, 1, -1 do
+    if probe_done(running[i]) then
+      running[i].thread:join() -- it has nothing left to do
+      table.remove(running, i)
+    end
+  end
+  if #running >= M.MAX_PROBES then return nil end
+
+  ---@type FiletreeProjectRootProbe
+  local probe = { index = {}, count = #dirs, said = {} }
+  for number, dir in ipairs(dirs) do
+    probe.index[dir] = number
+  end
+  local asked, named = table.concat(dirs, "\0"), table.concat(names, "\0")
+  local has_ffi, ffi = pcall(require, "ffi")
+  if has_ffi then
+    probe.said = ffi.new("uint8_t[?]", #dirs + 1) -- zeroed; [0] stays unused
+    -- a number holds it: no system gives a process addresses beyond 2^53
+    local address = tonumber(ffi.cast("uintptr_t", probe.said))
+    local ok, thread = pcall(uv.new_thread, function(code, d, n, e, at)
+      loadstring(code)(d, n, e, require("ffi").cast("uint8_t *", at))
+    end, string.dump(M._probe), asked, named, exists, address)
+    if ok and thread then
+      probe.thread = thread
+      running[#running + 1] = probe
+      return probe
+    end
+  end
+  -- No thread to be had: ask all the same, here.
+  for number = 1, #dirs do
+    probe.said[number] = 0
+  end
+  M._probe(asked, named, exists, probe.said)
+  return probe
+end
+
+---@internal
+---The answer for `dir`: whether it holds one of `names`; nil when it has not answered within the walk's budget.
+---@param dir string
+---@param walk FiletreeProjectRootWalk
+---@param dirs string[]    What is asked when nobody has asked yet, `dir` among them.
+---@param names string[]
+---@param glob? string     The marker, when `names` is the plain end of a glob one.
+---@return boolean?
+local function probed(dir, walk, dirs, names, glob)
+  local prefix = glob and glob .. "\0" or ""
+  local key = prefix .. dir
+  local probe = _probes[key]
+  if not probe then
+    probe = start_probe(dirs, names, glob ~= nil)
+    if not probe then
+      walk.incomplete = true
+      walk.pending = walk.pending or running[#running]
+      return nil
+    end
+    walk.probe = probe
+    for _, each in ipairs(dirs) do
+      _probes[prefix .. each] = probe
+    end
+  end
+  walk.probed[key] = true
+
+  local number = probe.index[dir]
+  -- Only the walk that has asked waits, as for a listing.
+  if probe.said[number] == 0 and probe == walk.probe and walk.left > 0 and not walk.no_wait then
+    local started = uv.hrtime()
+    vim.wait(math.ceil(walk.left / 1e6), function()
+      return probe.said[number] ~= 0
+    end, 1, true)
+    walk.left = probe.said[number] ~= 0 and walk.left - (uv.hrtime() - started) or 0
+  end
+  if probe.said[number] == 0 then
+    walk.incomplete = true
+    walk.pending = walk.pending or probe
+    return nil
+  end
+  return probe.said[number] == 2
+end
+
 -- ── Detection ─────────────────────────────────────────────────────────────────
 
 ---@type table<string, vim.regex|false>  one part of a marker -> its compiled form
@@ -214,28 +386,41 @@ local function literal_tail(part)
 end
 
 ---@internal
----Whether `dir` holds an entry that the marker split into `parts` names. The folder is listed
----rather than handed to glob(), which would read its name as a pattern too.
+---Whether `dir` holds an entry that `marker`, a glob, names. The folder is listed rather than handed to
+---glob(), which would read its name as a pattern too.
 ---@param dir string
----@param parts string[]
+---@param marker string
 ---@param walk FiletreeProjectRootWalk
----@param i? integer
 ---@return boolean
-local function has_match(dir, parts, walk, i)
-  i = i or 1
-  if not parts[i] then return true end
-  if not parts[i]:find("[*?%[{]") then
-    local path = dir .. "/" .. parts[i]
-    return uv.fs_stat(path) ~= nil and has_match(path, parts, walk, i + 1)
-  end
-  local tail = literal_tail(parts[i])
+local function has_match(dir, marker, walk)
+  local parts = vim.split(marker, "[/\\]+", { trimempty = true })
   local fold = vim.o.fileignorecase
-  if fold then tail = tail:lower() end
-  for _, name in ipairs(list(dir, walk) or {}) do
-    local ending = tail == "" or (fold and name:lower() or name):sub(-#tail) == tail
-    if ending and matches(name, parts[i]) and has_match(dir .. "/" .. name, parts, walk, i + 1) then
-      return true
+  local found = { dir } -- what matches the parts so far
+  for i, part in ipairs(parts) do
+    local here = {}
+    if part:find("[*?%[{]") then
+      local tail = literal_tail(part)
+      if fold then tail = tail:lower() end
+      for _, folder in ipairs(found) do
+        for _, name in ipairs(list(folder, walk) or {}) do
+          local ending = tail == "" or (fold and name:lower() or name):sub(-#tail) == tail
+          if ending and matches(name, part) then
+            if i == #parts then return true end
+            here[#here + 1] = folder .. "/" .. name
+          end
+        end
+      end
+    elseif i == #parts then
+      for _, folder in ipairs(found) do
+        if probed(folder, walk, found, { part }, marker) then return true end
+      end
+    else
+      -- a folder that is not there has no entries
+      for _, folder in ipairs(found) do
+        here[#here + 1] = folder .. "/" .. part
+      end
     end
+    found = here
   end
   return false
 end
@@ -246,24 +431,22 @@ end
 local _settled = nil
 
 ---@internal
----Whether `current` itself holds one of the markers.
----@param current string
+---Whether `chain[at]` itself holds one of the markers.
+---@param chain string[]  The folders of the walk, nearest first.
+---@param at integer
 ---@param walk FiletreeProjectRootWalk
 ---@return boolean
-function marker_in(current, walk)
+local function marker_in(chain, at, walk)
+  local plain, globs = {}, {}
   for _, marker in ipairs(_cfg.markers) do
-    -- Support simple glob patterns like "*.rockspec". Only `marker` is a pattern, `current` is
-    -- the name of a real folder and is taken literally.
-    if marker:find("*", 1, true) then
-      if has_match(current, vim.split(marker, "[/\\]+", { trimempty = true }), walk) then
-        return true
-      end
-    else
-      local candidate = current .. "/" .. marker
-      if vim.fn.isdirectory(candidate) == 1 or vim.fn.filereadable(candidate) == 1 then
-        return true
-      end
-    end
+    -- Support simple glob patterns like "*.rockspec". Only `marker` is a pattern, the folder is
+    -- the name of a real one and is taken literally.
+    table.insert(marker:find("*", 1, true) and globs or plain, marker)
+  end
+  -- The plain ones first: they spare the listing. All folders above go into the same question.
+  if #plain > 0 and probed(chain[at], walk, vim.list_slice(chain, at), plain) then return true end
+  for _, marker in ipairs(globs) do
+    if has_match(chain[at], marker, walk) then return true end
   end
   return false
 end
@@ -272,7 +455,7 @@ end
 ---@param no_wait? boolean  Ask for the listings, but do not wait for them.
 ---@return string?  root      Found root, or nil.
 ---@return boolean  complete  False when a folder on the way has not answered: the root is a guess.
----@return FiletreeProjectRootListing? pending  A listing the complete answer waits for.
+---@return (FiletreeProjectRootListing|FiletreeProjectRootProbe)? pending  A question the complete answer waits for.
 local function find_from(dir, no_wait)
   local settled = _settled and _settled[dir]
   if settled ~= nil then return settled or nil, true end
@@ -281,42 +464,34 @@ local function find_from(dir, no_wait)
     if cached ~= nil then return cached or nil, true end
   end
 
-  local visited = { dir }
-  local current = dir
-  local prev = nil
-  local found = nil
-  ---@type FiletreeProjectRootWalk
-  local walk = { left = M.LISTING_BUDGET_MS * 1e6, listed = {}, no_wait = no_wait }
-
-  while current ~= prev do
-    -- A directory on this walk may already be cached by an earlier walk (a
-    -- sibling's, say). Its answer is exactly what continuing from here would
-    -- produce, so adopt it instead of re-probing every marker on every ancestor
-    -- up to the drive root -- without this, each not-yet-visited sibling in a
-    -- big tree re-walked the whole chain (17 markers plus a *.rockspec glob per
-    -- level, ~25 ms per sibling on a drive with no project root at all).
-    if _cfg.cache ~= false then
-      local cached = _cache[current]
-      if cached ~= nil then
-        found = cached or nil
-        break
-      end
-    end
-
-    if marker_in(current, walk) then found = current end
-    if found then break end
-    prev = current
-    current = vim.fn.fnamemodify(current, ":h")
-    if current ~= prev then visited[#visited + 1] = current end
+  -- A directory on this walk may already be cached by an earlier walk (a sibling's, say). Its answer
+  -- is exactly what continuing from there would produce, so the walk ends there and adopts it.
+  local chain, known = { dir }, nil ---@type string[], string|false|nil
+  while true do
+    local above = vim.fn.fnamemodify(chain[#chain], ":h")
+    if above == chain[#chain] then break end
+    if _cfg.cache ~= false then known = _cache[above] end
+    if known ~= nil then break end
+    chain[#chain + 1] = above
   end
+
+  local walk = new_walk(no_wait)
+  local found = nil
+  local visited = {}
+  for at, current in ipairs(chain) do
+    visited[at] = current
+    if marker_in(chain, at, walk) then
+      found = current
+      break
+    end
+  end
+  if not found then found = known or nil end
 
   -- An answer given without having seen every folder is asked for again. What was listed for it
   -- is kept meanwhile: listing it again can take the next walk's whole budget, so that two slow
   -- folders would take turns at it for good.
   if not walk.incomplete then
-    for d in pairs(walk.listed) do
-      _listings[d] = nil
-    end
+    forget(walk)
     if _cfg.cache ~= false then
       if vim.tbl_count(_cache) >= max_cache_entries() then _cache = {} end
       for _, d in ipairs(visited) do
@@ -334,15 +509,13 @@ end
 ---@param no_wait? boolean
 ---@return boolean marked
 ---@return boolean complete  False when a folder has not answered: `marked` says nothing then.
----@return FiletreeProjectRootListing? pending
+---@return (FiletreeProjectRootListing|FiletreeProjectRootProbe)? pending
 local function marked_here(dir, no_wait)
   ---@type FiletreeProjectRootWalk
-  local walk = { left = M.LISTING_BUDGET_MS * 1e6, listed = {}, no_wait = no_wait }
-  local marked = marker_in(dir, walk)
+  local walk = new_walk(no_wait)
+  local marked = marker_in({ dir }, 1, walk)
   if marked or not walk.incomplete then
-    for d in pairs(walk.listed) do
-      _listings[d] = nil
-    end
+    forget(walk)
     return marked, true
   end
   return false, false, walk.pending
@@ -376,7 +549,7 @@ end
 ---Ask `probe` about every one of `dirs` until all have answered, then `cb(true)` with `install`ed
 ---answers; `cb(false)` when a folder has not answered after `M.SETTLE_LIMIT_MS`.
 ---@param dirs string[]
----@param probe fun(dir: string, no_wait?: boolean): any, boolean, FiletreeProjectRootListing?
+---@param probe fun(dir: string, no_wait?: boolean): any, boolean, (FiletreeProjectRootListing|FiletreeProjectRootProbe)?
 ---@param install fun(answers: table<string, any>): fun()  Makes them count; returns what undoes it.
 ---@param cb fun(known: boolean)
 local function wait_for(dirs, probe, install, cb)
@@ -409,7 +582,15 @@ local function wait_for(dirs, probe, install, cb)
           local again = function()
             step(true)
           end
-          if pending and not pending.done then
+          if pending and pending.said then
+            local poll = assert(uv.new_timer())
+            poll:start(5, 5, function()
+              if not over and not probe_done(pending) then return end
+              poll:stop()
+              poll:close()
+              vim.schedule(again)
+            end)
+          elseif pending and not pending.done then
             pending.waiters = pending.waiters or {}
             table.insert(pending.waiters, again)
           else
