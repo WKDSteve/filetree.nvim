@@ -267,6 +267,9 @@ function M.prefetch(paths, opts)
       elseif not ok then
         -- its references were never looked for: an empty list must not read as "none"
         result.incomplete = true
+        result.failed = result.failed or {}
+        result.failed[#result.failed + 1] =
+          string.format("'%s' for %s", provider.name, ftpath.relative(path))
         notify.debug(
           string.format(
             "provider '%s' failed to plan for %s: %s",
