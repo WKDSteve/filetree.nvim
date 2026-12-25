@@ -161,19 +161,47 @@ end
 
 -- ── Quickfix fallback ─────────────────────────────────────────────────────────
 
----@type { refs: table[], on_confirm: fun(selected: table[]), on_cancel: fun() }|nil
+---@class FiletreeRefsPickerPending
+---@field refs table[]
+---@field on_confirm fun(selected: table[])
+---@field on_cancel fun()
+---@field back? integer  the window the list was opened from
+
+---@type FiletreeRefsPickerPending|nil
 local _qf_pending = nil
 
 local QF_GROUP = "filetree_refs_picker_qf"
 
 ---@internal
 ---Take the pending pick, so that it is answered once and its window may close.
----@return { refs: table[], on_confirm: fun(selected: table[]), on_cancel: fun() }|nil
+---@return FiletreeRefsPickerPending|nil
 local function qf_take()
   local pending = _qf_pending
   _qf_pending = nil
   au.group(QF_GROUP, true)
   return pending
+end
+
+---@internal
+---Go back to the window the list was opened from. Neovim 0.12 does that itself, 0.11 picks a window by the layout.
+---Only for a list that had the focus when it was closed.
+---@param pending FiletreeRefsPickerPending
+local function qf_back(pending)
+  local win = pending.back
+  if
+    win
+    and vim.api.nvim_win_is_valid(win)
+    and vim.api.nvim_win_get_tabpage(win) == vim.api.nvim_get_current_tabpage()
+  then
+    vim.api.nvim_set_current_win(win)
+  end
+end
+
+---@internal
+---@param pending FiletreeRefsPickerPending
+local function qf_close(pending)
+  local had_focus = vim.fn.getqflist({ winid = 0 }).winid == vim.api.nvim_get_current_win()
+  if pcall(vim.cmd.cclose) and had_focus then qf_back(pending) end
 end
 
 ---@internal
@@ -193,8 +221,11 @@ local function via_quickfix(refs, title, on_confirm, on_cancel, hint)
       user_data = { filetree_ref = r.file },
     }
   end
+  -- a list that is open already was opened from somewhere else
+  local from = vim.fn.getqflist({ winid = 0 }).winid == 0 and vim.api.nvim_get_current_win() or nil
   list.qf(items, title, { action = "r" })
-  local pending = { refs = refs, on_confirm = on_confirm, on_cancel = on_cancel }
+  ---@type FiletreeRefsPickerPending
+  local pending = { refs = refs, on_confirm = on_confirm, on_cancel = on_cancel, back = from }
   _qf_pending = pending
   local group = au.group(QF_GROUP, true)
   local win = vim.fn.getqflist({ winid = 0 }).winid
@@ -204,10 +235,23 @@ local function via_quickfix(refs, title, on_confirm, on_cancel, hint)
       pattern = tostring(win),
       desc = "[filetree] Closing the list of references backs out of the pick",
       callback = function()
+        local landed
+        if vim.api.nvim_get_current_win() == win then
+          au.acmd("WinEnter", {
+            group = group,
+            once = true,
+            desc = "[filetree] Where closing the list of references leads",
+            callback = function()
+              landed = vim.api.nvim_get_current_win()
+            end,
+          })
+        end
         -- later: what comes next opens a window, and this one is still closing
         vim.schedule(function()
           if _qf_pending ~= pending then return end
           qf_take()
+          -- not when something has gone to another window since
+          if landed == vim.api.nvim_get_current_win() then qf_back(pending) end
           on_cancel()
         end)
       end,
@@ -244,9 +288,7 @@ function M.qf_confirm()
     end
   end
 
-  pcall(function()
-    vim.cmd("cclose")
-  end)
+  qf_close(pending)
   pending.on_confirm(kept)
 end
 
@@ -254,9 +296,7 @@ end
 function M.qf_cancel()
   local pending = qf_take()
   if not pending then return end
-  pcall(function()
-    vim.cmd("cclose")
-  end)
+  qf_close(pending)
   pending.on_cancel()
 end
 
