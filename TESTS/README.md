@@ -71,6 +71,7 @@ Everything CI runs, plus the manual pass it cannot.
 | [`exact_buffer_spec.lua`](exact_buffer_spec.lua) | unit: "the buffer of this file" is that one, not one whose name contains it |
 | [`safety_backup_spec.lua`](safety_backup_spec.lua) | unit: the backups before a destructive operation: two of one name in one second, `max_backups` per file, the line of `:checkhealth` |
 | [`refs_unused_blind_spec.lua`](refs_unused_blind_spec.lua) | unit: a referrer that cannot be read and a provider that fails to plan leave a reference search incomplete: `refs unused`, the check before the trash and the assets of a deleted document offer nothing and name the file or provider |
+| [`refs_delete_scope_spec.lua`](refs_delete_scope_spec.lua) | unit: what offers a file for deletion (`refs unused`, the check before the trash, the assets of a deleted document) searches the widest project around it; a listing of references keeps the nearest one; the home folder is no project |
 | [`refs_unused_guard_spec.lua`](refs_unused_guard_spec.lua) | unit: `:Filetree refs unused` with `trash.confirm = false`: only files of the list, unchanged and still unused, reach the trash (a stand-in), whatever the picker hands back |
 | [`refs_unused_quickfix_spec.lua`](refs_unused_quickfix_spec.lua) | unit: `:Filetree refs unused <dir>` in the quickfix list: the rows left in it are the files that go to the trash |
 | [`trash_nested_spec.lua`](trash_nested_spec.lua) | unit: a folder and a file in it, both marked and deleted at once, and the undo |

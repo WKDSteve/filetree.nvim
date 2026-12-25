@@ -31,6 +31,7 @@ local outgoing = require("filetree.refs.outgoing")
 local pathutil = require("filetree.refs.pathutil")
 local mentions = require("filetree.refs.mentions")
 local settled = require("filetree.refs.settled")
+local delete_scope = require("filetree.refs.delete_scope")
 local symlink = require("filetree.util.symlink")
 local ftpath = require("filetree.util.path")
 local notify = require("filetree.util.notify").create("[filetree.refs]")
@@ -110,29 +111,6 @@ end
 local function searched(resolved, root)
   local real, real_root = uv.fs_realpath(resolved), uv.fs_realpath(root)
   return real ~= nil and real_root ~= nil and pathutil.under(real, real_root)
-end
-
----@internal
----The git repository `root` lies in, or `root` itself: a project inside a repository (a package of its
----own) does not see who else in the repository uses its files. A submodule counts to the repository
----around it; a repository that is the whole home folder does not count.
----@param root string
----@return string
-local function repository_of(root)
-  local dirs = { pathutil.abs(root) }
-  for dir in vim.fs.parents(dirs[1]) do
-    dirs[#dirs + 1] = dir
-  end
-  local home = uv.os_homedir() or ""
-  for _, dir in ipairs(dirs) do
-    local stat = uv.fs_stat(dir .. "/.git")
-    if stat and not pathutil.same(dir, home) then
-      if stat.type == "directory" then return dir end
-      local lines = mentions.disk_lines(dir .. "/.git")
-      if not (lines and (lines[1] or ""):find("/modules/", 1, true)) then return dir end
-    end
-  end
-  return root
 end
 
 ---What lies at `path` and where it leads: two equal answers mean nothing was swapped or rewritten in
@@ -264,7 +242,8 @@ end
 ---@param path string
 ---@param opts { root?: string, roots?: string[], extensions?: string[] }
 ---@param cb fun(candidates: FiletreeAssetCandidate[])
-local function classify_now(path, opts, cb)
+---@param widest string?  The outermost marked folder around `path`, searched instead of its root
+local function classify_now(path, opts, cb, widest)
   local roots = opts.roots or M.DEFAULT_ROOTS
   local extensions = opts.extensions or M.DEFAULT_EXTENSIONS
 
@@ -280,7 +259,8 @@ local function classify_now(path, opts, cb)
       )
     end
     local root = opts.root or outgoing.resolve_root(path)
-    local search_root = opts.root or repository_of(root)
+    -- a package inside a larger project does not see who else there uses its files
+    local search_root = opts.root or widest or root
     local candidates = {}
     local asset_candidates = {}
     -- One candidate per file: `outgoing.scan` returns one entry per link occurrence, and a file
@@ -416,8 +396,7 @@ end
 function M.classify(path, opts, cb)
   opts = opts or {}
   if opts.root then return classify_now(path, opts, cb) end
-  settled.run({ path }, function(known)
-    if known then return classify_now(path, opts, cb) end
+  local function unknown()
     notify.warn(
       string.format(
         "A folder does not answer: the assets %s links to were not checked, none is offered",
@@ -425,7 +404,18 @@ function M.classify(path, opts, cb)
       )
     )
     cb({})
-  end, "A folder of this project answers slowly: the linked assets are checked once it is known")
+  end
+  local waiting =
+    "A folder of this project answers slowly: the linked assets are checked once it is known"
+  local dir = ftpath.parent(path)
+  delete_scope.run({ dir }, function(chain)
+    if not chain then return unknown() end
+    local widest = delete_scope.outermost(dir, chain)
+    settled.run({ path }, function(known)
+      if not known then return unknown() end
+      classify_now(path, opts, cb, widest)
+    end, waiting)
+  end, waiting)
 end
 
 ---Say which assets are not offered, and why: linked from which file, or not provably an orphan. Here
