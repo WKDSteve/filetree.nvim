@@ -88,16 +88,23 @@ local function ensure_dir()
   require("lib.nvim.fs.mkdirp")(vim.fn.fnamemodify(_store_path, ":h"))
 end
 
+--- A store maps a project to its entry: a non-empty list is some other file.
+---@param data any
+---@return boolean
+local function is_map(data)
+  return type(data) == "table" and (next(data) == nil or not vim.islist(data))
+end
+
 ---@param raw string
 ---@return boolean
 local function is_store(raw)
   -- `load_store` reads through `readfile`, which drops a BOM
   local ok, data = pcall(vim.fn.json_decode, (raw:gsub("^\239\187\191", "")))
-  return ok and type(data) == "table"
+  return ok and is_map(data)
 end
 
 ---"File missing" (nothing saved yet — fine) and "file present but broken"
----(unreadable, undecodable, or decoded to something other than a table) are
+---(unreadable, undecodable, or decoded to something other than a map) are
 ---NOT the same situation: `save_store()` unconditionally serializes the
 ---WHOLE `_sessions` table back over `_store_path`, so collapsing "broken" to
 ---the same silent empty `_sessions` as "missing" means the very next save —
@@ -112,7 +119,7 @@ local function load_store()
   local ok, content = pcall(vim.fn.readfile, _store_path)
   if ok and content and #content > 0 then
     local json_ok, data = pcall(vim.fn.json_decode, table.concat(content, "\n"))
-    if json_ok and type(data) == "table" then
+    if json_ok and is_map(data) then
       _sessions = data
       return
     end
@@ -143,7 +150,7 @@ local function save_store(key)
       end
     end
     local ok_json, disk = pcall(vim.json.decode, ok_read and table.concat(content, "\n") or "")
-    if ok_json and type(disk) == "table" and (next(disk) == nil or not vim.islist(disk)) then
+    if ok_json and is_map(disk) then
       disk[key] = _sessions[key]
       _sessions = disk
     end
