@@ -66,12 +66,57 @@ local function noun(n)
   return string.format("%d Reference%s", n, n == 1 and "" or "s")
 end
 
+---Where a report was asked for. The count and the list take their time, and
+---another window may be entered meanwhile.
+---@class FiletreeRefsAsked
+---@field win integer
+---@field buf integer
+---@field editor? integer      the window a file opens in: this one, or from the tree the one beside it
+---@field editor_buf? integer  what that showed
+
+---@internal
+---@return FiletreeRefsAsked
+local function asked_here()
+  local win, buf = vim.api.nvim_get_current_win(), vim.api.nvim_get_current_buf()
+  local editor = win
+  if
+    buffer.is_tree_buffer()
+    or vim.bo[buf].buftype ~= ""
+    or vim.api.nvim_win_get_config(win).relative ~= ""
+  then
+    local ad = adapter()
+    editor = buffer.find_editor_win(ad and ad.get_winid and ad.get_winid() or nil)
+  end
+  return {
+    win = win,
+    buf = buf,
+    editor = editor,
+    editor_buf = editor and vim.api.nvim_win_get_buf(editor) or nil,
+  }
+end
+
 ---Open the file of `ref` at its line, in an editor window (never in the tree
 ---window).
 ---@param ref FiletreeRef
-function M.jump(ref)
+---@param asked? FiletreeRefsAsked  Open it in the window it was asked for in. When that is closed or shows another
+---  buffer, nothing is replaced and the place is named.
+function M.jump(ref, asked)
   local ad = adapter()
-  local win = buffer.find_editor_win(ad and ad.get_winid and ad.get_winid() or nil)
+  local win
+  if asked and asked.editor then
+    win = asked.editor
+    if not vim.api.nvim_win_is_valid(win) or vim.api.nvim_win_get_buf(win) ~= asked.editor_buf then
+      notify.warn(
+        ("not opened, the window it was asked in is closed or shows another buffer: %s:%d"):format(
+          ref.file,
+          ref.line
+        )
+      )
+      return
+    end
+  elseif not asked then
+    win = buffer.find_editor_win(ad and ad.get_winid and ad.get_winid() or nil)
+  end
   if not win then win = window.open_editor_window(ad) end
   if win and vim.api.nvim_win_is_valid(win) then vim.api.nvim_set_current_win(win) end
   local ok, err = pcall(require("filetree.util.open_literal").open, ref.file)
@@ -98,8 +143,9 @@ end
 ---Show the sites of `u` for `target` in the configured view.
 ---@param target string
 ---@param u FiletreeRefUsage
----@param opts? { view?: "popup"|"picker" }
+---@param opts? { view?: "popup"|"picker", asked?: FiletreeRefsAsked }  `asked`: default here
 function M.present(target, u, opts)
+  local asked = opts and opts.asked or asked_here()
   local cfg = require("filetree.refs").config()
   local view = (opts and opts.view) or (cfg.report and cfg.report.view) or "popup"
   local title = string.format("%s: %s", noun(u.count), ftpath.basename(target))
@@ -117,7 +163,7 @@ function M.present(target, u, opts)
       return popup_line(ref, root)
     end,
   }, function(ref)
-    if ref then M.jump(ref) end
+    if ref then M.jump(ref, asked) end
   end)
 end
 
@@ -135,6 +181,14 @@ function M.references(arg, opts)
   if vim.uv.fs_stat(target) == nil then
     notify.warn("no such file: " .. ftpath.relative(target))
     return
+  end
+
+  local asked = asked_here()
+  -- the list takes the focus: only from who still waits for it
+  local function still_here()
+    return vim.api.nvim_get_current_win() == asked.win
+      and vim.api.nvim_get_current_buf() == asked.buf
+      and vim.api.nvim_get_mode().mode:sub(1, 1) == "n"
   end
 
   local function count(known)
@@ -158,7 +212,13 @@ function M.references(arg, opts)
         )
         return
       end
-      M.present(target, u, opts)
+      if not still_here() then
+        notify.info(
+          ("%s to %s, not listed since you moved on"):format(noun(u.count), ftpath.relative(target))
+        )
+        return
+      end
+      M.present(target, u, vim.tbl_extend("force", opts or {}, { asked = asked }))
     end)
   end
   settled.run(
