@@ -127,6 +127,76 @@ t.eq("... with the reason", r.why:find("could not look everywhere", 1, true) ~= 
 t.eq("... and it counts as not safe for other callers", r.candidates[1].still_referenced, true)
 setup_refs({ scan = { max_files = 5000 } })
 
+-- ── the time the searches get ─────────────────────────────────────────────────
+-- A limit tuned for a rename would cut the two searches off on a large project, and every asset would be
+-- kept there: they get at least `MIN_SEARCH_TIMEOUT_MS`.
+do
+  local assets = refs.assets
+  local real_spawn = scan.spawn_rg
+  local limits, delay = {}, nil ---@type integer[], integer?
+  scan.spawn_rg = function(cmd, opts, on_done)
+    limits[#limits + 1] = opts.timeout
+    return real_spawn(cmd, opts, function(result)
+      if not delay then return on_done(result) end
+      vim.defer_fn(function()
+        on_done(result)
+      end, delay)
+    end)
+  end
+  local function shortest()
+    local out = limits[1] or 0
+    for _, limit in ipairs(limits) do
+      out = math.min(out, limit)
+    end
+    return out
+  end
+  project("limit")
+
+  setup_refs({ scan = { timeout_ms = 1 } })
+  t.eq(
+    "a low limit: the orphan is still offered",
+    offered_and_kept(classify("limit/doc.md")),
+    OFFERED
+  )
+  t.eq("... both searches ran", #limits >= 2, true)
+  t.eq("... each with the floor", shortest(), assets.MIN_SEARCH_TIMEOUT_MS)
+  setup_refs({ scan = { timeout_ms = 90000 } })
+  limits = {}
+  classify("limit/doc.md")
+  t.eq("a higher limit is kept", shortest(), 90000)
+  setup_refs({ scan = { timeout_ms = 3000 } })
+
+  local floor, after = assets.MIN_SEARCH_TIMEOUT_MS, assets.STILL_CHECKING_MS
+  assets.STILL_CHECKING_MS = 30
+  delay = 300
+  t.said = {}
+  t.eq(
+    "a slow search: the result is unchanged",
+    offered_and_kept(classify("limit/doc.md")),
+    OFFERED
+  )
+  t.eq("... and the wait was announced", t.heard("Still checking"), true)
+  delay, assets.STILL_CHECKING_MS = nil, 60000
+  t.said = {}
+  classify("limit/doc.md")
+  t.eq("a quick search says nothing", t.heard("Still checking"), false)
+
+  -- running out of time still keeps everything
+  assets.MIN_SEARCH_TIMEOUT_MS = 0
+  scan.spawn_rg = function(_, _, on_done)
+    vim.schedule(function()
+      on_done({ code = 124, signal = 9, stdout = "", stderr = "" })
+    end)
+    return true
+  end
+  local out = classify("limit/doc.md")
+  t.eq("a search that ran out of time: kept", offered_and_kept(out), KEPT)
+  t.eq("... with the reason", out.why:find("did not finish within", 1, true) ~= nil, true)
+
+  scan.spawn_rg = real_spawn
+  assets.MIN_SEARCH_TIMEOUT_MS, assets.STILL_CHECKING_MS = floor, after
+end
+
 -- ── a referrer that cannot be read ────────────────────────────────────────────
 project("locked", { ["other.md"] = { "![shot](assets/shot.png)" } })
 local real_lines_of = scan.lines_of

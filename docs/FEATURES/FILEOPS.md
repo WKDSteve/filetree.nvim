@@ -518,6 +518,11 @@ in `on_delete = "auto"` too:
   of the project (also an assets folder shared between projects);
 - a symlink or junction on the way leads out of the assets folder.
 
+The search opens every file of the project, so it takes a while in a large one
+(about 5 s on 12,500 files). Its two ripgrep searches get at least 30 s, more if
+`refs.scan.timeout_ms` says so, and after a second a message says that the check
+is still running. Running out of time still keeps every asset.
+
 What is searched is the project, or the git repository around it (a submodule
 counts to the repository that holds it). In a slow folder nothing is judged
 before the project root is known; a folder that never answers leaves every asset

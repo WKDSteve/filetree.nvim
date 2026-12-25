@@ -49,6 +49,13 @@ M.DEFAULT_ROOTS = { "assets" }
 -- screenshot) — configurable via `opts.extensions`, not baked in here.
 M.DEFAULT_EXTENSIONS = { "png", "jpg", "jpeg", "gif", "svg", "webp", "bmp", "ico", "mp4", "mov" }
 
+-- The two searches that prove an asset to be an orphan open every file of the project, at the same time,
+-- and one that is cut off keeps every asset. They get at least this long, whatever `refs.scan.timeout_ms`
+-- (tuned for a rename) says: on 12.500 files both together took 5 s, so 3 s never offered anything.
+M.MIN_SEARCH_TIMEOUT_MS = 30000
+-- After this long without a result, the user is told that the question is still to come.
+M.STILL_CHECKING_MS = 1000
+
 -- `FiletreeAssetCandidate` is declared in `@types/refs.lua`, alongside the
 -- rest of the reference engine's shared shapes — not re-declared here.
 
@@ -208,9 +215,10 @@ end
 ---                     root-containment check — passed through explicitly so
 ---                     this scan doesn't re-resolve it (and risk resolving to
 ---                     something else) from any one asset's own path.
+---@param cfg FiletreeRefsConfig  its timeout at least `MIN_SEARCH_TIMEOUT_MS`
 ---@param cb fun(referenced_by: table<string, string[]>, blind: string?)  asset path -> referencing
 ---  files. `blind`: why the search may have missed some; then an empty list proves nothing.
-local function still_referenced_batch(asset_paths, exclude_file, root, cb)
+local function still_referenced_batch(asset_paths, exclude_file, root, cfg, cb)
   if #asset_paths == 0 then return cb({}) end
 
   local by_asset = {}
@@ -225,7 +233,7 @@ local function still_referenced_batch(asset_paths, exclude_file, root, cb)
   -- `outgoing_assets` itself is active (see `outgoing_assets_mode`) — it must
   -- not silently go blind just because the UNRELATED incoming-refs direction
   -- is configured "off".
-  refs.scan(asset_paths, { op = "delete", root = root, mode = "auto" }, function(result)
+  refs.scan(asset_paths, { op = "delete", root = root, mode = "auto", cfg = cfg }, function(result)
     -- Each `FiletreeRef.source` is the exact asset path its provider plan
     -- was built for (see `providers/markdown.lua`'s `plan`), so one merged
     -- scan result still resolves back to the specific asset it's about.
@@ -323,6 +331,13 @@ local function classify_now(path, opts, cb)
 
     local by_asset, blind, found, unsearched
     local pending = 2
+    vim.defer_fn(function()
+      if pending > 0 then
+        notify.info(
+          "Still checking whether the linked assets are used elsewhere, nothing is deleted yet"
+        )
+      end
+    end, M.STILL_CHECKING_MS)
     local function judge()
       pending = pending - 1
       if pending > 0 then return end
@@ -357,7 +372,10 @@ local function classify_now(path, opts, cb)
       done()
     end
 
-    still_referenced_batch(asset_paths, path, search_root, function(referrers, why)
+    local cfg = require("filetree.refs").config()
+    local timeout = math.max(cfg.scan and cfg.scan.timeout_ms or 0, M.MIN_SEARCH_TIMEOUT_MS)
+    cfg = vim.tbl_deep_extend("force", cfg, { scan = { timeout_ms = timeout } })
+    still_referenced_batch(asset_paths, path, search_root, cfg, function(referrers, why)
       by_asset, blind = referrers, why
       judge()
     end)
@@ -365,7 +383,7 @@ local function classify_now(path, opts, cb)
       doc = path,
       root = search_root,
       link_root = root,
-      cfg = require("filetree.refs").config(),
+      cfg = cfg,
     }, function(hits, why)
       found, unsearched = hits, why
       judge()
