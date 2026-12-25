@@ -273,6 +273,9 @@ end
 ---@param by_hand boolean?  asked for by the person, not by a buffer switch: a file outside the root counts too
 local function reveal_to(path, by_hand)
   if not _adapter then return end
+  -- The name of a buffer has its folder resolved, the nodes carry the spelling of the tree's root.
+  local shown = type(_adapter.get_root_path) == "function" and _adapter.get_root_path() or ""
+  local node_path = shown ~= "" and path_util.in_root(path, shown) or path
 
   -- A root provider's narrower root first: a case folder inside the repository the tree shows is the root
   -- `tree_toggle`, `cwd_mode` and `target_dir` give that file, so following the buffer lands there too -- not
@@ -282,7 +285,7 @@ local function reveal_to(path, by_hand)
     local current = _adapter.get_root_path()
     local narrower = current and current ~= "" and provided_root(path, current)
     if narrower then
-      do_open_reveal(path, narrower)
+      do_open_reveal(path_util.in_root(path, narrower), narrower)
       return
     end
   end
@@ -290,7 +293,7 @@ local function reveal_to(path, by_hand)
   -- Fast path: the file is already rendered (its parent dirs are expanded) —
   -- just move the tree cursor to it (cheap; the adapter caches the path→line map).
   if type(_adapter.get_node_line) == "function" and type(_adapter.scroll_to_line) == "function" then
-    local line = _adapter.get_node_line(path)
+    local line = _adapter.get_node_line(node_path)
     if line then
       _adapter.scroll_to_line(line)
       return
@@ -306,7 +309,7 @@ local function reveal_to(path, by_hand)
   -- Within the tree's CURRENT root: the node is not currently visible (a
   -- parent dir is collapsed) — expand to reveal it, root unchanged.
   if path_util.is_under(path, root) then
-    do_open_reveal(path, root)
+    do_open_reveal(node_path, root)
     return
   end
 
@@ -327,7 +330,9 @@ local function reveal_to(path, by_hand)
 
   local new_root = (decision and decision.root)
     or (_resolve_target_dir and _resolve_target_dir(path))
-  if new_root and new_root ~= "" then do_open_reveal(path, new_root) end
+  if new_root and new_root ~= "" then
+    do_open_reveal(path_util.in_root(path, new_root), new_root)
+  end
 end
 
 ---The editor-driven reveal: something entered a buffer, follow it in the tree.
