@@ -87,7 +87,87 @@ t.eq(
   { [t.path("silent")] = false, [t.path("empty")] = true, [""] = true }
 )
 t.eq("... and is waited for no longer than asked", (uv.hrtime() - before) / 1e6 < 10000, true)
+
+-- Reading an empty pipe waits for a writer on Windows, whatever `nonblock` says, and a loop that runs
+-- lets timers put work on the main loop: neither may happen here, on any system.
+local used = {}
+local real = { fs_read = uv.fs_read, pipe = uv.pipe, run = uv.run, wait = vim.wait }
+for name, fn in pairs(real) do
+  (name == "wait" and vim or uv)[name] = function(...)
+    used[#used + 1] = name
+    return fn(...)
+  end
+end
+reader.answers({ t.path("silent"), t.path("empty") }, 200)
+for name, fn in pairs(real) do
+  (name == "wait" and vim or uv)[name] = fn
+end
+t.eq("no pipe is read and the event loop stands still", used, {})
+
+-- a thread that answers after the call is over: `late` does so in the middle of the next call
+reader._touch = function(path)
+  if path:find("late", 1, true) then vim.uv.sleep(4000) end
+  while path:find("silent", 1, true) do
+    vim.uv.sleep(1000)
+  end
+end
+before = uv.hrtime()
+t.eq("one that answers too late counts as silent", reader.answers({ t.path("late") }, 300), {
+  [t.path("late")] = false,
+})
+t.eq("... without waiting for it", (uv.hrtime() - before) / 1e6 < 3000, true)
+collectgarbage()
+collectgarbage()
+t.eq(
+  "... and its answer does not get into the next call",
+  reader.answers({ t.path("silent"), t.path("empty") }, 5000),
+  { [t.path("silent")] = false, [t.path("empty")] = true }
+)
 reader._touch = touch
+t.eq("... nor into the one after it", reader.answers({ t.path("empty") }, 10000), {
+  [t.path("empty")] = true,
+})
+
+-- no ffi (a Neovim built with PUC Lua): never a wait, and the session is saved as if all was well
+local ffi = package.loaded.ffi
+local ffi_preload = package.preload.ffi
+package.loaded.ffi = nil
+package.preload.ffi = function()
+  error("no ffi")
+end
+before = uv.hrtime()
+t.eq("without ffi everything counts as answered", reader.answers({ t.path("silent") }, 10000), {
+  [t.path("silent")] = true,
+})
+t.eq("... at once", (uv.hrtime() - before) / 1e6 < 3000, true)
+package.loaded.ffi, package.preload.ffi = ffi, ffi_preload
+
+-- the way of Windows, on every system: there the loop reads the pipe of `scandir` itself
+do
+  local has = vim.fn.has
+  vim.fn.has = function(what)
+    return what == "win32" and 1 or has(what)
+  end
+  package.loaded["filetree.util.dir_reader"] = nil
+  local ours = reader
+  local polls, new_poll = 0, uv.new_poll
+  uv.new_poll = function(...)
+    polls = polls + 1
+    return new_poll(...)
+  end
+  reader = require("filetree.util.dir_reader")
+  t.eq("as on Windows: a folder is listed", read(t.path("many")).entries, want)
+  t.eq("... one that is not there: an error", read(t.path("nowhere")).err ~= nil, true)
+  t.eq(
+    "... which paths answer",
+    reader.answers({ t.path("empty"), t.path("nowhere") }, 10000),
+    { [t.path("empty")] = true, [t.path("nowhere")] = true }
+  )
+  t.eq("... and nothing is polled", polls, 0)
+  vim.fn.has, uv.new_poll = has, new_poll
+  reader = ours
+  package.loaded["filetree.util.dir_reader"] = ours
+end
 
 -- ── leaving ───────────────────────────────────────────────────────────────────
 
