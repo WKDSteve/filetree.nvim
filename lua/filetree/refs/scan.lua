@@ -82,6 +82,21 @@ function M.lines_of(file)
   return lines
 end
 
+---@internal
+---`lines_of` for looking for references: a UTF-16 file (what PowerShell 5 writes with `>`) is decoded, else
+---none of its links would be seen. Not for rewriting: the decoded lines must not be written back.
+---@param file string
+---@return string[]|nil
+function M.search_lines(file)
+  local lines = M.lines_of(file)
+  local bom = lines and lines[1] and lines[1]:sub(1, 2)
+  if bom == "\255\254" or bom == "\254\255" then
+    -- required here: `mentions` requires this module
+    return require("filetree.refs.mentions").disk_lines(file)
+  end
+  return lines
+end
+
 -- What `fs_stat` answers when there is nothing at a path. Any other error (no permission, a share
 -- that does not answer) leaves open what is there.
 local NOTHING_THERE = { ENOENT = true, ENOTDIR = true, ELOOP = true }
@@ -238,6 +253,9 @@ local function candidates_rg(root, needles, exts, cfg, cb)
   local cmd =
     { M.rg_binary(), "--files-with-matches", "--fixed-strings", "--color=never", "--ignore-case" }
   if cfg.scan and cfg.scan.respect_gitignore == false then cmd[#cmd + 1] = "--no-ignore" end
+  -- A count decides what may be deleted: hidden files (`.github/README.md`) link to files too, and the
+  -- user's own ripgrep configuration must not leave any out. The walk fallback reads hidden files anyway.
+  if cfg.scan and cfg.scan.sweep then vim.list_extend(cmd, { "--hidden", "--no-config" }) end
   for _, e in ipairs(exts) do
     cmd[#cmd + 1] = "-g"
     cmd[#cmd + 1] = "*." .. e
@@ -354,7 +372,7 @@ local WALK_CHUNK_SIZE = 20
 ---@param needles string[]
 ---@return boolean
 local function file_hits(file, needles)
-  local lines = M.lines_of(file)
+  local lines = M.search_lines(file)
   if not lines then return not M.is_gone(file) end
   for _, line in ipairs(lines) do
     local lower = line:lower()
