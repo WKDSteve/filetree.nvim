@@ -517,11 +517,20 @@ function M.check()
     { mod = "gitsuite", label = "gitsuite.nvim (diff and blame in the git view, `gd` / `gB`)" },
     {
       mod = "spotlight",
+      repo = "spotlight.nvim",
       label = 'spotlight.nvim (menu entry "Spotlight this name", hidden without it)',
     },
   }
+  local req = require("lib.nvim.require")
   for _, o in ipairs(optionals) do
-    if pcall(require, o.mod) then
+    -- `repo`: asked without loading the plugin, whose `config` a `require` under lazy.nvim would run
+    local present
+    if o.repo and req.installed then
+      present = req.installed(o.mod, { repo = o.repo })
+    else
+      present = pcall(require, o.mod)
+    end
+    if present then
       vim.health.ok(o.label .. " — found")
     else
       vim.health.info(o.label .. " — not installed (optional)")
