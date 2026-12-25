@@ -191,20 +191,23 @@ end
 
 ---@internal
 ---The configured asset roots under the project root of `cwd` (which may be `cwd` itself), those
----that are there. Asks for that root: call it once it is certain.
+---that are there, and that root: what they hold is judged under it, not under the root of the first
+---folder, which a marker in between would narrow. Asks for it: call it once it is certain.
 ---@param cwd string
----@return string[]
+---@return string[] dirs
+---@return string root
 local function asset_dirs(cwd)
   local refs = require("filetree.refs")
   local cfg = refs.config()
   local roots = (cfg.outgoing_assets and cfg.outgoing_assets.roots) or assets.DEFAULT_ROOTS
-  local base = (refs.resolve_dir_root(cwd):gsub("/+$", ""))
+  local root = refs.resolve_dir_root(cwd)
+  local base = (root:gsub("/+$", ""))
   local dirs = {}
   for _, r in ipairs(roots) do
     local dir = ftpath.slashify(base .. "/" .. r)
     if vim.fn.isdirectory(dir) == 1 then dirs[#dirs + 1] = dir end
   end
-  return dirs
+  return dirs, root
 end
 
 ---@internal
@@ -372,7 +375,8 @@ end
 ---root of `dirs[1]` is certain.
 ---@param dirs string[]
 ---@param all boolean?
-local function list_unused(dirs, all)
+---@param root string?  Search root; default the one of `dirs[1]`
+local function list_unused(dirs, all, root)
   local refs = require("filetree.refs")
   local cfg = refs.config()
   local report_cfg = cfg.report or {}
@@ -404,7 +408,7 @@ local function list_unused(dirs, all)
   -- The search only looks under the root. A folder outside it (no project
   -- marker, `scan.root = "cwd"`, a tree node elsewhere) would show every file
   -- as unreferenced -- refuse instead of offering them for deletion.
-  local root = refs.resolve_root(dirs[1])
+  root = root or refs.resolve_root(dirs[1])
   for _, dir in ipairs(dirs) do
     if not contained(dir, root) then
       notify.warn(
@@ -475,7 +479,8 @@ end
 ---Drop what is no folder and go on to the files once the search root is certain.
 ---@param dirs string[]
 ---@param all boolean?
-local function sweep(dirs, all)
+---@param root string?  Search root; default the one of `dirs[1]`
+local function sweep(dirs, all, root)
   for i = #dirs, 1, -1 do
     if vim.fn.isdirectory(dirs[i]) ~= 1 then
       notify.warn(
@@ -490,7 +495,7 @@ local function sweep(dirs, all)
   end
 
   once_root_known(dirs[1], function()
-    list_unused(dirs, all)
+    list_unused(dirs, all, root)
   end)
 end
 
@@ -512,7 +517,8 @@ function M.unused(arg, opts)
   -- kept: the folder that was asked about, whatever the cwd is by the time the root is known
   local cwd = vim.fn.getcwd()
   once_root_known(cwd, function()
-    sweep(asset_dirs(cwd), opts.all)
+    local asset_roots, root = asset_dirs(cwd)
+    sweep(asset_roots, opts.all, root)
   end, true)
 end
 

@@ -392,6 +392,29 @@ t.eq(
   { listed, t.heard("No directory") },
   { { "orphan.png" }, false }
 )
+-- the files are judged under the root the asset roots were taken from: a marker between the two
+-- does not narrow the search, or what links from above it would be offered
+setup_refs({ outgoing_assets = { roots = { "docs/assets" } } })
+project("nested", {
+  ["index.md"] = { "![u](docs/assets/used.png)" },
+  ["docs/package.json"] = { "{}" },
+  ["docs/assets/used.png"] = { "PNG" },
+  ["docs/assets/orphan.png"] = { "PNG" },
+})
+vim.cmd.cd(vim.fn.fnameescape(t.path("nested")))
+project_root.clear_cache()
+t.said = {}
+listed = nil
+report.unused()
+soon(function()
+  return listed ~= nil
+end)
+t.eq(
+  "asset roots, a marker below the root: the whole project is searched",
+  listed,
+  { "orphan.png" }
+)
+setup_refs()
 vim.cmd.cd(vim.fn.fnameescape(before))
 
 uv.fs_scandir = real_scandir
