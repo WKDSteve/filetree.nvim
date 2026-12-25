@@ -839,7 +839,7 @@ inotify/kqueue on POSIX. Debounces bursts of events before calling
 `adapter.refresh()`, and re-arms whenever the tree root changes.
 
 - **Module:** [`features/infra/file_watcher/init.lua`](../../lua/filetree/features/infra/file_watcher/init.lua)
-- **Config:** `opts.features.file_watcher` — `enabled` (default **false**, opt-in), `debounce_ms` (500), `watch_recursive` (true), `ignore_events` (`{}`)
+- **Config:** `opts.features.file_watcher` — `enabled` (default **true**), `debounce_ms` (500), `watch_recursive` (true), `ignore_events` (`{}`)
 - **Usercmds:** `:Filetree watcher enter [ms]`, `:Filetree watcher exit`
 
 ## Watcher Quarantine
@@ -852,7 +852,7 @@ below for the fix). Complementary, not a replacement: the two can run
 together.
 
 - **Module:** [`features/infra/watcher_quarantine/init.lua`](../../lua/filetree/features/infra/watcher_quarantine/init.lua) (`M.enter`, `M.exit`, `M.is_active`, `M.wrap`)
-- **Config:** `opts.features.watcher_quarantine` — `enabled` (default **false**), `duration_ms` (500), `silent` (true), `patch_neotree_watch` (true — wraps neo-tree's `fs_watch` callbacks to swallow EPERM)
+- **Config:** `opts.features.watcher_quarantine` — `enabled` (default **true**), `duration_ms` (500), `silent` (true), `patch_neotree_watch` (true — wraps neo-tree's `fs_watch` callbacks to swallow EPERM)
 - **Usercmds:** `:Filetree watcher enter [ms]`, `:Filetree watcher exit` (shared dispatcher with `file_watcher`)
 
 ## Who Locks

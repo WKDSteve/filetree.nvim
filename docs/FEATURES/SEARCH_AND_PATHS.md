@@ -175,7 +175,7 @@ directory, the canonical dotted module path.
 
 `<leader>sp` turns the basename of the node under the cursor into a
 `spotlight.nvim` token, so open logs and buffers that mention the file light up.
-Soft dependency (a warning when spotlight.nvim is absent), off by default.
+Soft dependency (a warning when spotlight.nvim is absent), on by default.
 
 - **Module:** `lua/filetree/features/search/spotlight_node/`
 - **Keymaps:** `<leader>sp`

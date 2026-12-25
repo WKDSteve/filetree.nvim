@@ -172,12 +172,12 @@ changes; a toggle that closes the tree is untouched.
 - **Usercmds:** `:Filetree toggle [left|right|float|current]`
 - **Config:** `opts.features.tree_toggle.enabled` (default **false**), `reveal` (true), `reveal_force_cwd` (true), `collapse_on_toggle` (false), `use_root_providers` (true)
 
-## Close On Open (opt-in)
+## Close On Open
 
-Opening a file from the tree (`<CR>`, double-click, `O`, the `open_variants`
-keys) leaves the tree on screen, so it has to be closed by hand after every
-open. With `close_on_open` the tree closes itself once the file is shown;
-`<C-CR>` (Ctrl+Enter) opens the node exactly like `<CR>` and keeps the tree
+On by default: once a file opened from the tree (`<CR>`, double-click, `O`, the
+`open_variants` keys) is shown, the tree closes itself. With
+`close_on_open = { enabled = false }` it stays on screen until it is closed by
+hand. `<C-CR>` (Ctrl+Enter) opens the node exactly like `<CR>` and keeps the tree
 open, for browsing several files in a row. Focus is in the editor window in
 both cases.
 
@@ -198,14 +198,14 @@ their own window (oil, netrw, mini.files) are not affected.
 
 - **Module:** [`features/nav/close_on_open/init.lua`](../../lua/filetree/features/nav/close_on_open/init.lua)
 - **Keymaps:** `<C-CR>` (tree buffer; config field `keymap_keep`, `false` turns it off)
-- **Config:** `opts.features.close_on_open.enabled` (default **false**), `keymap_keep` (`"<C-CR>"`)
+- **Config:** `opts.features.close_on_open.enabled` (default **true**), `keymap_keep` (`"<C-CR>"`)
 
 ## Sort Cycle
 
 `<leader>so` cycles the tree's sort criterion (name, size, modified), `<leader>sO`
 reverses it; `:Filetree sort` and `:Filetree sort reverse` do the same. The cursor
 stays on its entry. neo-tree only (it needs the adapter methods `set_sort` and
-`get_sort`); the other adapters report that they cannot sort. Off by default.
+`get_sort`); the other adapters report that they cannot sort. On by default.
 
 `<leader>od` does the same by the worst LSP diagnostic (error, warning, hint, info; needs
 the `lsp_diagnostics` feature). `<leader>og` orders by git status, worst first (conflict, deleted, modified, renamed, added,

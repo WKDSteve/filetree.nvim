@@ -214,8 +214,8 @@ local function spotlight_entry()
 end
 
 ---@internal
---- "Open in mdview": a Markdown file in mdview.nvim's browser preview (feature `mdview_open`,
---- opt-in). Only on a Markdown file and with mdview.nvim installed.
+--- "Open in mdview": a Markdown file in mdview.nvim's browser preview (feature
+--- `mdview_open`). Only on a Markdown file and with mdview.nvim installed.
 ---@return table|nil
 local function mdview_entry()
   local f = feature("mdview_open")
@@ -240,7 +240,7 @@ end
 
 ---@internal
 --- "Create PDF": the node (or the marked nodes) turned into PDFs by pdfport.nvim (feature
---- `pdf_create`, opt-in; it asks before it writes). Only with pdfport.nvim and a node.
+--- `pdf_create`; it asks before it writes). Only with pdfport.nvim and a node.
 ---@return table|nil
 local function pdf_entry()
   if not current_node() or not installed("pdfport") then return nil end

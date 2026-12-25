@@ -125,7 +125,7 @@ at runtime with `:lua vim.print(require("filetree.bindings").live())` —
 | `i` | shell_run | `keymap` | Prompt for a shell command, run in node directory |
 | `<leader>.` | term_run | `keymap` | Script (`.ps1`, `.sh`, `.bat`, `.py`, …): run it in terminal.nvim; anything else: type its quoted path there (no Enter). Without terminal.nvim: `:!<line>` on the command line, not run |
 | `go` | pdf_open | `keymap_open` | Open the PDF under the cursor with `default_mode` (pdfport / system reader) |
-| `gM` | mdview_open | `keymap_open` | Open the markdown file under the cursor in the mdview.nvim browser preview (opt-in feature) |
+| `gM` | mdview_open | `keymap_open` | Open the markdown file under the cursor in the mdview.nvim browser preview |
 | `gP` | pdf_create | `keymap` | Create PDF(s) from the current node/marked nodes/folder via pdfport.nvim (confirms first) |
 | `gz` | compress | `keymap` | Compress the current node / marked nodes to `.zip` (several nodes: one zip each or one for all) |
 

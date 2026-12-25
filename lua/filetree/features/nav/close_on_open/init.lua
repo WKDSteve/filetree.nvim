@@ -38,7 +38,7 @@
 --- purpose is never fought.
 ---
 --- Config:
----   enabled      boolean  (default false)
+---   enabled      boolean  (default true)
 ---   keymap_keep  string?  Tree-buffer key: open and keep the tree open
 ---                         (default "<C-CR>"; false/"" turns the key off).
 

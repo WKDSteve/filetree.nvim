@@ -34,7 +34,8 @@ full per-adapter table; the two traps worth internalizing before touching
 ## `cwd_mode` vs `cwd_sync` — a policy in front of an executor, not two overlapping features
 
 `cwd_sync` is stateless: every `BufEnter` re-derives a root from whatever
-file is focused. `cwd_mode` is the opt-in state layer in front of it — pick
+file is focused. `cwd_mode` is the state layer in front of it (on,
+but its default mode `follow` decides nothing) — pick
 a mode, and `cwd_sync` asks `cwd_mode.decide()` before moving anything
 instead of always re-deriving. The trap: **`project`/`nearest` mode do
 nothing without `cwd_sync` actually enabled.** Both only seed the *initial*
@@ -214,7 +215,7 @@ with `EPERM`/`ERROR_SHARING_VIOLATION`. They are not alternatives:
   handles and flags any pointing at a path that no longer exists (the leak
   signature) — worth a glance if renames feel flaky before assuming it's
   something else.
-- **`watcher_quarantine`** (opt-in) hides the symptom instead — suspends
+- **`watcher_quarantine`** (on by default) hides the symptom instead — suspends
   watching for a window and suppresses the resulting error notification.
 
 Both can run together (`watcher_quarantine` complements rather than
