@@ -151,17 +151,25 @@ end
 
 -- ── Context ───────────────────────────────────────────────────────────────────
 
----Search root for `path`: the nearest project root, or the cwd.
----@param path string
+---Search root for what lies in the folder `dir`: the nearest project root, `dir` itself included,
+---or the cwd.
+---@param dir string
 ---@return string
-local function resolve_root(path)
+local function resolve_dir_root(dir)
   if _cfg.scan and _cfg.scan.root == "cwd" then return vim.fn.getcwd() end
   local ok_pr, project_root = require("filetree.features").load("project_root")
   if ok_pr and project_root and type(project_root.find) == "function" then
-    local ok_find, found = pcall(project_root.find, ftpath.parent(path))
+    local ok_find, found = pcall(project_root.find, dir)
     if ok_find and type(found) == "string" and found ~= "" then return found end
   end
   return vim.fn.getcwd()
+end
+
+---Search root for `path`: the nearest project root above it, or the cwd.
+---@param path string
+---@return string
+local function resolve_root(path)
+  return resolve_dir_root(ftpath.parent(path))
 end
 
 ---@param path string
@@ -184,6 +192,13 @@ end
 ---@return string
 function M.resolve_root(path)
   return resolve_root(path)
+end
+
+---The search root of a folder that was asked about itself (the cwd): a marker in `dir` counts.
+---@param dir string
+---@return string
+function M.resolve_dir_root(dir)
+  return resolve_dir_root(dir)
 end
 
 ---The scan context for `path` — what a provider's `plan()` is handed.
