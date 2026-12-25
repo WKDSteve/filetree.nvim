@@ -1689,8 +1689,11 @@ without any dangling link, when assets would go with the file
 unticks an asset and takes the action of the last two rows (Trash file + n
 asset(s), Back), `<Esc>` leads back with nothing deleted, and the list takes
 no key for half a second after it opens. Leaving its window cancels the
-delete. With `mode = "permanent"` the row reads Delete file + n asset(s)
-permanently and wants `delete` typed. Where nothing but kept assets and no link
+delete. With `mode = "permanent"` the row, and the first button of the chooser,
+read Delete file + n asset(s) permanently (with nothing ticked: Delete file
+only, permanently), and `delete` has to be typed. A list longer than the window
+says in its footer how many ticked assets have not been on the screen yet
+("12 more below", "3 more above"). Where nothing but kept assets and no link
 is found, the plain yes/no stays and says that they stay and why. Undoing such
 a delete with `U`
 restores the `REF!` markers along with the file. See References. For a large
