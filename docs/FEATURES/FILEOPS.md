@@ -339,8 +339,8 @@ the file ([Cascade-delete-assets](#cascade-delete-assets)); **Inspect first**
 then lists them: `<CR>` ticks or unticks an asset and takes the action of the
 last two rows (**Trash file + n asset(s)**, **Back**), `<Esc>` leads back with
 nothing deleted, and the list takes no key for half a second after it opens.
-With `mode = "permanent"` the row reads **Delete file + n asset(s) permanently**
-and wants `delete` typed. Where nothing but kept assets and no link is found,
+With `mode = "permanent"` the row, and the first button of the chooser, read
+**Delete file + n asset(s) permanently**, and `delete` has to be typed. Where nothing but kept assets and no link is found,
 the plain yes/no stays and says that they stay and why ("2 assets stay:
 referenced elsewhere").
 Undoing such a delete with `U` restores the `REF!` markers along with the
@@ -575,8 +575,10 @@ leaving it for another one, cancels the delete. The list takes no key for half a
 second after it opens, so that typing ahead does not answer it, and it is laid
 out again when the editor is resized. With `mode = "permanent"` the row reads
 **Delete file + n asset(s) permanently**, and `delete` has to be typed before
-they go; with nothing ticked it reads **Delete permanently file only** and needs
-no word. A ticked asset is compared with what was checked once more right before
+they go; with nothing ticked it reads **Delete file only, permanently** and needs
+no word. A list longer than the window says in its footer how many ticked assets
+have not been on the screen yet (`12 more below`, `3 more above`) until each
+has; nothing is locked, and the last row counts them all. A ticked asset is compared with what was checked once more right before
 it goes. `on_delete = "auto"` shows no list.
 
 What nobody looks at cannot keep an asset: files outside the repository,
