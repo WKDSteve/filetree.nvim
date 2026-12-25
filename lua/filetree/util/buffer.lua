@@ -257,6 +257,30 @@ function M.find_editor_win(exclude_win)
   return nil
 end
 
+---What a buffer name is to the entry `target`: `""` when it names it, the part below it (without the slash) when
+---`target` is a folder it lies in, nil otherwise. As spelled first, then with the folder resolved: Neovim resolves a
+---linked folder in the name of a buffer, the tree does not. The entry itself is never resolved: a link that is renamed
+---or deleted is not the file it leads to, and that file's buffers are none of its business.
+---@param target string
+---@return fun(name: string): string?
+local function relation_to(target)
+  local seen = {}
+  local spelled, entry = path.slashify(target), nil
+  local function rest(name, to)
+    if name == to then return "" end
+    return name:sub(1, #to + 1) == to .. "/" and name:sub(#to + 2) or nil
+  end
+  return function(name)
+    name = path.slashify(name)
+    local found = rest(name, spelled)
+    if found then return found end
+    entry = entry or path.entry_key(target, seen)
+    local key, real = path.entry_key(name, seen)
+    found = rest(key, entry)
+    return found and real:sub(#real - #found + 1)
+  end
+end
+
 ---Repoint every open buffer whose name is `old_path` (or nested under it, for
 ---a directory move/rename) to the corresponding path under `new_path`. Used
 ---after any on-disk move/rename (copy_move's cut+paste, rename_batch,
@@ -282,7 +306,8 @@ end
 ---node.path can use a different separator convention than
 ---`nvim_buf_get_name()` returns on Windows, which would otherwise make every
 ---comparison silently miss (the same class of bug fixed across all 5 tree
----adapters this session).
+---adapters this session). A linked folder on the way is seen through, see
+---`relation_to`.
 ---
 ---Renaming onto a path that collides with an already-open, DIFFERENT buffer
 ---(Neovim raises E95 "buffer already exists") is caught and skipped with a
@@ -291,24 +316,17 @@ end
 ---@param new_path string
 ---@return integer  count of buffers relocated
 function M.relocate(old_path, new_path)
-  local old_key = path.slashify(old_path)
+  local below_old = relation_to(old_path)
   local new_key = path.slashify(new_path)
-  local prefix = old_key .. "/"
 
   local count = 0
   for _, bufnr in ipairs(vim.api.nvim_list_bufs()) do
     if vim.api.nvim_buf_is_valid(bufnr) then
       local name = vim.api.nvim_buf_get_name(bufnr)
       if name ~= "" then
-        local key = path.slashify(name)
-        local target
-        if key == old_key then
-          target = new_key
-        elseif key:sub(1, #prefix) == prefix then
-          target = new_key .. "/" .. key:sub(#prefix + 1)
-        end
-
-        if target then
+        local rest = below_old(name)
+        if rest then
+          local target = rest == "" and new_key or (new_key .. "/" .. rest)
           local was_modified = vim.bo[bufnr].modified
           local ok = pcall(vim.api.nvim_buf_set_name, bufnr, target)
           if ok then

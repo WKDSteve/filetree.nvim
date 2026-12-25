@@ -153,6 +153,46 @@ function M.is_under(p, root)
   return ok and under or false
 end
 
+---Is `p` a path of this disk, absolute: one whose folder may be looked at? Not a share (that can take seconds, or send
+---the login), not `term://...`.
+---@param p string  Forward slashes.
+---@return boolean
+local function on_disk(p)
+  return p:sub(1, 2) ~= "//" and (p:sub(1, 1) == "/" or p:match("^%a:/") ~= nil)
+end
+
+---@param p string
+---@return string
+local function fold(p)
+  return platform.is_windows() and vim.fn.tolower(p) or p
+end
+
+---The folder `dir` with every link in it resolved, and a slash at its end.
+---@param dir string  Forward slashes.
+---@param seen table<string, string>  What was resolved before: a list of files names the same few folders.
+---@return string
+local function resolved(dir, seen)
+  local real = seen[dir]
+  if not real then
+    real = require("lib.nvim.fs.normkey")(dir):gsub("/+$", "") .. "/"
+    seen[dir] = real
+  end
+  return real
+end
+
+---The directory entry `p` stands for: its folder resolved, the entry itself not. A link is an entry of its own, not
+---the file it leads to, and a file that is gone by now still has its folder. A share stays as it is spelled.
+---@param p string
+---@param seen table<string, string>  One table for the calls of one comparison.
+---@return string key  Forward slashes; for comparing only (lower case on Windows).
+---@return string entry  The same path, its case kept.
+function M.entry_key(p, seen)
+  local q = M.slashify(p)
+  local dir, name = q:match("^(.*/)([^/]+)/*$")
+  local entry = dir and on_disk(q) and resolved(dir, seen) .. name or q
+  return fold(entry), entry
+end
+
 ---Return the filename (tail) of a path.
 ---@param p string
 ---@return string
