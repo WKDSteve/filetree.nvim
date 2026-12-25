@@ -52,6 +52,7 @@ require("filetree").setup({
   -- over this switch.
   --   confirmations = false                            -- no prompts at all
   --   confirmations = { delete = false }                -- opt out of the delete prompt only
+  -- Without the delete prompt `d` also checks no references and no assets.
   confirmations = nil,
 
   -- Style for batch-operation progress indicators (trash, paste, …) — see

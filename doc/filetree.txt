@@ -114,6 +114,7 @@ make the default state explicit — you can drop it): >lua
     -- wins over this switch.
     --   confirmations = false               -- no prompts at all
     --   confirmations = { delete = false }  -- opt out of the delete prompt only
+    -- Without the delete prompt `d` also checks no references and no assets.
     confirmations = nil,
 
     features = {
@@ -1567,6 +1568,15 @@ them opens one batch confirmation instead of one prompt per file, and
 force-closes any open buffers backed by the deleted paths so they don't linger
 as edits-to-nowhere. Same progress indicator as Copy / Move above, for both
 the "delete all at once" and "confirm each individually" batch paths.
+
+When references are checked: `d` looks for links to the deleted file (and for
+the assets it links to) before the question about that one file: a single
+marked node or the node under the cursor, and each file of "Confirm
+individually". "Delete all at once" checks none of this, and its question says
+so. With `trash.confirm = false` (or `confirmations = { delete = false }`)
+`d` does not ask before it deletes, and checks nothing: no links are searched
+or rewritten, no assets are deleted along, also with `refs.on_delete = "auto"`.
+The separate check of a selection from `:Filetree refs unused` stays.
 
 `features.trash.mode` is `"trash"` by default — Windows Recycle Bin (via
 `Microsoft.VisualBasic.FileIO.FileSystem`, not the Explorer delete verb, which
