@@ -250,6 +250,7 @@
 ---@field root   string?   Directory to use for BOTH the cwd and the tree root (nil = let cwd_sync resolve).
 ---@field chdir  boolean   May the cwd be changed to `root`?
 ---@field reveal boolean   May the tree be re-rooted / the file revealed?
+---@field incomplete boolean?  The root is not known yet (a folder is slow to list): nothing moves, ask again.
 
 --- Every field below is optional: the feature deep-extends its own defaults
 --- with whatever the user passes, so a partial table is the normal case.

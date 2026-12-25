@@ -91,6 +91,11 @@ until files elsewhere stop moving the root. `set_mode()` warns once when
 this happens; `lock` and `tree_leads` don't depend on `cwd_sync` (dir_guard
 and `tree_traverse`'s manual re-root drive those directly).
 
+A marker with a `*` (`*.rockspec`, a default of `nearest`) needs the folders
+listed, and a large one on a network path is not waited for. Until it has
+answered, cwd and tree stay where they are; the root is asked for again the
+next time the file is entered.
+
 ## CWD Sync
 
 The stateless executor `cwd_mode` asks before acting: on `BufEnter`/
