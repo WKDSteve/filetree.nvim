@@ -679,7 +679,7 @@ end
 ---@param cb fun(files: string[], problems: string[])
 local function find(root, pieces, cfg, cb)
   local respect = not (cfg.scan and cfg.scan.respect_gitignore == false)
-  local timeout = (cfg.scan and cfg.scan.timeout_ms) or 3000
+  local timeout = (cfg.scan and (cfg.scan.rg_timeout_ms or cfg.scan.timeout_ms)) or 3000
   local passes = { { args = respect and {} or { "--no-ignore" }, skip = M.SKIP_DIRS } }
   if respect then
     local documents = { "--no-ignore", "-g", "!**/" .. AGENT_WORKTREES .. "/" }

@@ -215,7 +215,7 @@ end
 ---                     root-containment check — passed through explicitly so
 ---                     this scan doesn't re-resolve it (and risk resolving to
 ---                     something else) from any one asset's own path.
----@param cfg FiletreeRefsConfig  its timeout at least `MIN_SEARCH_TIMEOUT_MS`
+---@param cfg FiletreeRefsConfig  its ripgrep limit at least `MIN_SEARCH_TIMEOUT_MS`
 ---@param cb fun(referenced_by: table<string, string[]>, blind: string?)  asset path -> referencing
 ---  files. `blind`: why the search may have missed some; then an empty list proves nothing.
 local function still_referenced_batch(asset_paths, exclude_file, root, cfg, cb)
@@ -374,7 +374,7 @@ local function classify_now(path, opts, cb)
 
     local cfg = require("filetree.refs").config()
     local timeout = math.max(cfg.scan and cfg.scan.timeout_ms or 0, M.MIN_SEARCH_TIMEOUT_MS)
-    cfg = vim.tbl_deep_extend("force", cfg, { scan = { timeout_ms = timeout } })
+    cfg = vim.tbl_deep_extend("force", cfg, { scan = { rg_timeout_ms = timeout } })
     still_referenced_batch(asset_paths, path, search_root, cfg, function(referrers, why)
       by_asset, blind = referrers, why
       judge()
