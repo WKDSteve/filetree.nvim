@@ -133,6 +133,19 @@ Default: `Filetree`, with `Ft` registered automatically as an alias.
 | `:Filetree filelist files rel` | Copy recursive file list (relative) |
 | `:Filetree filelist dirs abs` | Copy recursive dir list (absolute) |
 | `:Filetree filelist dirs rel` | Copy recursive dir list (relative) |
+| `:Filetree filelist save` | Save the recursive file list (relative) of the marked nodes (else the node under the cursor) to a file you name; asks before it overwrites one |
+
+### Sort order
+| Command | Action |
+|---------|--------|
+| `:Filetree sort` | Next sort criterion (name, size, modified); the cursor stays on its entry. neo-tree only |
+| `:Filetree sort reverse` | Reverse the current sort |
+
+### Reference list in the quickfix window
+| Command | Action |
+|---------|--------|
+| `:Filetree mdrefs confirm` | Quickfix fallback of the reference picker: confirm the entries left in the list (delete the others with `dd` first) |
+| `:Filetree mdrefs cancel` | Close that list without confirming anything |
 
 ### Run in a terminal
 | Command | Action |
