@@ -114,12 +114,12 @@ require("filetree").setup({
 
 Three rows hand the node to a sister plugin and appear only where they apply:
 **Spotlight this name** (search, with [spotlight.nvim](https://github.com/WKDSteve/spotlight.nvim)),
-**Open in mdview** (open, on a Markdown file, with the opt-in feature `mdview_open` and
+**Open in mdview** (open, on a Markdown file, with the feature `mdview_open` and
 [mdview.nvim](https://github.com/WKDSteve/mdview.nvim)) and **Repair broken link**
 (fileops, on a symlink whose target is gone; with
 [gopath.nvim](https://github.com/WKDSteve/gopath.nvim) it searches for the new target,
 without it it offers to delete or keep the link). **Create PDF** (fileops, with
-[pdfport.nvim](https://github.com/WKDSteve/pdfport.nvim) and the opt-in feature `pdf_create`) turns the node, or the
+[pdfport.nvim](https://github.com/WKDSteve/pdfport.nvim) and the feature `pdf_create`) turns the node, or the
 marked nodes, into PDFs.
 
 On the own tree (`adapter = "native"`) the menu follows the node: on a line

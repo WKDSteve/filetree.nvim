@@ -42,6 +42,8 @@ local FEATURES = registry.FEATURES
 --   handle_guard          Patches a neo-tree internal and closes libuv handles
 --                         to fix a Windows watcher-lock; opt-in until the user
 --                         wants that behaviour.
+--   tree_toggle           Four global Alt keys; a claim on the keyboard the user makes, not
+--                         the plugin.
 --   quickpick             Two global leader keys, and a temporary mode that takes over
 --                         (and silences) the tree buffer's keys; the user opts in.
 --   size_info             Purely cosmetic — an eol extmark next to every node —

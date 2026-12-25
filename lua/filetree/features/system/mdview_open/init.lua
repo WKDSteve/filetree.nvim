@@ -10,7 +10,7 @@
 --- the buffer list. mdview needs a running session (`:MDView start`); without one it says so
 --- itself, this module does not start a server.
 ---
---- Keymap (in tree buffer, opt-in via `enabled`):
+--- Keymap (in tree buffer, default):
 ---   gM   Open the markdown node under the cursor in the mdview browser preview.
 
 local notify = require("filetree.util.notify").create("[filetree.mdview_open]")

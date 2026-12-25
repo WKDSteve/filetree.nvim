@@ -202,8 +202,6 @@ reason:
                          than sprung on someone who just wanted a tree.
   tree_toggle            Four global Alt keys; a claim on the keyboard the
                          user makes, not the plugin.
-  close_on_open          Closes the tree after every open from it and claims
-                         <C-CR> in the tree buffer; the user opts in.
   quickpick              Two global leader keys and a mode that takes over
                          (and silences) the tree buffer's keys; the user
                          opts in.
@@ -1153,7 +1151,7 @@ LSP
 NAV
   Auto Resize (opt-in) .................................|filetree-auto-resize|
   Buffer Cycle ........................................|filetree-buffer-cycle|
-  Close On Open (opt-in) .............................|filetree-close-on-open|
+  Close On Open ......................................|filetree-close-on-open|
   Collapse All ........................................|filetree-collapse-all|
   Quickpick (opt-in) .....................................|filetree-quickpick|
   Reveal Alt ............................................|filetree-reveal-alt|
@@ -1763,7 +1761,7 @@ Watches the tree root directory for filesystem changes via `vim.uv.fs_event`
 inotify/kqueue on POSIX. Debounces bursts of events before calling
 `adapter.refresh()`, and re-arms whenever the tree root changes.
 
-Config: `opts.features.file_watcher` — `enabled` (default false, opt-in),
+Config: `opts.features.file_watcher` — `enabled` (default true),
         `debounce_ms` (500), `watch_recursive` (true), `ignore_events` (`{}`)
 
 Usercmds: `:Filetree watcher enter [ms]`, `:Filetree watcher exit`
@@ -1932,7 +1930,7 @@ for a configurable window and suppresses the resulting error notifications —
 it hides the symptom rather than fixing the cause (see `handle_guard` below
 for the fix). Complementary, not a replacement: the two can run together.
 
-Config: `opts.features.watcher_quarantine` — `enabled` (default false),
+Config: `opts.features.watcher_quarantine` — `enabled` (default true),
         `duration_ms` (500), `silent` (true), `patch_neotree_watch` (true —
         wraps neo-tree's `fs_watch` callbacks to swallow EPERM)
 
@@ -2000,12 +1998,12 @@ Module: lua/filetree/features/nav/buffer_cycle/
 ------------------------------------------------------------------------------
 CLOSE ON OPEN                                         *filetree-close-on-open*
 
-Opening a file from the tree (`<CR>`, double-click, `O`, the `open_variants`
-keys) leaves the tree on screen, so it has to be closed by hand after every
-open. With `close_on_open` the tree closes itself once the file is shown;
-`<C-CR>` (Ctrl+Enter) opens the node exactly like `<CR>` and keeps the tree
-open, for browsing several files in a row. Focus is in the editor window in
-both cases.
+On by default: once a file opened from the tree (`<CR>`, double-click, `O`,
+the `open_variants` keys) is shown, the tree closes itself. With
+`close_on_open = { enabled = false }` it stays on screen until it is closed by
+hand. `<C-CR>` (Ctrl+Enter) opens the node exactly like `<CR>` and keeps the
+tree open, for browsing several files in a row. Focus is in the editor window
+in both cases.
 
 An open from the tree is recognised without a backend hook: the tree window
 loses focus and, before the next key is typed, a normal file buffer is shown
@@ -2026,7 +2024,7 @@ Breaking change (2026-11-05): `open_replace`'s swap key moved from `<M-CR>`
 
 Keymaps: <C-CR>
 
-Config: `opts.features.close_on_open.enabled` (default false), `keymap_keep`
+Config: `opts.features.close_on_open.enabled` (default true), `keymap_keep`
         (`"<C-CR>"`)
 
 Module: lua/filetree/features/nav/close_on_open/
@@ -2211,7 +2209,7 @@ SORT CYCLE                                               *filetree-sort-cycle*
 `<leader>sO` reverses it; `:Filetree sort` and `:Filetree sort reverse` do the
 same. The cursor stays on its entry. neo-tree only (it needs the adapter
 methods `set_sort` and `get_sort`); the other adapters report that they cannot
-sort. Off by default.
+sort. On by default.
 
 `<leader>od` does the same by the worst LSP diagnostic (error, warning, hint,
 info; needs the `lsp_diagnostics` feature). `<leader>og` orders by git status,
@@ -2694,7 +2692,7 @@ SPOTLIGHT NODE                                       *filetree-spotlight-node*
 
 `<leader>sp` turns the basename of the node under the cursor into a
 `spotlight.nvim` token, so open logs and buffers that mention the file light
-up. Soft dependency (a warning when spotlight.nvim is absent), off by default.
+up. Soft dependency (a warning when spotlight.nvim is absent), on by default.
 
 Keymaps: <leader>sp
 
@@ -2778,8 +2776,8 @@ Module: lua/filetree/features/system/file_clipboard/
 ------------------------------------------------------------------------------
 MDVIEW OPEN                                             *filetree-mdview-open*
 
-Opt-in feature `mdview_open` (`enabled = true`, key `gM`): opens the markdown
-file under the cursor in mdview.nvim's browser preview without showing it in a
+The feature `mdview_open` (on by default, key `gM`) opens the markdown file
+under the cursor in mdview.nvim's browser preview without showing it in a
 window first. mdview previews the current buffer, so the file is loaded into
 an unlisted buffer for the call. A running mdview session is required
 (`:MDView start`); without one mdview says so, and without mdview.nvim
@@ -2824,13 +2822,13 @@ One PDF is produced per input file, next to its source (`on_conflict =
 document. Files pdfport has no producer for are skipped and reported in the
 summary rather than treated as an error.
 
-Off by default, and pdfport.nvim is a soft dependency: without it the keymap
+On by default, and pdfport.nvim is a soft dependency: without it the keymap
 warns and does nothing, rather than filetree requiring pdfport just to load.
 
 Keymaps: gP
 
-Config: `features.pdf_create.enabled` (default `false`), `on_conflict`
-        (default `"suffix"`), `confirm` (default `true`)
+Config: `features.pdf_create.enabled` (default `true`), `on_conflict` (default
+        `"suffix"`), `confirm` (default `true`)
 
 Module: lua/filetree/features/system/pdf_create/
 

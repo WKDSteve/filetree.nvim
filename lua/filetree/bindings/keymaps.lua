@@ -417,7 +417,7 @@ return {
     },
     {
       lhs = "gM",
-      desc = "Open markdown in mdview preview (opt-in feature mdview_open)",
+      desc = "Open markdown in mdview preview (mdview_open)",
       feature = "mdview_open",
       scope = "tree",
     },

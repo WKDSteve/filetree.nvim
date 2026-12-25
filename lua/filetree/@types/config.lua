@@ -1051,10 +1051,10 @@
 ---@field collapse_on_toggle? boolean  Opening the tree through these keys or `:Filetree toggle` first collapses every folder except the chain to the current file (default false; needs an adapter with `collapse_all`).
 ---@field use_root_providers? boolean  Opening the tree roots it at the folder a root provider (`filetree.roots`, e.g. a plugin's case folder) names for the current file, instead of the cwd (default true; without a provider or an answer nothing changes).
 
--- ── close_on_open (opt-in) ────────────────────────────────────────────────────
+-- ── close_on_open ─────────────────────────────────────────────────────────────
 
 ---@class FiletreeCloseOnOpenConfig
----@field enabled?     boolean  Default false: close the tree after a file was opened from it.
+---@field enabled?     boolean  Default true: close the tree after a file was opened from it.
 ---@field keymap_keep? string|string[]|false  Tree-buffer key (default "<C-CR>"): open like `<CR>` and keep the tree open; false turns it off.
 
 -- ── collapse_all ──────────────────────────────────────────────────────────────

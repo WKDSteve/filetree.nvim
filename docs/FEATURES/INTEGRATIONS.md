@@ -319,7 +319,7 @@ system reader directly, no empty prompt).
 
 ## Markdown preview (mdview.nvim)
 
-Opt-in feature `mdview_open` (`enabled = true`, key `gM`): opens the markdown file under the
+The feature `mdview_open` (on by default, key `gM`) opens the markdown file under the
 cursor in [mdview.nvim](https://github.com/WKDSteve/mdview.nvim)'s browser preview without showing it
 in a window first. mdview previews the current buffer, so the file is loaded into an unlisted buffer
 for the call. A running mdview session is required (`:MDView start`); without one mdview says so,
@@ -347,13 +347,13 @@ One PDF is produced per input file, next to its source (`on_conflict =
 document. Files pdfport has no producer for are skipped and reported in
 the summary rather than treated as an error.
 
-Off by default, and pdfport.nvim is a soft dependency: without it the
+On by default, and pdfport.nvim is a soft dependency: without it the
 keymap warns and does nothing, rather than filetree requiring pdfport
 just to load.
 
 - **Module:** `lua/filetree/features/system/pdf_create/`
 - **Keymaps:** `gP`
-- **Config:** `features.pdf_create.enabled` (default `false`),
+- **Config:** `features.pdf_create.enabled` (default `true`),
   `on_conflict` (default `"suffix"`), `confirm` (default `true`)
 
 ## Compress
