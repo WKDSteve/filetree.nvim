@@ -15,6 +15,7 @@ local T = dofile(here .. "/native_drive.lua")({
     file_watcher = { enabled = false },
     auto_reveal = { enabled = true, debounce_ms = 40 },
     cwd_sync = { enabled = false },
+    open_replace = { enabled = true },
     no_name_guard = { enabled = false },
   },
   files = { "a.md", "b.md", "sub/c.md", "README.md" },
@@ -63,6 +64,18 @@ cwd_sync.setup({ enabled = true, change_dir = false, debounce_ms = 20 }, adapter
 edit("a.md")
 T.settle(400)
 eq("cwd_sync: the cursor of the tree is on the file", at(), "a.md")
+
+-- the file under the cursor is the one in the editor window: swapping is only going there
+do
+  local buf = api.nvim_get_current_buf()
+  api.nvim_buf_set_lines(buf, 0, -1, false, { "unsaved" })
+  api.nvim_set_current_win(adapter.get_winid())
+  local from = T.mark()
+  require("filetree.features.fileops.open_replace").open_swap()
+  eq("open_swap on the file that is open: nothing to complain about", T.loud(from), {})
+  eq("... and the cursor is in its window", api.nvim_get_current_buf(), buf)
+  vim.bo[buf].modified = false
+end
 
 vim.cmd("cd " .. vim.fn.fnameescape(vim.fn.fnamemodify(here, ":h")))
 vim.uv.fs_unlink(link)
