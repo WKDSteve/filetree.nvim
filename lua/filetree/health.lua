@@ -515,6 +515,10 @@ function M.check()
     { mod = "gopath", label = "gopath.nvim (link_create repair: broken-link target search)" },
     { mod = "netman", label = "netman.nvim (remote sources in the source switcher)" },
     { mod = "gitsuite", label = "gitsuite.nvim (diff and blame in the git view, `gd` / `gB`)" },
+    {
+      mod = "spotlight",
+      label = 'spotlight.nvim (menu entry "Spotlight this name", hidden without it)',
+    },
   }
   for _, o in ipairs(optionals) do
     if pcall(require, o.mod) then
