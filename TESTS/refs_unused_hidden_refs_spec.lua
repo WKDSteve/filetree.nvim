@@ -121,6 +121,19 @@ t.put("mono/pk/assets/used.png", { "PNG" })
 t.put("mono/pk/assets/orphan.png", { "PNG" })
 t.eq("a package below the swept folder: its root-relative link counts", list("mono"), ORPHAN)
 
+-- the folder asked about is the repository itself: what lies above it is none of its search. It was, from
+-- the project root of the parent folder, which with a stray marker up there is any amount of files
+do
+  local scan = require("filetree.refs.scan")
+  local real = scan.candidates
+  scan.candidates = function(root, needles, exts, cfg, cb, session)
+    if vim.fs.normalize(root) == t.work then return cb({}, true) end
+    return real(root, needles, exts, cfg, cb, session)
+  end
+  t.eq("a folder that is a project itself is not searched from its parent", list("mono"), ORPHAN)
+  scan.candidates = real
+end
+
 project("rgrc")
 t.put("rgrc/docs/a.md", { "![u](../assets/used.png)" })
 t.put("ripgreprc", { "--max-depth=1" })
