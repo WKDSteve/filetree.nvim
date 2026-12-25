@@ -40,6 +40,11 @@ The usual causes, in the order worth checking:
 - **The reference is not one of the covered forms.** See the provider table in
   [FEATURES/FILEOPS.md](FEATURES/FILEOPS.md#references); `[[wiki]]` links in
   particular are off unless `refs.wiki_links = true`.
+- **The search did not finish in time.** `refs.scan.timeout_ms` (3000) was too
+  short, for example on a loaded machine or a network drive. The result says so;
+  raise the limit.
+- **"no project found".** Nothing is offered for deletion without a root marker or
+  git repository above the files; add one, or set `refs.scan.root = "cwd"`.
 - **The scan stopped early.** Without ripgrep the fallback walk is capped at
   `refs.scan.max_files` (5000) and says so; installing ripgrep is the better
   fix, raising the cap the quick one.

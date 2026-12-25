@@ -474,6 +474,12 @@ local function list_unused(dirs, all, root)
         return
       end
 
+      -- nothing marks a project: a file one level up may use what looks unused here
+      if delete_scope.unprojected(dirs, chain) then
+        notify.warn("Nothing is offered for deletion: " .. delete_scope.no_project_text(widest))
+        return
+      end
+
       local entries, shown = {}, {}
       for _, f in ipairs(files) do
         if by_path[f] and by_path[f].count == 0 then
@@ -490,13 +496,15 @@ local function list_unused(dirs, all, root)
         end
       end
 
+      local unread = scan.unread_note(widest)
       notify.info(
         string.format(
-          "%d of %d file(s) unused in %s  [scanned: %s]",
+          "%d of %d file(s) unused in %s  [scanned: %s]%s",
           #entries,
           #files,
           where,
-          table.concat(meta.providers, ", ")
+          table.concat(meta.providers, ", "),
+          unread and ("  " .. unread) or ""
         )
       )
       if #entries == 0 then return end

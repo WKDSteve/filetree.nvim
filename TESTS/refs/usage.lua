@@ -672,8 +672,9 @@ local function run_review_fixes()
   progress.create = real_create
   check("fix: a cancelled walk says it is incomplete", done and incomplete == true)
 
-  -- a ripgrep run killed by `scan.timeout_ms` (vim.system reports 124) is not
-  -- "no references" for an ordinary rename scan: the walk takes over, and a
+  -- a ripgrep run that died (a signal ended it) is not "no references" for an
+  -- ordinary rename scan: the walk takes over (not after a timeout, see
+  -- TESTS/refs_unused_limits_spec.lua), and a
   -- capped walk warns and flags the result incomplete
   ---@diagnostic disable-next-line: duplicate-set-field
   vim.fn.executable = function(name)
@@ -684,7 +685,7 @@ local function run_review_fixes()
   ---@diagnostic disable-next-line: duplicate-set-field
   vim.system = function(cmd, o, on_exit)
     if is_rg(cmd) and on_exit then
-      on_exit({ code = 124, signal = 15, stdout = "", stderr = "" })
+      on_exit({ code = 0, signal = 11, stdout = "", stderr = "" })
       return {}
     end
     return timeout_real_system(cmd, o, on_exit)
@@ -709,7 +710,7 @@ local function run_review_fixes()
     return done
   end, 10)
   check(
-    "fix: a timed-out ripgrep falls back to the walk instead of finding nothing",
+    "fix: a ripgrep that died falls back to the walk instead of finding nothing",
     done and not incomplete and got and #got > 0 and #timeout_warns == 0,
     vim.inspect({ got = got, incomplete = incomplete, warns = timeout_warns })
   )
@@ -730,18 +731,18 @@ local function run_review_fixes()
   vim.system = timeout_real_system
   vim.notify = timeout_real_notify
   check(
-    "fix: a timed-out ripgrep with a capped walk is flagged incomplete and warned about",
+    "fix: a ripgrep that died with a capped walk is flagged incomplete and warned about",
     done
       and plan_incomplete == true
       and plan_refs ~= nil
       and timeout_warns[1] ~= nil
-      and timeout_warns[1]:find("timed out", 1, true) ~= nil
+      and timeout_warns[1]:find("scan failed", 1, true) ~= nil
       and timeout_warns[1]:find("refs.scan.max_files", 1, true) ~= nil,
     vim.inspect({ incomplete = plan_incomplete, warns = timeout_warns })
   )
 
   -- every job of one prefetch shares a scan session: when all their ripgrep
-  -- runs time out, the fallback lists the tree once and warns once
+  -- runs die, the fallback lists the tree once and warns once
   local ftfs = require("filetree.util.fs")
   local real_collect = ftfs.collect_recursive
   local listings = 0
@@ -752,7 +753,7 @@ local function run_review_fixes()
   end
   vim.system = function(cmd, o, on_exit)
     if is_rg(cmd) and on_exit then
-      on_exit({ code = 124, signal = 15, stdout = "", stderr = "" })
+      on_exit({ code = 0, signal = 11, stdout = "", stderr = "" })
       return {}
     end
     return timeout_real_system(cmd, o, on_exit)
@@ -781,7 +782,7 @@ local function run_review_fixes()
   ftfs.collect_recursive = real_collect
   refs.setup({ providers = { markdown = true, lua = true, python = false, ts_js = false } })
   check(
-    "fix: a prefetch whose ripgrep runs all time out lists the tree once and warns once",
+    "fix: a prefetch whose ripgrep runs all die lists the tree once and warns once",
     prefetched ~= nil and prefetched.incomplete == true and listings == 1 and #timeout_warns == 1,
     vim.inspect({ listings = listings, warns = timeout_warns })
   )

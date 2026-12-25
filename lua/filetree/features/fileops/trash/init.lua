@@ -615,6 +615,15 @@ local function confirm_popup(path, cb, require_symlink)
   -- The reference search could not see everything (cut short, or a file it could not read): the
   -- counts below are then a lower bound and say so.
   local refs_lower_bound = false
+  -- what the search left out (`refs.for_delete`), said as part of the question
+  ---@type string?
+  local refs_note
+  ---@param extra string?
+  ---@return string?
+  local function with_note(extra)
+    if not refs_note then return extra end
+    return (extra or "") .. " (" .. refs_note .. ")"
+  end
   ---@param n integer
   ---@return string
   local function ref_count(n)
@@ -639,7 +648,7 @@ local function confirm_popup(path, cb, require_symlink)
         title = title_bar,
         unprompted = late,
         body = info_body(path),
-        question = confirm_question(path, stay_note(kept_assets)),
+        question = confirm_question(path, with_note(stay_note(kept_assets))),
         on_choice = function(yes)
           if yes then
             do_trash(path, cb, require_symlink)
@@ -825,7 +834,10 @@ local function confirm_popup(path, cb, require_symlink)
         title = title_bar,
         unprompted = late,
         body = info_body(path),
-        question = confirm_question(path, string.format(" (%s)", table.concat(parts, "; "))),
+        question = confirm_question(
+          path,
+          with_note(string.format(" (%s)", table.concat(parts, "; ")))
+        ),
         on_choice = function(yes)
           if yes then
             delete_with(incoming_refs, deletable_assets)
@@ -918,7 +930,8 @@ local function confirm_popup(path, cb, require_symlink)
   end
 
   local function search()
-    refs.for_delete({ path }, nil, function(found, lower_bound)
+    refs.for_delete({ path }, nil, function(found, lower_bound, note)
+      refs_note = note
       incoming_refs = found
       refs_lower_bound = lower_bound == true
       pending = pending - 1

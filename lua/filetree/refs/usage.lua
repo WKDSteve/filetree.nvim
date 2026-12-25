@@ -51,6 +51,7 @@ local MIN_WALK_FILES = 50000
 ---  cancelled, a folder that cannot be listed), a referrer could not be read, or a provider failed.
 ---@field unreadable    string[]  Candidate referrers that are there but could not be read, each once.
 ---@field failed        string[]  Providers that failed, "<provider> for <file>", each once.
+---@field timed_out?    integer   The limit in ms a ripgrep run did not finish within.
 
 ---@internal
 ---@param lowered string  Already-lowercased haystack.
@@ -99,6 +100,7 @@ end
 ---@return string
 function M.blind_reason(meta)
   local parts = {}
+  if meta.timed_out then parts[#parts + 1] = scan.timeout_text(meta.timed_out) end
   if #meta.unreadable > 0 then
     parts[#parts + 1] = string.format(
       "%d file(s) could not be read: %s",
@@ -278,6 +280,7 @@ function M.count_all(paths, roots, cb)
         meta.files_scanned = meta.files_scanned + m.files_scanned
         meta.cancelled = meta.cancelled or m.cancelled
         meta.incomplete = meta.incomplete or m.incomplete
+        meta.timed_out = meta.timed_out or m.timed_out
         vim.list_extend(meta.unreadable, m.unreadable)
         vim.list_extend(meta.failed, m.failed)
       end
@@ -364,34 +367,42 @@ function M.count(paths, opts, cb)
     if not group then return finish() end
     meta.providers[#meta.providers + 1] = group.provider.name
 
-    scan.candidates(root, group.needles, group.exts, scan_cfg, function(files, incomplete)
-      if incomplete then meta.incomplete = true end
-      add_unsaved(files, group.exts)
-      local total = #files
-      local h = total > CHUNK_SIZE
-          and progress.create({ title = "[filetree.refs] " .. group.provider.name })
-        or nil
-      local i = 0
+    scan.candidates(
+      root,
+      group.needles,
+      group.exts,
+      scan_cfg,
+      function(files, incomplete, timed_out)
+        if incomplete then meta.incomplete = true end
+        meta.timed_out = meta.timed_out or timed_out
+        add_unsaved(files, group.exts)
+        local total = #files
+        local h = total > CHUNK_SIZE
+            and progress.create({ title = "[filetree.refs] " .. group.provider.name })
+          or nil
+        local i = 0
 
-      local function step()
-        if h and h.cancelled then
-          meta.cancelled = true
-          return finish()
+        local function step()
+          if h and h.cancelled then
+            meta.cancelled = true
+            return finish()
+          end
+          local last = math.min(i + CHUNK_SIZE, total)
+          for j = i + 1, last do
+            verify_file(group, files[j], out, seen, meta)
+          end
+          meta.files_scanned = meta.files_scanned + (last - i)
+          i = last
+          if h then h:update({ text = "counting references…", current = i, total = total }) end
+          if i < total then return vim.schedule(step) end
+          if h then h:finish(string.format("%d file(s) checked", total)) end
+          next_group()
         end
-        local last = math.min(i + CHUNK_SIZE, total)
-        for j = i + 1, last do
-          verify_file(group, files[j], out, seen, meta)
-        end
-        meta.files_scanned = meta.files_scanned + (last - i)
-        i = last
-        if h then h:update({ text = "counting references…", current = i, total = total }) end
-        if i < total then return vim.schedule(step) end
-        if h then h:finish(string.format("%d file(s) checked", total)) end
-        next_group()
-      end
 
-      step()
-    end, session)
+        step()
+      end,
+      session
+    )
   end
 
   next_group()
