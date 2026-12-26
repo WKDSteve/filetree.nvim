@@ -3,8 +3,8 @@
 -- TESTS/trash_undo_taken_spec.lua -- `U` when something lies at the old place of the deleted item again:
 -- it asks whether to replace that. Without a yes nothing is touched and the undo entry stays; with one,
 -- what lies there is set aside, the item restored, and only then the other one goes to the trash, with an
--- undo entry of its own, or stays beside it. Only `mode = "permanent"` deletes it. The trash is a temporary XDG_DATA_HOME and `mv` is
--- done in-process, so this runs on any system.
+-- undo entry of its own, or stays beside it. Only `mode = "permanent"` deletes it. The trash is a temporary XDG_DATA_HOME and the restore is
+-- one rename, so this runs on any system.
 --
 --   nvim --clean --headless -u NONE -l TESTS/trash_undo_taken_spec.lua
 
@@ -50,14 +50,17 @@ local mode
 require("filetree.config").get = function()
   return { features = { trash = { mode = mode } } }
 end
-package.loaded["lib.nvim.cross.run_argv"] = {
-  run_async_captured = function(argv, on_done)
-    local ok = not mv_fails and vim.uv.fs_rename(argv[2], argv[3]) == true
-    if after_mv then after_mv() end
-    on_done(ok, "", ok and 0 or 1, ok and "" or "mv: no")
-  end,
-}
-
+-- the rename of the restore, out of the trash: `mv_fails` and `after_mv` say what happens there
+local os_rename = vim.uv.fs_rename
+vim.uv.fs_rename = function(from, to, ...)
+  if not from:find("/data/Trash/files/", 1, true) then return os_rename(from, to, ...) end
+  local ok, err, code = nil, "mv: no", "EACCES"
+  if not mv_fails then
+    ok, err, code = os_rename(from, to, ...)
+  end
+  if after_mv then after_mv() end
+  return ok, err, code
+end
 -- the shared dialog, answered with `yes`
 local asked, yes = {}, false
 package.loaded["filetree.util.confirm"] = function(o)

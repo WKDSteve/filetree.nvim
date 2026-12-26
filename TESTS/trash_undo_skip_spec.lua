@@ -2,7 +2,7 @@
 ---@diagnostic disable: need-check-nil, missing-fields, duplicate-set-field
 -- TESTS/trash_undo_skip_spec.lua -- `U` when the old place of the last delete is taken, with deletes before
 -- it: "Skip" goes on with the one before; the skipped one stays in the history and is reached again. The
--- trash is a temporary XDG_DATA_HOME and `mv` is done in-process, so this runs on any system.
+-- trash is a temporary XDG_DATA_HOME and the restore is one rename, so this runs on any system.
 --
 --   nvim --clean --headless -u NONE -l TESTS/trash_undo_skip_spec.lua
 
@@ -15,12 +15,6 @@ vim.fn.executable = function(name)
   if name == "gio" then return 0 end
   return real_executable(name)
 end
-package.loaded["lib.nvim.cross.run_argv"] = {
-  run_async_captured = function(argv, on_done)
-    local ok = vim.uv.fs_rename(argv[2], argv[3]) == true
-    on_done(ok, "", ok and 0 or 1, "")
-  end,
-}
 local platform = require("filetree.features.fileops.trash.platform")
 platform.send = function()
   error("nothing is to be sent to a trash here")
@@ -58,6 +52,9 @@ local function press(...)
   undo.restore_last(function(o, _, entry)
     ok, which = o, entry and entry.original_path:sub(#t.work + 2)
   end)
+  vim.wait(5000, function()
+    return not undo.busy()
+  end, 5)
   return { ok, which }
 end
 local function history()

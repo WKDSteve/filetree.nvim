@@ -1,8 +1,8 @@
 -- TESTS/trash_restore_linux_spec.lua -- undo of a Linux trash without gio.
 --
--- trash-put and the XDG `mv` fallback put an item into ~/.local/share/Trash/files just like gio,
+-- trash-put and the built-in XDG trash put an item into ~/.local/share/Trash/files just like gio,
 -- but the restore only looked there when gio was installed: without gio `U` always failed. The
--- trash folder is a temporary XDG_DATA_HOME here and the `mv` is done in-process, so this runs on
+-- trash folder is a temporary XDG_DATA_HOME here and the restore is one rename, so this runs on
 -- any system; the real tools are TESTS/live/trash_linux.lua.
 --
 --   nvim --clean --headless -u NONE -l TESTS/trash_restore_linux_spec.lua
@@ -42,7 +42,7 @@ vim.fn.mkdir(files, "p")
 vim.fn.mkdir(info, "p")
 vim.fn.mkdir(work .. "/project", "p")
 
--- No gio on this machine; `mv` moves in-process.
+-- No gio on this machine.
 local real_executable = vim.fn.executable
 ---@diagnostic disable-next-line: duplicate-set-field
 vim.fn.executable = function(name)
@@ -50,13 +50,11 @@ vim.fn.executable = function(name)
   return real_executable(name)
 end
 local argvs = {}
--- The restore runs in the background; this stand-in answers at once, so the spec reads in order.
+-- Only the Recycle Bin of the WSL case below starts a program.
 package.loaded["lib.nvim.cross.run_argv"] = {
   run_async_captured = function(argv, on_done)
     argvs[#argvs + 1] = argv
-    if argv[1] ~= "mv" then return on_done(false, "", 1, "") end
-    local ok = vim.uv.fs_rename(argv[2], argv[3]) == true
-    on_done(ok, "", ok and 0 or 1, "")
+    on_done(false, "", 1, "")
   end,
 }
 -- what the undo module says, in order
@@ -75,14 +73,17 @@ package.loaded["filetree.util.notify"] = {
 
 local undo = require("filetree.features.fileops.trash.undo")
 
----`undo.restore` answers through a callback; with the stand-in above it answers before returning.
+---`undo.restore` answers through a callback, which is waited for.
 ---@return boolean|nil ok
 ---@return string|nil err
 local function restore(entry)
-  local got_ok, got_err
+  local done, got_ok, got_err = false, nil, nil
   undo.restore(entry, function(o, e)
-    got_ok, got_err = o, e
+    done, got_ok, got_err = true, o, e
   end)
+  vim.wait(5000, function()
+    return done
+  end, 5)
   return got_ok, got_err
 end
 
@@ -132,7 +133,7 @@ record("wsl.txt", wsl_file)
 argvs = {}
 ok = restore({ platform = "wsl", name = "wsl.txt", original_path = wsl_file })
 eq("wsl, linux side: restored from the Linux trash", ok, true)
-eq("wsl, linux side: by mv", argvs[1] and argvs[1][1], "mv")
+eq("wsl, linux side: no program is started", #argvs, 0)
 
 -- WSL: a file below /mnt/c is looked up in the recycle bin by its Windows path.
 argvs = {}

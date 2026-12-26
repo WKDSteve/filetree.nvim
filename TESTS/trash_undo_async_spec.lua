@@ -1,7 +1,7 @@
 -- Test code: when something here comes back nil this file must crash and name it.
 ---@diagnostic disable: need-check-nil, missing-fields
 -- TESTS/trash_undo_async_spec.lua -- `U` (undo of the last trash) never blocks the editor: the
--- restore program (PowerShell on Windows, gio or mv elsewhere) runs in the background, the outcome
+-- restore program (PowerShell on Windows, gio on Linux, mv on macOS) runs in the background, the outcome
 -- follows by callback, a second `U` waits for the first and then takes the next entry of the
 -- history, a program that cannot start says why and the next `U` still works, and the tree hears of
 -- the restored file. No real program runs: `vim.system` is a stand-in whose `wait()` throws, so a
@@ -308,7 +308,7 @@ do
   ok("... and said", said_text():find("Nothing to undo", 1, true) ~= nil)
 end
 
--- ── Linux: gio first, mv when gio fails, both in the background ──────────────
+-- ── Linux: gio first, in the background; one rename when gio fails ────────────
 do
   starts, outcomes, said = {}, {}, {}
   gio_present = true
@@ -325,15 +325,33 @@ do
   eq("... and not waited for", starts[1].waited, false)
   eq("... no outcome yet", #outcomes, 0)
   exit(starts[1], 1)
-  eq("gio failed: mv is started next", starts[2] and starts[2].argv[1], "mv")
-  eq("... still no outcome", #outcomes, 0)
-  exit(starts[2], 0)
-  eq("mv done: restored", outcomes[1] and outcomes[1].ok, true)
+  eq("gio failed: no other program, one rename", #starts, 1)
+  eq("... restored", outcomes[1] and outcomes[1].ok, true)
+  eq("... to its place", vim.fn.filereadable(original), 1)
   eq(
     "... its .trashinfo is gone",
     vim.fn.filereadable(work .. "/data/Trash/info/" .. name .. ".trashinfo"),
     0
   )
+
+  -- something turns up at the old place while `gio` runs: it is not overwritten
+  starts, outcomes = {}, {}
+  local late = work .. "/project/late.txt"
+  vim.fn.writefile({ "old" }, work .. "/data/Trash/files/late.txt")
+  vim.fn.writefile({
+    "[Trash Info]",
+    "Path=" .. require("filetree.features.fileops.trash.xdg").encode(late),
+    "DeletionDate=" .. os.date("%Y-%m-%dT%H:%M:%S"),
+  }, work .. "/data/Trash/info/late.txt.trashinfo")
+  undo.restore({ platform = "linux", name = "late.txt", original_path = late }, on_done)
+  vim.fn.writefile({ "new" }, late)
+  exit(starts[1], 1)
+  eq("taken meanwhile: not restored", outcomes[1] and outcomes[1].ok, false)
+  eq("... the new file stays", vim.fn.readfile(late), { "new" })
+  eq("... the deleted one stays in the trash with its record", {
+    vim.fn.readfile(work .. "/data/Trash/files/late.txt"),
+    vim.fn.filereadable(work .. "/data/Trash/info/late.txt.trashinfo"),
+  }, { { "old" }, 1 })
   gio_present = false
 end
 
