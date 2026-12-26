@@ -45,9 +45,9 @@ put), so copies are not scanned.
 
 Staged nodes are marked in the tree with a ` C`/` X` overlay. That marker
 is drawn on the node's own line, so it needs the adapter to resolve a line to
-a node (see [Backends](BACKENDS.md#line-resolved-decorations)): it shows on
-neo-tree and nvim-tree, and is absent on netrw, oil and mini.files. The
-staging and the paste itself work on all five either way.
+a node (see [Backends](BACKENDS.md#line-resolved-decorations)): every backend
+does (netrw only in its thin listing). The staging and the paste itself work
+without it.
 
 **A cut or copy item that cannot actually be transferred is reported, not
 silently dropped.** A Windows sharing lock (a file-explorer window, a search
@@ -88,8 +88,8 @@ What the destination means depends on what is moving:
   `docs/Test.md` for a `Test.md` at the root does both at once).
 
 A destination directory that doesn't exist is offered for creation rather
-than silently created, and name collisions ask the same **Overwrite /
-Keep both / Cancel** question a paste does.
+than silently created, and name collisions ask **Overwrite / Keep both /
+Cancel** (a paste also offers **Skip**).
 
 References are handled by the [reference engine](#references) below: the
 scan starts the moment you press `M`, so it runs while you are still
@@ -888,13 +888,13 @@ open_replace = {
 
 ## Open Variants
 
-Open a node in a split (`sg`), vsplit (`sv`), tab (`st`), or add it to
+Open a node in a vsplit (`sg`), split (`sv`), tab (`st`), or add it to
 the buffer list without switching focus (`gb`/`<S-CR>`) — every common
 "open, but not by replacing my current window" shape in one feature.
 
 On a **directory**, `<S-CR>` does something else entirely: it collapses the
-node via `adapter.collapse_node()`, since the adapter's own `<CR>` only ever
-expands (there's no toggle to undo it — see the note below). `gb` stays
+node via `adapter.collapse_node()`, a way back where the tree's own `<CR>`
+does not close it again (neo-tree, see the note below). `gb` stays
 file-only; only `<S-CR>` picks up the directory case.
 
 - **Module:** `lua/filetree/features/fileops/open_variants/`
