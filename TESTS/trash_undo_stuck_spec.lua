@@ -122,6 +122,48 @@ press()
 t.eq("asked right after the key: not held back", asked, { false })
 forget_all()
 
+---`trash`, but an hour ago: two deletes of one path are told apart by their time.
+local function trash_earlier(rel)
+  local time, date = os.time, os.date
+  os.time = function(at)
+    return at and time(at) or time() - 3600
+  end
+  os.date = function(format, at)
+    return date(format, at or time() - 3600)
+  end
+  trash(rel)
+  os.time, os.date = time, date
+end
+
+-- an older delete of the same path is not put where the newer one belongs
+trash_earlier("v/other")
+trash_earlier("v/same")
+trash("v/same")
+lose("v/same")
+t.eq("the newer of one path fails: the older of it stays too", press(), { true, "v/other" })
+t.eq("... nothing at the path", vim.uv.fs_lstat(t.path("v/same")), nil)
+t.eq("... both are kept", history(), { "v/same", "v/same" })
+t.eq("... nothing else is left: the newer one's failure", press(), { false, "v/same" })
+t.eq(
+  "... and it is said why the older one stayed",
+  t.heard("earlier delete from the same place"),
+  true
+)
+t.eq("... still nothing there", vim.uv.fs_lstat(t.path("v/same")), nil)
+forget_all()
+forget_all()
+
+-- the same for items deleted together
+trash_earlier("w/other")
+trash_earlier("w/doc")
+local pair = undo.new_group()
+trash("w/doc", { group = pair, role = "primary" })
+lose("w/doc")
+t.eq("a group that fails bars its places", press(), { true, "w/other" })
+t.eq("... the older one of the path stays", vim.uv.fs_lstat(t.path("w/doc")), nil)
+forget_all()
+forget_all()
+
 -- items deleted together
 trash("g/before")
 local group = undo.new_group()

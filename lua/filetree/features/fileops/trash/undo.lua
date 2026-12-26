@@ -954,7 +954,8 @@ end
 ---one press after the other would.
 ---
 ---An entry that cannot be brought back does not hold up the ones before it: it is said, the entry stays in the
----history and its item in the trash, and the same `U` goes on with the delete before it. The next `U` tries it
+---history and its item in the trash, and the same `U` goes on with the delete before it, from another place: an
+---older delete of the same path is not put where the newer one belongs. The next `U` tries it
 ---again first. Not after trouble with the program itself (`_troubled`): then `U` stops there.
 ---
 ---Items that were deleted together (`TrashEntry.group`) are one step: all that is left of them comes back
@@ -964,7 +965,19 @@ function M.restore_last(cb)
   -- by place, not by entry: an earlier delete from the same place finds it taken just the same
   local skipped = {} ---@type table<string, true>
   local skipped_groups = {} ---@type table<integer, true>
-  local failed = {} ---@type table<TrashEntry, true>  could not be brought back by this `U`
+  local barred = {} ---@type table<string, true>  places this `U` could not bring back (`comparable`)
+  local spelled = {} ---@type table<string, string>
+  ---@param place string
+  ---@return string
+  local function key(place)
+    spelled[place] = spelled[place] or comparable(place)
+    return spelled[place]
+  end
+  ---@param place string
+  ---@return boolean
+  local function is_barred(place)
+    return barred[key(place)] == true
+  end
   ---The newest entry that was not skipped. `but_places` and `but_group` count as skipped for this look.
   ---@param but_places string[]?
   ---@param but_group integer?
@@ -975,13 +988,22 @@ function M.restore_last(cb)
     local function free(place)
       return not skipped[place] and not vim.tbl_contains(but_places or {}, place)
     end
+    local held = {} ---@type table<integer, true>  a group with a place that is barred
     for _, e in ipairs(_history) do
       if e.group and free(e.original_path) then alive[e.group] = true end
+      if e.group and is_barred(e.original_path) then held[e.group] = true end
     end
     for _, e in ipairs(_history) do
       if e.group then
-        if alive[e.group] and not skipped_groups[e.group] and e.group ~= but_group then return e end
-      elseif not failed[e] and free(e.original_path) then
+        if
+          alive[e.group]
+          and not held[e.group]
+          and not skipped_groups[e.group]
+          and e.group ~= but_group
+        then
+          return e
+        end
+      elseif not is_barred(e.original_path) and free(e.original_path) then
         return e
       end
     end
@@ -1008,7 +1030,19 @@ function M.restore_last(cb)
     ---@param what string
     ---@return boolean
     local function go_on(what)
-      if not newest() then return false end
+      if not newest() then
+        -- an older one of a barred place was left where it is: not silently
+        local held = 0
+        for _, e in ipairs(_history) do
+          if is_barred(e.original_path) then held = held + 1 end
+        end
+        if held > 1 then
+          notify.warn(
+            "An earlier delete from the same place is not brought back in its stead; it stays in the trash"
+          )
+        end
+        return false
+      end
       notify.warn(
         ("%s stays in the history and in the trash. Going on with the delete before it"):format(
           what
@@ -1049,6 +1083,9 @@ function M.restore_last(cb)
       }, function(ok, err, first, restored, stuck)
         if stuck then
           skipped_groups[group] = true
+          for _, member in ipairs(members_of(group)) do
+            barred[key(member.original_path)] = true
+          end
           if go_on(label(first.original_path) .. " and what was deleted with it") then return end
         end
         answer(cb, ok, err, first, restored)
@@ -1063,7 +1100,7 @@ function M.restore_last(cb)
         if answered then return end
         answered = true
         if not ok and not _troubled[entry] then
-          failed[entry] = true
+          barred[key(entry.original_path)] = true
           if go_on(entry.original_path) then return end
         end
         finished(ok, err)
