@@ -207,7 +207,7 @@ do
     local ok, err = restore()
     t.eq(
       "U through a link that was not there: refused and said",
-      { ok, err ~= nil and err:find("symbolic link", 1, true) ~= nil },
+      { ok, err ~= nil and err:find("not the same as at the delete", 1, true) ~= nil },
       { false, true }
     )
     t.eq("... whole in the trash, with its record", {

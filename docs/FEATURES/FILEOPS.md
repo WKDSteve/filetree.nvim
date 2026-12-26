@@ -331,8 +331,9 @@ first. It stops there instead when the system's program did not start, did not
 finish or was stopped: what that one did is not known.
 
 A folder that is gone by then is made again, and the message names it. When a
-part of the way is a file now, or a symbolic link that was not there at the
-delete, `U` refuses: nothing is moved and the item stays in the trash.
+part of the way is a file now, or the way does not lead to the same folder as at
+the delete (a symbolic link is new on it, or gone from it), `U` refuses: nothing
+is moved and the item stays in the trash.
 
 When something lies at the old place again, `U` asks whether to replace it, with
 "No" focused. Without a yes (or without a UI to ask in) nothing is touched and the

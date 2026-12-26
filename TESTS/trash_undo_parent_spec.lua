@@ -127,7 +127,7 @@ t.eq("... what is behind the link is untouched", { t.ls("other"), t.cat("other/f
   { "f" },
   "OTHER",
 })
-t.eq("... it is said", t.heard("symbolic link that was not there"), true)
+t.eq("... it is said", t.heard("not the same as at the delete"), true)
 clear()
 
 trash("above/a/b/f")
@@ -142,6 +142,25 @@ trash("dangling/a/f")
 gone("dangling/a")
 assert(link("nowhere", "dangling/a"))
 t.eq("a link that leads nowhere: refused", { press(), there("nowhere") }, { false, false })
+clear()
+
+-- the folder was reached through a link, and the link is gone: nothing is made in its old place
+t.put("target/sub/keep", { "" })
+assert(link("target", "gonelink"))
+trash("gonelink/sub/f")
+assert(uv.fs_unlink(t.path("gonelink")))
+t.eq(
+  "a link that was on the way is gone: refused",
+  { press(), there("gonelink") },
+  { false, false }
+)
+t.eq("... said with both folders", {
+  t.heard("not the same as at the delete"),
+  t.heard("was " .. t.path("target/sub") .. " then"),
+  t.heard("would be " .. t.path("gonelink/sub") .. " now"),
+  t.heard("The item stays in the trash"),
+}, { true, true, true, true })
+t.eq("... as it does", uv.fs_lstat(items["gonelink/sub/f"].file) ~= nil, true)
 clear()
 
 t.put("real/keep", { "" })
