@@ -261,8 +261,8 @@ all three hold, and each is an opt-out: >lua
 pickers.nvim installed (and new enough to ship `pickers.integrations.filetree`),
 `integrations.pickers` not `false` here, `filetree.enabled` not `false` there. If
 any fails, `f` / `gr` fall back silently to telescope / fzf-lua / mini.pick
-(`f` only) / the built-in backend; `tf` / `tg` say "pickers.nvim not available", since they asked
-for it. |filetree-health| reports which condition holds.
+(`f` only) / the built-in backend; `tf` / `tg` say "pickers.nvim not
+available", since they asked for it. |filetree-health| reports which condition holds.
 
 ------------------------------------------------------------------------------
 4.4 KEYS CLAIMED TWICE                                    *filetree-key-conflicts*
