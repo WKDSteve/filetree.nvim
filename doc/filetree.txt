@@ -1600,11 +1600,19 @@ The separate check of a selection from `:Filetree refs unused` stays (below).
 `features.trash.mode` is `"trash"` by default — Windows Recycle Bin (via
 `Microsoft.VisualBasic.FileIO.FileSystem`, not the Explorer delete verb, which
 triggers a confirmation dialog no headless PowerShell script can answer),
-macOS Finder/Trash, or `gio trash`/`trash-put` on Linux (XDG-trash fallback
-when neither is installed). In WSL a file below `/mnt/<drive>` goes to the
-Windows Recycle Bin, a file of the Linux file system to the Linux trash
-(Windows sees it as a `wsl.localhost` network path, which has no Recycle Bin
-and would be deleted for good); `U` restores from the same place.
+macOS Finder/Trash, or `gio trash`/`trash-put` on Linux. In WSL a file below
+`/mnt/<drive>` goes to the Windows Recycle Bin, a file of the Linux file
+system to the Linux trash (Windows sees it as a `wsl.localhost` network path,
+which has no Recycle Bin and would be deleted for good); `U` restores from the
+same place.
+
+On Linux without `gio` and `trash-put` the plugin moves the item to the XDG
+trash itself (`$XDG_DATA_HOME/Trash`, by default `~/.local/share/Trash`), with
+its record, so `U` (which calls `mv`) and a file manager can bring it back. It
+is one rename: the item goes whole or stays where it is, and a message says
+why. It is never copied and never deleted. It stays, among others, when it is
+on another file system than that trash (a trash on that drive needs `gio` or
+`trash-put`), and when it is the trash, lies in it or holds it.
 
 Windows deletes for good, and calls it a success, where there is no Recycle
 Bin: on a network drive with a letter, on many USB sticks, when the bin is
@@ -1710,10 +1718,10 @@ On Windows, "delete all at once" for several marked nodes runs the whole batch
 through a single PowerShell process instead of spawning one per file —
 spawning `powershell.exe` (plus its .NET startup) per file is what made
 trashing a couple dozen marked files visibly slow. macOS and Linux batch the
-same way, one `trash`/AppleScript/`gio trash`/`trash-put`/`mv` call for the
-whole batch instead of one per file — cheaper to begin with there (no
-COM/.NET startup), but no reason to pay per-process overhead N times over when
-the backend already accepts a list of paths in one call.
+same way, one `trash`/AppleScript/`gio trash`/`trash-put` call for the whole
+batch instead of one per file — cheaper to begin with there (no COM/.NET
+startup), but no reason to pay per-process overhead N times over when the
+backend already accepts a list of paths in one call.
 
 When something links to the file being deleted, the plain yes/no becomes a
 chooser — Delete + remove refs (blanks the dangling links to `REF!`),

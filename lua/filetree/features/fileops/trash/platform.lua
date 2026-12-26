@@ -671,10 +671,12 @@ function M.send_batch(paths, cb, drives)
   step()
 end
 
----Return true when a trash CLI is available on the current platform.
+---Return true when there is a way to the trash on the current platform. On Linux there always is one: without a
+---tool it is the XDG trash of this plugin (`_xdg_batch`).
 ---@return boolean
 function M.available()
   if platform.is_windows() or platform.is_wsl() or platform.is_mac() then return true end
+  if platform.is_linux() then return true end
   return vim.fn.executable("gio") == 1
     or vim.fn.executable("trash-put") == 1
     or vim.fn.executable("trash") == 1
@@ -690,7 +692,7 @@ function M.backend_name()
   end
   if vim.fn.executable("gio") == 1 then return "gio" end
   if vim.fn.executable("trash-put") == 1 then return "trash-cli" end
-  return "XDG Trash (mv)"
+  return "XDG trash (built in)"
 end
 
 return M

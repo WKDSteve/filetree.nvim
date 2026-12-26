@@ -286,7 +286,12 @@ function M.check()
     local ok_tp, tp = pcall(require, "filetree.features.fileops.trash.platform")
     if ok_tp then
       if tp.available() then
-        vim.health.ok("Trash backend: " .. tp.backend_name())
+        local backend = tp.backend_name()
+        if backend == "XDG trash (built in)" then
+          backend = backend
+            .. ", as neither gio nor trash-put is there; an item on another file system than the home trash is not deleted"
+        end
+        vim.health.ok("Trash backend: " .. backend)
       else
         vim.health.warn("No trash backend found — trash feature may not work")
       end
