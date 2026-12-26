@@ -59,6 +59,20 @@ local function entry_of(p, stat)
   return norm(uv.fs_realpath(dir ~= "" and dir or "/") or dir) .. "/" .. name
 end
 
+---Whether `dir` lists an entry spelled exactly `name`.
+---@param dir string
+---@param name string
+---@return boolean
+local function lists(dir, name)
+  local scan = uv.fs_scandir(dir ~= "" and dir or "/")
+  while scan do
+    local found = uv.fs_scandir_next(scan)
+    if not found then return false end
+    if found == name then return true end
+  end
+  return false
+end
+
 ---`a` and `b` are the same directory entry, whichever way each is spelled. A link and the file it
 ---points to are two entries, and so are `README` and `readme` where the filesystem tells them
 ---apart: taking either pair for one would let a rename or a paste replace the other file unasked.
@@ -69,8 +83,17 @@ function M.same_file(a, b)
   local sa, sb = uv.fs_lstat(a), uv.fs_lstat(b)
   if not sa or not sb or sa.type ~= sb.type then return false end
   -- 0: a filesystem without inode numbers, the paths have to do
-  if sa.ino ~= 0 and sb.ino ~= 0 and not file_id.same(sa, sb, true) then return false end
-  return entry_of(a, sa):lower() == entry_of(b, sb):lower()
+  local numbered = sa.ino ~= 0 and sb.ino ~= 0
+  if numbered and not file_id.same(sa, sb, true) then return false end
+  local ea, eb = entry_of(a, sa), entry_of(b, sb)
+  if ea:lower() ~= eb:lower() then return false end
+  if ea == eb or not numbered or file_id.exact(sa.ino) then return true end
+  -- A number this large is no proof (`file_id`): the folder says whether both names are in it.
+  local dir_a, name_a = ea:match("^(.*)/([^/]*)$")
+  local dir_b, name_b = eb:match("^(.*)/([^/]*)$")
+  if not dir_a or not dir_b then return true end
+  if name_a == name_b then return M.same_file(dir_a, dir_b) end
+  return not (lists(dir_a, name_a) and lists(dir_a, name_b))
 end
 
 ---True when `dst` is a *different spelling* of `src` that the filesystem folds

@@ -130,7 +130,9 @@ function M.settle(held, results)
     if here and here.ino == h.ino and here.dev == h.dev then
       -- The number alone is no proof (`file_id`). When the rest does not agree, a stranger lies there or the
       -- attributes are old: nothing is concluded then, and the second link stays.
-      local same = not keep or file_id.same(here, keep, true)
+      -- The path cannot decide here (the two are two names of one file), the count can: the held file has the
+      -- second link, a file newly put there has none.
+      local same = not keep or (here.nlink >= 2 and file_id.same(here, keep, true))
       -- not sure: only when it can be opened
       fate[i] = same and (h.sure or opens(h)) and "untouched" or "unclear"
     elseif not keep then

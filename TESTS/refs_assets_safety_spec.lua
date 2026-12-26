@@ -744,17 +744,51 @@ do
   local real = uv.fs_stat
   uv.fs_stat = function(path, ...)
     local s = real(path, ...)
-    if type(s) == "table" and s.type == "file" and path:match("n%.png$") then s.ino = 2 ^ 60 end
+    if type(s) == "table" and s.type == "file" and path:match("n_o%.png$") then s.ino = 2 ^ 60 end
     return s
   end
   t.put("o-ino/.luarc.json", { "{}" })
-  t.put("o-ino/assets/n.png", { "PNG" })
-  t.put("o-ino/other/n.png", { "another picture" })
-  t.put("o-ino/doc.md", { "![a](<assets/n.png>)" })
-  t.put("o-ino/o.md", { '<img src="other/n%2epng">' })
+  t.put("o-ino/assets/n_o.png", { "PNG" })
+  t.put("o-ino/other/n_o.png", { "another picture" })
+  t.put("o-ino/doc.md", { "![a](<assets/n_o.png>)" })
+  t.put("o-ino/o.md", { "![x](other/n\\_o.png)" })
   local found = classify("o-ino/doc.md")
   uv.fs_stat = real
-  t.eq("another file under the same number: offered", offered_and_kept(found), { { "n.png" }, {} })
+  t.eq(
+    "another file under the same number: offered",
+    offered_and_kept(found),
+    { { "n_o.png" }, {} }
+  )
+end
+-- ... and one that agrees in size and times, too: the paths tell them apart, unless a file has a second name
+for _, links in ipairs({ 1, 2 }) do
+  local uv = vim.uv or vim.loop
+  local real = uv.fs_stat
+  local dir, at = "o-twin" .. links, { sec = 1, nsec = 0 }
+  uv.fs_stat = function(path, ...)
+    local s = real(path, ...)
+    if type(s) == "table" and s.type == "file" and path:match("t_w%.png$") then
+      s.ino, s.size, s.nlink = 2 ^ 60, 3, links
+      s.mtime, s.birthtime, s.ctime = at, at, at
+    end
+    return s
+  end
+  t.put(dir .. "/.luarc.json", { "{}" })
+  t.put(dir .. "/assets/t_w.png", { "PNG" })
+  t.put(dir .. "/other/t_w.png", { "PNG" })
+  t.put(dir .. "/doc.md", { "![a](<assets/t_w.png>)" })
+  t.put(dir .. "/o.md", { "![x](other/t\\_w.png)" })
+  local found = classify(dir .. "/doc.md")
+  uv.fs_stat = real
+  if links == 1 then
+    t.eq("a twin under the number: offered", offered_and_kept(found), { { "t_w.png" }, {} })
+  else
+    t.eq(
+      "... with a second name it cannot be told: kept",
+      offered_and_kept(found),
+      { {}, { "t_w.png" } }
+    )
+  end
 end
 t.eq(
   "an escaped link to the asset: linked",
