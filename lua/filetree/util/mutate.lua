@@ -28,6 +28,9 @@ local release = require("filetree.util.release")
 
 local M = {}
 
+---How `M.move` starts its message when the copy arrived and the source would not go.
+M.SOURCE_STAYS = "copied, but the source could not be removed and is still there: "
+
 ---Move `src` to `dst`.
 ---@param src string
 ---@param dst string
@@ -45,7 +48,7 @@ function M.move(src, dst)
     if vim.fn.rename(src, dst) == 0 then
       if vim.uv.fs_lstat(src) then
         -- the copy stays as it is: the source is whole, and nothing is removed on a guess
-        err = "copied, but the source could not be removed and is still there: " .. src
+        err = M.SOURCE_STAYS .. src
         require("filetree.util.changed").emit("copy", src, dst)
       else
         ok, err = true, nil

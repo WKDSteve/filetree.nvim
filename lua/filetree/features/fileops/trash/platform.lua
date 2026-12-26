@@ -446,9 +446,26 @@ end
 
 -- ── Linux ─────────────────────────────────────────────────────────────────────
 
+---The answer for a path that `gio` and `trash-put` must not get: they move a folder with a mount below it like any
+---other, and emptying the trash then removes what is mounted. The built-in trash asks the same (`xdg.put`).
+---@param path string
+---@return TrashResult?
+local function refused_for_mount(path)
+  local why = require("filetree.features.fileops.trash.xdg").mounted(path)
+  if why then return { ok = false, err = "not moved to the trash: " .. why } end
+end
+
 ---@param path string
 ---@param cb fun(result: TrashResult)
 local function trash_linux(path, cb)
+  if vim.fn.executable("gio") == 1 or vim.fn.executable("trash-put") == 1 then
+    local refused = refused_for_mount(path)
+    if refused then
+      return vim.schedule(function()
+        cb(refused)
+      end)
+    end
+  end
   -- Prefer gio (most widely available on modern desktops)
   if vim.fn.executable("gio") == 1 then
     run({ "gio", "trash", path }, "gio trash failed", cb)
@@ -495,10 +512,11 @@ end
 ---@param paths string[]
 ---@param cb fun(results: TrashResult[])  one result per input path, same order.
 local function run_linux_batch(paths, cb)
+  local refused, sent = {}, {}
   local function finish(err_msg)
     local results = {}
     for i, p in ipairs(paths) do
-      results[i] = path_exists(p) and { ok = false, err = err_msg } or { ok = true }
+      results[i] = refused[i] or (path_exists(p) and { ok = false, err = err_msg } or { ok = true })
     end
     cb(results)
   end
@@ -511,9 +529,12 @@ local function run_linux_batch(paths, cb)
   end
 
   if argv then
-    for _, p in ipairs(paths) do
-      argv[#argv + 1] = p
+    for i, p in ipairs(paths) do
+      refused[i] = refused_for_mount(p)
+      if not refused[i] then sent[#sent + 1] = p end
     end
+    if #sent == 0 then return vim.schedule(finish) end
+    vim.list_extend(argv, sent)
     run(argv, err_msg, function(result)
       finish(result.err)
     end)

@@ -195,12 +195,12 @@ end
 ---The list of what is mounted where, as Linux has it. A spec points it at a list of its own.
 M.MOUNTINFO = "/proc/self/mountinfo"
 
----The mount points of `M.MOUNTINFO`; none where there is no such list (not Linux, no /proc). The fifth field of a line
+---The mount points of `M.MOUNTINFO`; nil where there is no such list (not Linux, no /proc). The fifth field of a line
 ---is the point, with a blank, a tab, a newline and a backslash written as `\ooo` (octal).
----@return string[]
+---@return string[]?
 local function mount_points()
   local fd = io.open(M.MOUNTINFO, "rb")
-  if not fd then return {} end
+  if not fd then return nil end
   local text = fd:read("*a") or ""
   fd:close()
   local points = {}
@@ -215,6 +215,47 @@ local function mount_points()
   return points
 end
 
+---`path` in a message: one line, whatever its name holds.
+---@param path string
+---@return string
+local function shown(path)
+  return (path:gsub("%c", "?"))
+end
+
+---The same question where there is no list of mounts (macOS, Windows): every folder in the tree of `path` has to lie on
+---the device of the folder that holds `path`. A Windows volume mounted into a folder looks like a folder, and only its
+---device tells. A part that cannot be looked at is a refusal. Links are not followed: a delete removes them themselves.
+---@param path string  Absolute, not a link.
+---@return string? why
+local function other_device(path)
+  local stat = uv.fs_lstat(path)
+  local parent = uv.fs_stat(vim.fs.dirname(path))
+  if not stat or not parent then return "it cannot be looked at" end
+  if stat.dev ~= parent.dev then return "it is a mount point" end
+  local folders = stat.type == "directory" and { path } or {}
+  while #folders > 0 do
+    local folder = table.remove(folders)
+    local scan, scan_err = uv.fs_scandir(folder)
+    if not scan then return "not all of it can be read (" .. shown(tostring(scan_err)) .. ")" end
+    while true do
+      local name, kind = uv.fs_scandir_next(scan)
+      if not name then break end
+      -- what a scan calls a link may be a mounted volume: `fs_lstat` decides
+      if kind ~= "file" then
+        local child = (folder:gsub("/$", "")) .. "/" .. name
+        local found, err = uv.fs_lstat(child)
+        if not found then return "not all of it can be read (" .. shown(tostring(err)) .. ")" end
+        if found.type == "directory" then
+          if found.dev ~= stat.dev then
+            return "a file system is mounted below it (" .. shown(child) .. ")"
+          end
+          folders[#folders + 1] = child
+        end
+      end
+    end
+  end
+end
+
 ---Why `path` must stay for what is mounted: a rename takes a mount below a folder along, and emptying the trash then
 ---removes what is on the mounted file system; a delete for good goes into it at once. Asked by `put`, by `recycle` for
 ---what `U` replaces, and before anything is deleted for good.
@@ -227,10 +268,12 @@ function M.mounted(path)
   -- the list has real paths
   -- with a slash at the end a link is followed, by a delete as well
   local item = path:find("./$") and uv.fs_realpath(path) or resolved(path, true)
-  for _, point in ipairs(mount_points()) do
+  local points = mount_points()
+  if not points then return other_device(item) end
+  for _, point in ipairs(points) do
     if point == item then return "it is a mount point" end
     if vim.startswith(point, item .. "/") then
-      return "a file system is mounted below it (" .. (point:gsub("%c", "?")) .. ")"
+      return "a file system is mounted below it (" .. shown(point) .. ")"
     end
   end
 end

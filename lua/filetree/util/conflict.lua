@@ -13,6 +13,7 @@
 -- The same retry on a Windows sharing lock as `util.mutate`, without its `FiletreeChanged` event: the
 -- entry set aside is nothing a view should hear of.
 local fsops = require("lib.nvim.cross.fs.mutate")
+local mutate = require("filetree.util.mutate")
 local release = require("filetree.util.release")
 
 local M = {}
@@ -42,7 +43,7 @@ function M.remove_existing(path)
 end
 
 ---Why what lies at `dst` must not be replaced: the old entry is deleted recursively in the end, which goes on into
----a mounted file system. The check of the trash (`xdg.mounted`): Linux only, and a link is only a link.
+---a mounted file system. The check of the trash (`xdg.mounted`); a link is only a link.
 ---@param dst string
 ---@return string? err
 local function mounted(dst)
@@ -94,6 +95,10 @@ function M.replace(dst, write, src)
     end
     if not back then
       err = ("%s; the old version is at %s (%s)"):format(err, aside, tostring(back_err))
+    elseif vim.startswith(err or "", mutate.SOURCE_STAYS) then
+      -- the copy is gone again, so "copied" would be wrong by now
+      err = "nothing was moved, the source could not be removed and the target is as it was: "
+        .. src
     end
   end
   for _, resume in ipairs(resumes) do

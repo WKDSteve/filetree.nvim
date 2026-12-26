@@ -74,6 +74,9 @@ end
 ---@return boolean ok
 ---@return string? err
 local function move_mac(path)
+  -- emptying the trash later removes what a mounted volume holds
+  local mounted = xdg.mounted(path)
+  if mounted then return false, mounted end
   local dir, name = mac_trash(), vim.fs.basename(path)
   local file, n = dir .. "/" .. name, 1
   while uv.fs_lstat(file) do

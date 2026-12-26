@@ -106,6 +106,7 @@ Everything CI runs, plus the manual pass it cannot.
 | [`top_level_autocmds_spec.lua`](top_level_autocmds_spec.lua) | unit: the top-level `autocmds` table on both — no autocommand of a switched-off feature is left, `autocmds_enabled` wins, unknown names, a second `setup()` |
 | [`install_manifest_spec.lua`](install_manifest_spec.lua) | unit: the `trash-put` entry of `docs/install.json` against the trash code (Linux only, the XDG trash without a tool) |
 | [`trash_xdg_fallback_spec.lua`](trash_xdg_fallback_spec.lua) | unit: the Linux trash without `gio` and `trash-put`, on a real file system: files, folders, links and odd names go and come back with `U`; on every failure (another file system, permissions, no record, the trash itself, a mount point or a mount below, from a list of the spec) the item stays with its content and it is said; `HOME` and `XDG_DATA_HOME` are folders of the spec (Linux) |
+| [`mount_guard_spec.lua`](mount_guard_spec.lua) | unit: without a list of mounts (macOS, Windows) nothing is deleted or moved that reaches into another device (devices stubbed), links are not walked into, `gio` gets no folder with a mount |
 
 ## Running
 

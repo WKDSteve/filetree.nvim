@@ -32,8 +32,9 @@ instead of it silently vanishing), or **Cancel** (aborts the whole paste,
 nothing is touched). No conflicts means no prompt — pasting into an empty
 or non-colliding directory behaves exactly as before.
 
-On Linux "Overwrite" leaves alone a target that is a mount point or has something
-mounted below it (`/proc/self/mountinfo`), since the replaced item is deleted:
+"Overwrite" leaves alone a target that is a mount point or has something mounted
+below it, since the replaced item is deleted (how that is told: see
+[what is mounted](#what-is-mounted)):
 nothing is deleted or moved, the source stays, and a message says why. This holds
 for a move (`M`) as well. A link to a mount point is replaced, it is only the
 link.
@@ -246,9 +247,9 @@ is one rename: the item goes whole or stays where it is, and a message says why.
 It is never copied and never deleted. It stays, among others, when it is on
 another file system than that trash (a trash on that drive needs `gio` or
 `trash-put`), when it is the trash, lies in it or holds it, and when it is a
-mount point or something is mounted below it (by `/proc/self/mountinfo`;
-emptying the trash would remove what is on that file system). A link to a mount
-point goes, it is only the link.
+mount point or something is mounted below it (emptying the trash would remove
+what is on that file system; the same is asked before `gio` and `trash-put`). A
+link to a mount point goes, it is only the link.
 
 `U` brings an item back the same way on Linux, also where `gio` could not: with
 one rename. When something lies at the old place nothing is overwritten, and when
@@ -330,16 +331,23 @@ restored item. When the restore fails, it goes back to its place.
 
 It only goes to the trash when that is sure to keep it; otherwise it stays
 beside the restored item, and a message names it. It stays on another file system
-than the trash (Linux, macOS), on Linux when it is a mount point or something is
-mounted below it, and on Windows when it is a folder or a symlink,
+than the trash (Linux, macOS), when it is a mount point or something is mounted
+below it, and on Windows when it is a folder or a symlink,
 or lies on a drive without a Recycle Bin (a network drive, many USB sticks).
 Only `mode = "permanent"` deletes it for good, once the item is back. The
 question says what will happen.
 
-On Linux nothing is deleted for good that is a mount point or has something
-mounted below it (`/proc/self/mountinfo`): the delete would go on into that file
-system. That holds for `d` and for what `U` replaces; a link to a mount point is
-removed, it is only the link.
+Nothing is deleted for good that is a mount point or has something mounted below
+it: the delete would go on into that file system. That holds for `d` and for what
+`U` replaces; a link to a mount point is removed, it is only the link.
+
+#### What is mounted
+
+Linux has a list of it (`/proc/self/mountinfo`). Without one (macOS, Windows) the
+folders of the tree are walked first, without following links: a folder on
+another device than the one that holds the tree counts as mounted (a Windows
+volume mounted into a folder, a disk image below a macOS folder), and a folder
+that cannot be read is a refusal too.
 
 Set `features.trash.mode` to `"permanent"` to skip the OS
 trash and delete for good instead — no shell, same libuv/Vim-builtin
