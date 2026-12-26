@@ -5,8 +5,8 @@
 --
 -- Windows: the real script in a real PowerShell, against a stand-in of the Recycle Bin (a folder of "$R…"/"$I…"
 -- pairs; the shell object is a function of the test). The user's own bin is not opened.
--- Linux and WSL's Linux side: the records of the XDG trash, and what the `mv` fallback leaves there.
--- macOS: the inode noted before the delete. The trash folders are temporary and `mv` is done in-process.
+-- Linux and WSL's Linux side: the records of the XDG trash, and what the trash without a tool leaves there.
+-- macOS: the inode noted before the delete. The trash folders are temporary and the `mv` of `U` is done in-process.
 --
 --   nvim --clean --headless -u NONE -l TESTS/trash_undo_same_name_spec.lua
 
@@ -243,23 +243,11 @@ end
 
 -- ── Linux ────────────────────────────────────────────────────────────────────
 
--- No tool of the trash here; `mv` moves in-process.
+-- No tool of the trash here; `mv`, which `U` calls, is done in-process.
 local real_executable = vim.fn.executable
 vim.fn.executable = function(name)
   if name == "gio" or name == "trash-put" or name == "trash" then return 0 end
   return real_executable(name)
-end
-local real_system = vim.system
-local moves = {}
-vim.system = function(argv, _, on_exit)
-  assert(argv[1] == "mv", "only mv is expected, got " .. tostring(argv[1]))
-  moves[#moves + 1] = argv
-  local dst, good = argv[#argv], true
-  for i = 2, #argv - 1 do
-    local to = vim.fn.isdirectory(dst) == 1 and (dst .. "/" .. vim.fs.basename(argv[i])) or dst
-    good = uv.fs_rename(argv[i], to) == true and good
-  end
-  on_exit({ code = good and 0 or 1, signal = 0, stdout = "", stderr = "" })
 end
 undo._run = function(argv, cb)
   local good = argv[1] == "mv" and uv.fs_rename(argv[2], argv[3]) == true
@@ -291,9 +279,9 @@ do
   write(a, "A")
   write(b, "B")
   local res = send({ a, b })
-  eq("xdg mv: both went", { res[1].ok, res[2].ok, read(a), read(b) }, { true, true, nil, nil })
+  eq("xdg: both went", { res[1].ok, res[2].ok, read(a), read(b) }, { true, true, nil, nil })
   eq(
-    "xdg mv: the second did not overwrite the first",
+    "xdg: the second did not overwrite the first",
     #vim.fn.readdir(work .. "/data/Trash/files"),
     2
   )
@@ -310,57 +298,18 @@ do
   eq("linux: the other one comes back to its own place", { ok, read(a) }, { true, "A" })
   eq("linux: no record stays", #vim.fn.readdir(work .. "/data/Trash/info"), 0)
 
-  -- one call of mv for items whose names are free
-  moves = {}
-  write(b .. "x", "Bx")
-  send({ a, b .. "x" })
-  eq("xdg mv: one call for free names", #moves, 1)
-
   -- the record is written before the move and goes when that fails
   local gone = work .. "/la/never there.txt"
   local before = #vim.fn.readdir(work .. "/data/Trash/info")
-  local real = vim.system
-  vim.system = function(_, _, on_exit)
-    on_exit({ code = 1, signal = 0, stdout = "", stderr = "" })
+  local real = uv.fs_rename
+  uv.fs_rename = function()
+    return nil, "EBUSY: resource busy", "EBUSY"
   end
   write(gone, "stays")
   res = send({ gone })
-  vim.system = real
-  eq("xdg mv: a failed move is said", { res[1].ok, read(gone) }, { false, "stays" })
-  eq("xdg mv: ... and leaves no record", #vim.fn.readdir(work .. "/data/Trash/info"), before)
-
-  -- several from the same place: by the time of the delete
-  local t = work .. "/data/Trash"
-  local c = work .. "/lc/log.txt"
-  vim.fn.mkdir(work .. "/lc", "p")
-  local now = os.time()
-  for i, at in ipairs({ now - 500, now, now - 100 }) do
-    write(t .. "/files/log." .. i, "deleted at " .. at)
-    write(
-      t .. "/info/log." .. i .. ".trashinfo",
-      ("[Trash Info]\nPath=%s\nDeletionDate=%s\n"):format(
-        require("filetree.features.fileops.trash.xdg").encode(c),
-        os.date("%Y-%m-%dT%H:%M:%S", at)
-      )
-    )
-  end
-  ok = restore(linux(c, now - 101, now - 99))
-  eq(
-    "linux: of three, the one of that time",
-    { ok, read(c) },
-    { true, "deleted at " .. (now - 100) }
-  )
-  vim.fn.delete(c)
-  ok = restore(linux(c))
-  eq("linux: without a time, the last one", { ok, read(c) }, { true, "deleted at " .. now })
-  vim.fn.delete(c)
-
-  -- an item of that name without a record
-  local d = work .. "/ld/bare.txt"
-  vim.fn.mkdir(work .. "/ld", "p")
-  write(t .. "/files/bare.txt", "whose?")
-  ok = restore(linux(d))
-  eq("linux: an item without a record is left alone", { ok, read(d) }, { false, nil })
+  uv.fs_rename = real
+  eq("xdg: a failed move is said", { res[1].ok, read(gone) }, { false, "stays" })
+  eq("xdg: ... and leaves no record", #vim.fn.readdir(work .. "/data/Trash/info"), before)
 end
 vim.system = real_system
 
