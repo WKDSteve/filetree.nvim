@@ -48,6 +48,8 @@ end
 ---@field till          integer? Epoch second it was reported done.
 ---@field dev           integer? Device of the item before the delete.
 ---@field ino           integer? Its inode: a move within a file system keeps it.
+---@field real_parent   string?  Its folder with every link resolved, before the delete.
+---@field made_folder   string?  The folder the last restore had to make again for it.
 ---@field refs_undo_id  integer? Undo token of the `REF!` rewrite this delete triggered (see `M.attach_refs`).
 ---@field refs_count    integer? How many references that rewrite touched.
 ---@field group         integer? Shared by the items deleted together (a document and its assets).
@@ -76,6 +78,7 @@ local _pending = {}
 ---@field since integer
 ---@field dev integer?
 ---@field ino integer?
+---@field real_parent string?
 
 local _last_group = 0
 ---Per group, what of it was deleted for good: there is no entry for that, the restore of the rest names it.
@@ -111,8 +114,15 @@ end
 ---@param path string
 ---@return Filetree.TrashUndo.Before
 function M.before(path)
-  local stat = (vim.uv or vim.loop).fs_lstat(path)
-  return { since = os.time(), dev = stat and stat.dev, ino = stat and stat.ino }
+  local uv = vim.uv or vim.loop
+  local stat = uv.fs_lstat(path)
+  local real_parent = uv.fs_realpath(vim.fs.dirname((path:gsub("(.)[/\\]+$", "%1"))))
+  return {
+    since = os.time(),
+    dev = stat and stat.dev,
+    ino = stat and stat.ino,
+    real_parent = real_parent,
+  }
 end
 
 ---@param original_path string
@@ -128,6 +138,7 @@ local function new_entry(original_path, before)
     till = os.time(),
     dev = before and before.dev,
     ino = before and before.ino,
+    real_parent = before and before.real_parent,
   }
 end
 
@@ -319,6 +330,85 @@ end
 ---@return TrashEntry?
 function M.last()
   return _history[1]
+end
+
+-- ── The folder it goes back to ───────────────────────────────────────────────
+
+---@param path string
+---@return string
+local function comparable(path)
+  path = vim.fs.normalize(path, { expand_env = false })
+  return vim.fn.has("win32") == 1 and path:lower() or path
+end
+
+---What is left of the way back to the entry's item. `missing` are the folders that are gone, outermost first;
+---`problem` says why it must not be taken: a part of it is a file now, or a symbolic link that was not on it
+---when the item was deleted.
+---@param entry TrashEntry
+---@return string? problem
+---@return string[] missing
+local function way_back(entry)
+  local uv = vim.uv or vim.loop
+  local dir = vim.fs.dirname((entry.original_path:gsub("(.)[/\\]+$", "%1")))
+  local missing = {} ---@type string[]
+  local stat
+  while true do
+    local found, _, code = uv.fs_lstat(dir)
+    if found then
+      stat = found
+      break
+    end
+    local up = vim.fs.dirname(dir)
+    -- anything else (no permission, a loop): the restore itself says what is wrong
+    if (code ~= "ENOENT" and code ~= "ENOTDIR") or up == dir then return nil, {} end
+    table.insert(missing, 1, dir)
+    dir = up
+  end
+  if stat.type ~= "directory" and stat.type ~= "link" then
+    return dir .. " is a file now", missing
+  end
+  local elsewhere = dir
+    .. " is, or lies behind, a symbolic link that was not there when the item was deleted"
+  local real = uv.fs_realpath(dir)
+  local target = real and uv.fs_stat(real)
+  if not real or not target or target.type ~= "directory" then
+    return dir .. " is a symbolic link that leads to no folder now", missing
+  end
+  if entry.real_parent then
+    local would_be = { (real:gsub("[/\\]+$", "")) }
+    for _, folder in ipairs(missing) do
+      would_be[#would_be + 1] = vim.fs.basename(folder)
+    end
+    if comparable(table.concat(would_be, "/")) ~= comparable(entry.real_parent) then
+      return elsewhere, missing
+    end
+  elseif stat.type == "link" and #missing > 0 then
+    return elsewhere, missing
+  end
+  return nil, missing
+end
+
+---Make the folders, outermost first. `undo_it` takes away again what was made, as far as it is still empty.
+---@param folders string[]
+---@return string? why
+---@return fun() undo_it
+local function make_folders(folders)
+  local uv = vim.uv or vim.loop
+  local made = {} ---@type string[]
+  local function undo_it()
+    for i = #made, 1, -1 do
+      uv.fs_rmdir(made[i])
+    end
+  end
+  for _, folder in ipairs(folders) do
+    local ok, why = uv.fs_mkdir(folder, 511) -- 0777, less the umask
+    if not ok then
+      undo_it()
+      return "cannot make the folder again: " .. tostring(why), undo_it
+    end
+    made[#made + 1] = folder
+  end
+  return nil, undo_it
 end
 
 -- ── Platform restore ──────────────────────────────────────────────────────────
@@ -734,6 +824,13 @@ local function restore_group(group, ctx, done)
       end
     end
     local lost = _lost[group]
+    local made, seen = {}, {} ---@type string[], table<string, true>
+    for _, e in ipairs(restored) do
+      if e.made_folder and not seen[e.made_folder] then
+        seen[e.made_folder] = true
+        made[#made + 1] = e.made_folder
+      end
+    end
     local msg
     if #left > 0 then
       msg = ("Restored %d of %d, open: %s. Still in the trash history"):format(
@@ -748,6 +845,7 @@ local function restore_group(group, ctx, done)
       if #back > SHOWN then names = ("%s and %d more"):format(names, #back - SHOWN) end
       msg = ("Restored %d items deleted together: %s"):format(#back, names)
     end
+    if #made > 0 then msg = ("%s. Gone and made again: %s"):format(msg, labels(made)) end
     if lost then
       msg = ("%s. Deleted for good, cannot be brought back: %s"):format(msg, labels(lost))
     end
@@ -802,7 +900,8 @@ local function restore_group(group, ctx, done)
   end
 
   local taken = vim.tbl_filter(function(e)
-    return conflict.exists(e.original_path)
+    -- one whose way back is refused is not asked about: nothing would be done with the answer
+    return not way_back(e) and conflict.exists(e.original_path)
   end, members)
   local taken_places = vim.tbl_map(function(e)
     return e.original_path
@@ -967,7 +1066,7 @@ function M.restore_last(cb)
         outcome(false, tostring(raised))
       end
     end
-    if not conflict.exists(entry.original_path) then return attempt() end
+    if way_back(entry) or not conflict.exists(entry.original_path) then return attempt() end
     guarded(ask_replace, entry, newest({ entry.original_path }), function(accepted, skip)
       if skip then
         skipped[entry.original_path] = true
@@ -1095,15 +1194,26 @@ end
 ---@param entry TrashEntry
 ---@param done fun(ok: boolean, err: string?)
 local function bring_back(entry, written)
-  local function done(ok, err, troubled)
-    if troubled then _troubled[entry] = true end
-    written(ok, err)
-  end
+  local problem, missing = way_back(entry)
+  if problem then return written(false, "Could not restore — " .. problem) end
   local plat = entry.platform
   local wsl_linux_side = plat == "wsl"
     and not require("filetree.features.fileops.trash.platform").wsl_windows_side(
       entry.original_path
     )
+  -- the Recycle Bin restore makes a missing folder itself, on a drive that may not be seen from here
+  local by_windows = plat == "windows" or (plat == "wsl" and not wsl_linux_side)
+  local no_folder, take_away = make_folders(by_windows and {} or missing)
+  if no_folder then return written(false, "Could not restore — " .. no_folder) end
+  local function done(ok, err, troubled)
+    if troubled then _troubled[entry] = true end
+    if not ok then
+      take_away()
+    elseif #missing > 0 then
+      entry.made_folder = missing[#missing]
+    end
+    written(ok, err)
+  end
   if plat == "windows" then
     local since, till = window(entry)
     restore_windows(entry.original_path, spellings(entry.original_path), since, till, done)
@@ -1240,9 +1350,17 @@ end
 ---@param quiet? boolean  Say nothing about the outcome: the caller reports it with others.
 function M.restore(entry, cb, replace, quiet)
   _troubled[entry] = nil
+  entry.made_folder = nil
   local function done(ok, err)
     if ok then
-      if not quiet then notify.info("Restored: " .. entry.original_path) end
+      if not quiet then
+        local made = entry.made_folder
+        notify.info(
+          "Restored: "
+            .. entry.original_path
+            .. (made and (" (the folder " .. made .. " was gone and was made again)") or "")
+        )
+      end
       -- Only once the file is actually back: reference cleanup follows the file,
       -- never the other way round (a failed restore must not un-break links to
       -- something that is still deleted).
@@ -1253,6 +1371,8 @@ function M.restore(entry, cb, replace, quiet)
     end
     answer(cb, ok, err, entry)
   end
+  local problem = way_back(entry)
+  if problem then return done(false, "Could not restore — " .. problem) end
   if replace and conflict.exists(entry.original_path) and not permanent() then
     return swap(entry, done)
   end
