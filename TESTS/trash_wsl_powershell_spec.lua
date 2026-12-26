@@ -110,8 +110,8 @@ eq(
 
 -- A file of the Linux file system reaches Windows as a wsl.localhost network path, which has no
 -- recycle bin: "send to recycle bin" deleted it for good. It goes to the Linux trash instead (here
--- neither gio nor trash-put, so the XDG `mv`), and Windows is not asked at all.
-on_path = { mv = true }
+-- neither gio nor trash-put, so the built-in XDG trash), and Windows is not asked at all.
+on_path = {}
 started = {}
 local real_exec2 = vim.fn.executable
 ---@diagnostic disable-next-line: duplicate-set-field
@@ -119,16 +119,23 @@ vim.fn.executable = function(name)
   if name == "gio" or name == "trash-put" then return 0 end
   return real_exec2(name)
 end
--- the record of the item goes to a trash of the test, not to the user's
+-- the item and the trash are the test's, never the user's
 local real_data = vim.env.XDG_DATA_HOME
-vim.env.XDG_DATA_HOME = vim.fn.tempname()
-res = send("/home/x/note.txt")
-vim.fn.delete(vim.env.XDG_DATA_HOME, "rf")
+local work = vim.fs.normalize(vim.fn.tempname())
+vim.fn.mkdir(work, "p")
+vim.env.XDG_DATA_HOME = work .. "/data"
+vim.fn.writefile({ "x" }, work .. "/note.txt")
+res = send(work .. "/note.txt")
+eq("linux side: the delete answers", res and res.ok, true)
+eq("linux side: no program is started", #started, 0)
+eq(
+  "linux side: the file is in the XDG trash",
+  vim.fn.filereadable(work .. "/data/Trash/files/note.txt"),
+  1
+)
+vim.fn.delete(work, "rf")
 vim.env.XDG_DATA_HOME = real_data
 vim.fn.executable = real_exec2
-eq("linux side: the delete answers", res ~= nil, true)
-eq("linux side: no wslpath, no PowerShell", started[1], "mv")
-eq("linux side: one program only", #started, 1)
 eq("windows side: /mnt/c is the Windows drive", platform.wsl_windows_side("/mnt/c/x"), true)
 eq("windows side: /mnt/wsl is not", platform.wsl_windows_side("/mnt/wsl/x"), false)
 eq("windows side: the home is not", platform.wsl_windows_side("/home/x"), false)

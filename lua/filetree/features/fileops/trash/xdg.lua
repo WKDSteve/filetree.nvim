@@ -154,7 +154,8 @@ function M.reserve(path)
         local closed, close_err = uv.fs_close(fd)
         if written == #text and closed then return { stem = stem, file = file, info = info } end
         uv.fs_unlink(info)
-        return nil, "could not write " .. info .. ": " .. tostring(write_err or close_err or "cut short")
+        return nil,
+          "could not write " .. info .. ": " .. tostring(write_err or close_err or "cut short")
       end
       err = why
       if code ~= "EEXIST" then break end

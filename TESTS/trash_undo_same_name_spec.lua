@@ -280,11 +280,7 @@ do
   write(b, "B")
   local res = send({ a, b })
   eq("xdg: both went", { res[1].ok, res[2].ok, read(a), read(b) }, { true, true, nil, nil })
-  eq(
-    "xdg: the second did not overwrite the first",
-    #vim.fn.readdir(work .. "/data/Trash/files"),
-    2
-  )
+  eq("xdg: the second did not overwrite the first", #vim.fn.readdir(work .. "/data/Trash/files"), 2)
   local ok = restore(linux(b))
   eq("linux: the file of that folder", { ok, read(b), read(a) }, { true, "B", nil })
   ok = restore(linux(b))
@@ -311,7 +307,6 @@ do
   eq("xdg: a failed move is said", { res[1].ok, read(gone) }, { false, "stays" })
   eq("xdg: ... and leaves no record", #vim.fn.readdir(work .. "/data/Trash/info"), before)
 end
-vim.system = real_system
 
 -- ── macOS ────────────────────────────────────────────────────────────────────
 
