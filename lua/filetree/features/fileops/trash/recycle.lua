@@ -8,6 +8,7 @@
 ---
 ---   * Linux and macOS: moved into the trash in-process, with one rename. That either puts it there whole or fails;
 ---     it fails on another file system than the trash, too.
+---     On Linux a mount point, and a folder with one below it, stay as well (`xdg.mounted`).
 ---   * Windows: only a file, and only with a second hard link beside it while the program runs. A move into the bin
 ---     keeps both links; after a delete the one beside becomes the file again (`trash.guard`). A folder and a symlink
 ---     have no such safety, so they are left alone; so is everything on a network drive, and on a Windows drive seen
@@ -60,6 +61,8 @@ end
 ---@return boolean ok
 ---@return string? err
 local function move_xdg(path)
+  local mounted = xdg.mounted(path)
+  if mounted then return false, mounted end
   local item, why = xdg.reserve(path)
   if not item then return false, "no trash record: " .. tostring(why) end
   local ok, err = uv.fs_rename(path, item.file)

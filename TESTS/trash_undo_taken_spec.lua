@@ -383,6 +383,97 @@ t.eq("a network path has no trash", recycle.possible("//server/share/x"), false)
 system = "wsl"
 t.eq("nor a Windows drive seen from WSL", recycle.possible("/mnt/c/x"), false)
 
+-- ── Linux: something is mounted in what lies there ────────────────────────────
+system, mode = "linux", nil
+if vim.uv.os_uname().sysname ~= "Linux" then
+  print("n/a  mount points are read from /proc/self/mountinfo, which is Linux")
+else
+  local real_list, list = xdg.MOUNTINFO, t.path("mountinfo")
+  xdg.MOUNTINFO = list
+  ---`points` as /proc/self/mountinfo lists them, a blank and the like written in octal.
+  local function mounted(points)
+    local lines = {}
+    for i, point in ipairs(points) do
+      local escaped = point:gsub("[ \t\n\\]", function(c)
+        return ("\\%03o"):format(c:byte())
+      end)
+      lines[i] = ("%d 1 0:%d / %s rw - tmpfs tmpfs rw"):format(30 + i, i, escaped)
+    end
+    vim.fn.writefile(lines, list)
+  end
+  local function records()
+    return {
+      #vim.fn.readdir(t.path("data/Trash/files")),
+      #vim.fn.readdir(t.path("data/Trash/info")),
+    }
+  end
+
+  -- the list has the name the folder has once it is set aside: it is written while the restore runs
+  for _, case in ipairs({
+    { "a mount below it", "/inner", "mounted below it" },
+    { "a mount point", "", "it is a mount point" },
+  }) do
+    local name, below, says = case[1], case[2], case[3]
+    mounted({})
+    taken(kinds[2])
+    after_mv = function()
+      mounted({ aside() .. below })
+    end
+    t.eq(name .. ": the deleted one is restored", { press(), what(NOTE) }, { true, "file: OLD" })
+    t.eq("... what lay there stays beside, with all in it", what(aside()), "folder: inner")
+    t.eq("... and it is said why, and where it is", { t.heard(says), t.heard(aside()) }, {
+      true,
+      true,
+    })
+    t.eq("... nothing of it is in the trash, no undo entry", { records(), #undo.history() }, {
+      { 0, 0 },
+      0,
+    })
+
+    -- the restore fails: the folder is back in its place, and `U` can be pressed again
+    mounted({})
+    taken(kinds[2])
+    mv_fails = true
+    after_mv = function()
+      mounted({ aside() .. below })
+    end
+    t.eq(name .. ", the restore fails", { press(), what(NOTE) }, { false, "folder: inner" })
+    t.eq("... the deleted one is whole in the trash, the next to undo", {
+      t.cat("data/Trash/files/note.md"),
+      #undo.history(),
+    }, { "OLD", 1 })
+    mv_fails = false
+    t.eq("... U again: restored", { press(), what(NOTE), what(aside()) }, {
+      true,
+      "file: OLD",
+      "folder: inner",
+    })
+    after_mv = nil
+  end
+
+  -- a mount point cannot be renamed, so it cannot be set aside: nothing is started
+  mounted({ NOTE })
+  taken(kinds[2])
+  local rename_of = vim.uv.fs_rename
+  vim.uv.fs_rename = function(from, to, ...)
+    if from == NOTE then return nil, "EBUSY: resource busy or locked", "EBUSY" end
+    return rename_of(from, to, ...)
+  end
+  t.eq("a mount point that stays put: not restored", { press(), what(NOTE) }, {
+    false,
+    "folder: inner",
+  })
+  t.eq("... said", t.heard("could not clear the place: EBUSY"), true)
+  t.eq("... the deleted one is in the trash, the next to undo", {
+    t.cat("data/Trash/files/note.md"),
+    #undo.history(),
+  }, { "OLD", 1 })
+  vim.uv.fs_rename = rename_of
+  mounted({})
+  t.eq("... unmounted, U again: restored", { press(), what(NOTE) }, { true, "file: OLD" })
+  xdg.MOUNTINFO = real_list
+end
+
 -- ── macOS ─────────────────────────────────────────────────────────────────────
 system = "mac"
 local home = vim.env.HOME
