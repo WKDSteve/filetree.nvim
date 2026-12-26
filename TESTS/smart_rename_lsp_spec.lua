@@ -139,6 +139,12 @@ t.eq("a file that came to lie there meanwhile stays", t.cat("n3.ts"), "THEIRS")
 t.eq("... and so does the one to be renamed", there("n2.ts"), true)
 t.answer = "Overwrite"
 rename("n2.ts", "n3.ts")
+t.eq("written to after Overwrite was chosen, it stays as well", there("n2.ts"), true)
+silent.request = function(_, _, _, handler)
+  handler(nil, nil)
+  return true
+end
+rename("n2.ts", "n3.ts")
 t.eq("with Overwrite it is replaced", vim.uv.fs_stat(t.path("n2.ts")), nil)
 
 -- ── an edit that cannot be applied ────────────────────────────────────────────
