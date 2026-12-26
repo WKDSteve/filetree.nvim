@@ -16,7 +16,9 @@ built-in adapter implements it (netrw only in its thin listing); a line it
 cannot resolve gets no decoration rather than a misplaced one.
 
 **Refreshes on:** a tree buffer opening, `BufWritePost` (any buffer),
-`FocusGained`, `User FiletreeFsChanged` (own tree: files came or went on disk),
+`FocusGained`,
+`User ReplacerDone` (a replacer.nvim run that wrote files),
+`User FiletreeFsChanged` (own tree: files came or went on disk),
 and — optionally, no dependency either way —
 [gitsuite.nvim](https://github.com/WKDSteve/gitsuite.nvim)'s `User
 GitsuiteBranchSwitched`/`GitsuiteConflictsResolved` events, so a branch
