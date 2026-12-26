@@ -8,6 +8,7 @@
 ---   conflict.replace_async(p, write, done)              -- the same, `write` answers by callback
 ---   conflict.landed()                                   -- what one batch wrote itself
 ---   conflict.remove_existing(p)                         -- delete for good
+---   conflict.unchanged(p, conflict.identity(p))         -- still what a question was about?
 ---   conflict.unique_name(dir, "a.txt", claimed, false)  -- for "Keep both"
 
 -- The same retry on a Windows sharing lock as `util.mutate`, without its `FiletreeChanged` event: the
@@ -31,6 +32,30 @@ local M = {}
 function M.exists(path)
   if vim.fn.filereadable(path) == 1 or vim.fn.isdirectory(path) == 1 then return true end
   return (vim.uv or vim.loop).fs_lstat(path) ~= nil
+end
+
+---What lies at `path`, to be compared later: something else may take its place while a question is open.
+---@param path string
+---@return { type: string, dev: integer, ino: integer, birthtime: table?, size: integer?, mtime: table?, ctime: table? }?
+function M.identity(path)
+  local stat = (vim.uv or vim.loop).fs_lstat(path)
+  if not stat then return nil end
+  -- the times too: two files can read under one number (`file_id`), and this decides what is deleted for good
+  local id = { type = stat.type, dev = stat.dev, ino = stat.ino, birthtime = stat.birthtime }
+  if stat.type ~= "directory" then
+    id.size, id.mtime, id.ctime = stat.size, stat.mtime, stat.ctime
+  end
+  return id
+end
+
+---Whether `path` is still what `id` saw: the same entry, a file also not written to (what happens inside a
+---folder is not seen). false also when it cannot be told: nothing noted, or nothing there to look at.
+---@param path string
+---@param id table?  of `M.identity`
+---@return boolean
+function M.unchanged(path, id)
+  local now = id and M.identity(path)
+  return now ~= nil and vim.deep_equal(now, id)
 end
 
 ---Delete an existing destination (file or directory tree) with libuv/Vim

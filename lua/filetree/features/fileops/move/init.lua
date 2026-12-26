@@ -139,7 +139,8 @@ end
 ---@param plan FiletreeMovePlan
 ---@param resolution "Overwrite"|"Keep both"|nil
 ---@param scan_result FiletreeRefScanResult
-local function run(plan, resolution, scan_result)
+---@param asked table<string, table>?  target path → its `conflict.identity` when "Overwrite" was asked about
+local function run(plan, resolution, scan_result, asked)
   local _, reason = buffer.moved_buffers()
   if reason then
     notify.error("Move " .. reason)
@@ -178,6 +179,13 @@ local function run(plan, resolution, scan_result)
         -- "Overwrite" was asked about what lay there before, not about the item moved a moment ago
         notify.error(
           "Two moved items have this name, skipping the second: " .. path.relative(op.src)
+        )
+        errors = errors + 1
+        skip = true
+      elseif resolution == "Overwrite" and not conflict.unchanged(dst, asked and asked[dst]) then
+        -- it appeared or changed since the question
+        notify.error(
+          "Not overwritten, it is not what the question was about: " .. path.relative(dst)
         )
         errors = errors + 1
         skip = true
@@ -246,9 +254,11 @@ end
 ---@param scan_result FiletreeRefScanResult
 local function run_with_conflict_check(plan, scan_result)
   local clashing = {}
+  local asked = {} ---@type table<string, table>
   for _, op in ipairs(plan.ops) do
     if conflict.exists(op.dst) and not case_clash.is_alias(op.src, op.dst) then
       clashing[#clashing + 1] = path.basename(op.dst)
+      asked[op.dst] = conflict.identity(op.dst)
     end
   end
 
@@ -270,7 +280,7 @@ local function run_with_conflict_check(plan, scan_result)
         notify.info("Move cancelled")
         return
       end
-      run(plan, choice, scan_result)
+      run(plan, choice, scan_result, asked)
     end,
     { unprompted = true } -- it comes when the reference scan is done
   )
