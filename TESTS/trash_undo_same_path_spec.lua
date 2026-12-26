@@ -171,6 +171,22 @@ do
     { true, "NEW" }
   )
 
+  -- a file system without file numbers: size and time of the last write decide, on the same device too
+  local numberless = delete("numberless/note.txt", "NONE")
+  local real_lstat = uv.fs_lstat
+  uv.fs_lstat = function(path, ...)
+    local s = real_lstat(path, ...)
+    if s and path:find("/Trash/files/", 1, true) then s.ino = 0 end
+    return s
+  end
+  numberless.ino = 0
+  t.eq(
+    "no file numbers: restored by size and time",
+    { restore(numberless), t.cat("numberless/note.txt") },
+    { true, "NONE" }
+  )
+  uv.fs_lstat = real_lstat
+
   local bare, kept = delete("bare/note.txt", "BARE")
   bare.ino, bare.kind = nil, nil
   t.eq("nothing noted of the item: refused", { (restore(bare)), read(kept) }, { false, "BARE" })

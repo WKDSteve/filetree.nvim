@@ -23,6 +23,16 @@ local later = { sec = 1, nsec = 100 }
 local big = 2 ^ 60
 
 t.eq("small numbers decide alone", file_id.same(stat(7), stat(7, { size = 9 })), true)
+t.eq(
+  "a negative large number is as rounded",
+  file_id.same(stat(-big), stat(-big, { size = 4 })),
+  false
+)
+t.eq("... and the same when all agrees", file_id.same(stat(-big), stat(-big), true), true)
+t.eq("no number proves nothing", file_id.same(stat(0), stat(0)), false)
+local bare = stat(7)
+bare.ino = nil
+t.eq("... nor does a missing one", file_id.same(bare, bare), false)
 t.eq("different numbers are two files", file_id.same(stat(7), stat(8)), false)
 t.eq("another device", file_id.same(stat(big), stat(big, { dev = 2 })), false)
 t.eq("large and all alike", file_id.same(stat(big), stat(big), true), true)

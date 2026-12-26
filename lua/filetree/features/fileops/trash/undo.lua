@@ -469,7 +469,8 @@ end
 local function same_item(file, entry)
   local stat = (vim.uv or vim.loop).fs_lstat(file)
   if not stat or stat.type ~= entry.kind then return false end
-  if stat.dev == entry.dev then return file_id.same(stat, entry) end
+  -- no file numbers here (some network drives): then size and time of the last write, as for a copy
+  if stat.dev == entry.dev and stat.ino ~= 0 then return file_id.same(stat, entry) end
   if not entry.mtime or stat.mtime.sec ~= entry.mtime.sec then return false end
   return stat.type ~= "file" or stat.size == entry.size
 end
