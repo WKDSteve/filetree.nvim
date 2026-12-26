@@ -451,6 +451,96 @@ do
   )
 end
 
+-- ── mount points ─────────────────────────────────────────────────────────────
+
+-- nothing is mounted: the list the plugin reads is one of the spec
+do
+  local xdg = require("filetree.features.fileops.trash.xdg")
+  local real_list, list = xdg.MOUNTINFO, t.work .. "/mountinfo"
+  xdg.MOUNTINFO = list
+
+  ---A line of /proc/self/mountinfo for each of `points`, written as the kernel writes them.
+  local function mounted(points)
+    local lines = { "22 1 8:2 / / rw,relatime shared:1 - ext4 /dev/sda2 rw", "not a line" }
+    for i, point in ipairs(points) do
+      local escaped = point:gsub("[ \t\n\\]", function(c)
+        return ("\\%03o"):format(c:byte())
+      end)
+      lines[#lines + 1] = ("%d 22 0:%d / %s rw shared:2 - tmpfs tmpfs rw"):format(
+        30 + i,
+        i,
+        escaped
+      )
+    end
+    write(list, table.concat(lines, "\n") .. "\n")
+  end
+
+  local root = t.work .. "/mnt"
+
+  empty_trash()
+  write(root .. "/point/data", "D")
+  mounted({ root .. "/point" })
+  refused("a mount point", root .. "/point", nil, "it is a mount point")
+  t.eq("... its data too", read(root .. "/point/data"), "D")
+
+  write(root .. "/bound", "B")
+  mounted({ root .. "/bound" })
+  refused("a file that is a mount point", root .. "/bound", "B", "it is a mount point")
+
+  write(root .. "/outer/in/deep/data", "D")
+  mounted({ root .. "/outer/in/deep" })
+  refused("a folder with a mount below it", root .. "/outer", nil, "mounted below it")
+  t.eq("... its data too", read(root .. "/outer/in/deep/data"), "D")
+
+  for _, name in ipairs({
+    "with blank",
+    "with\ttab",
+    "with\nnewline",
+    "with\\backslash",
+    "lit\\040",
+  }) do
+    write(root .. "/" .. name .. "/data", "D")
+    mounted({ root .. "/" .. name })
+    refused(
+      ("a mount point named %q"):format(name),
+      root .. "/" .. name,
+      nil,
+      "it is a mount point"
+    )
+  end
+
+  -- the list has real paths, the tree may come through a link
+  write(root .. "/real/dir/sub/data", "D")
+  assert(uv.fs_symlink(root .. "/real", root .. "/alias"))
+  mounted({ root .. "/real/dir/sub" })
+  refused("a mount below a folder reached by a link", root .. "/alias/dir", nil, "mounted below it")
+  refused("a mount point reached by a link", root .. "/alias/dir/sub", nil, "it is a mount point")
+
+  -- a link is only a link
+  write(root .. "/target/data", "D")
+  assert(uv.fs_symlink(root .. "/target", root .. "/to-point"))
+  mounted({ root .. "/target", root .. "/target/below" })
+  local res = send({ root .. "/to-point" })
+  t.eq(
+    "a link to a mount point goes",
+    { res[1].ok, kind(root .. "/to-point"), read(root .. "/target/data") },
+    { true, nil, "D" }
+  )
+
+  -- a name that only begins like the folder is not below it
+  write(root .. "/pre/data", "D")
+  mounted({ root .. "/pre-fix", root .. "/prefix/x", t.work .. "/mn" })
+  res = send({ root .. "/pre" })
+  t.eq("a mount beside it does not hold it", { res[1].ok, kind(root .. "/pre") }, { true, nil })
+
+  -- no list: as before
+  xdg.MOUNTINFO = t.work .. "/no such list"
+  write(root .. "/unlisted/data", "D")
+  res = send({ root .. "/unlisted" })
+  t.eq("without the list it goes", { res[1].ok, kind(root .. "/unlisted") }, { true, nil })
+  xdg.MOUNTINFO = real_list
+end
+
 -- ── some go, some do not ─────────────────────────────────────────────────────
 
 do

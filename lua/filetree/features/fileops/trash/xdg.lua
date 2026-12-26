@@ -192,6 +192,47 @@ local function resolved(path, keep_last)
   return head
 end
 
+---The list of what is mounted where, as Linux has it. A spec points it at a list of its own.
+M.MOUNTINFO = "/proc/self/mountinfo"
+
+---The mount points of `M.MOUNTINFO`; none where there is no such list (not Linux, no /proc). The fifth field of a line
+---is the point, with a blank, a tab, a newline and a backslash written as `\ooo` (octal).
+---@return string[]
+local function mount_points()
+  local fd = io.open(M.MOUNTINFO, "rb")
+  if not fd then return {} end
+  local text = fd:read("*a") or ""
+  fd:close()
+  local points = {}
+  for line in text:gmatch("[^\n]+") do
+    local point = line:match("^%S+ %S+ %S+ %S+ (%S+)")
+    if point then
+      points[#points + 1] = point:gsub("\\([0-7][0-7][0-7])", function(octal)
+        return string.char(tonumber(octal, 8))
+      end)
+    end
+  end
+  return points
+end
+
+---Why `path` must not go to the trash for what is mounted: a rename takes a mount below a folder along, and emptying
+---the trash then removes what is on the mounted file system.
+---@param path string  Absolute, without a trailing slash.
+---@return string? why
+local function mounted(path)
+  -- a link is moved itself, whatever it points at
+  local stat = uv.fs_lstat(path)
+  if not stat or stat.type == "link" then return nil end
+  -- the list has real paths
+  local item = resolved(path, true)
+  for _, point in ipairs(mount_points()) do
+    if point == item then return "it is a mount point" end
+    if vim.startswith(point, item .. "/") then
+      return "a file system is mounted below it (" .. (point:gsub("%c", "?")) .. ")"
+    end
+  end
+end
+
 ---Why `path` must not go to the trash: it is the trash, lies in it, or holds it. Asked before anything is made, so that
 ---a refusal leaves no folder behind in what was to be deleted.
 ---@param path string  Absolute, without a trailing slash.
@@ -214,7 +255,7 @@ end
 ---and nothing removed, so on every failure the item is where it was. On another file system than the trash the rename
 ---is refused: the specification wants a trash on that file system then, and there is none here.
 ---
----A link is moved itself, never what it points at.
+---A link is moved itself, never what it points at. A mount point, and a folder with one below it, stay.
 ---@param path string  Absolute.
 ---@return boolean ok
 ---@return string? err
@@ -226,7 +267,7 @@ function M.put(path)
   end
   local there, stat_err = uv.fs_lstat(source)
   if not there then return false, tostring(stat_err) end
-  local why = refusal(source)
+  local why = refusal(source) or mounted(source)
   if why then return false, why end
   local item, no_record = M.reserve(source)
   if not item then return false, "no trash record: " .. tostring(no_record) end
