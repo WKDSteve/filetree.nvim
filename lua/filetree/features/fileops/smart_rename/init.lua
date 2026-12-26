@@ -235,7 +235,8 @@ local FILE_ONLY = "Rename the file only"
 ---  location.
 ---@param overwrite boolean  The user agreed to replace what lies at `new_path`.
 ---@param done fun(err: string?)  Called once: nil when the file is renamed.
-local function do_rename(old_path, new_path, scan_result, overwrite, done)
+---@param asked table?  `conflict.identity` of `new_path` when the user was asked; only that is replaced.
+local function do_rename(old_path, new_path, scan_result, overwrite, done, asked)
   if _cfg.dry_run then
     notify.info(
       string.format(
@@ -260,13 +261,17 @@ local function do_rename(old_path, new_path, scan_result, overwrite, done)
     if ok_s and safety then pcall(safety.before_move, old_path, new_path) end
   end
 
-  -- A server may take its time, and so may the user before a question; the name was free when it was
-  -- typed. A file that came to lie there meanwhile is not replaced unasked.
+  -- A server may take its time, and so may the user before a question. What came to lie there meanwhile,
+  -- or is not what "Overwrite" was asked about any more, is not replaced.
   local function taken()
-    if overwrite or not conflict.exists(new_path) or case_clash.is_alias(old_path, new_path) then
+    if not conflict.exists(new_path) or case_clash.is_alias(old_path, new_path) then
       return false
     end
-    local msg = "Rename failed: the target exists by now: " .. path.relative(new_path)
+    if overwrite and conflict.unchanged(new_path, asked) then return false end
+    local msg = (
+      overwrite and "Rename failed: the target is not what the question was about any more: "
+      or "Rename failed: the target exists by now: "
+    ) .. path.relative(new_path)
     notify.error(msg)
     done(msg)
     return true
@@ -401,9 +406,10 @@ function M.rename_current(on_done)
       local new_path = dir .. "/" .. new_name
 
       ---@param overwrite boolean
-      local function proceed(overwrite)
+      ---@param asked table?  see `do_rename`
+      local function proceed(overwrite, asked)
         refs_handle.await(function(result)
-          do_rename(old_path, new_path, result, overwrite, done)
+          do_rename(old_path, new_path, result, overwrite, done, asked)
         end, done)
       end
 
@@ -415,8 +421,9 @@ function M.rename_current(on_done)
         -- re-cases it in place.
         proceed(false)
       elseif exists then
+        local asked = conflict.identity(new_path)
         confirm_choice("'" .. new_name .. "' exists.", { "Overwrite", "Cancel" }, function(choice)
-          if choice == "Overwrite" then return proceed(true) end
+          if choice == "Overwrite" then return proceed(true, asked) end
           done("Rename cancelled: the target exists: " .. path.relative(new_path))
         end)
       else

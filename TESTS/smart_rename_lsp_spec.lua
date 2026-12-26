@@ -5,8 +5,10 @@
 local t =
   dofile(vim.fn.fnamemodify(debug.getinfo(1, "S").source:sub(2), ":p:h") .. "/fake_tree.lua")
 local questions = {}
+local meanwhile ---@type fun()?  runs while the question is open
 package.loaded["filetree.util.confirm_choice"] = function(question, choices, cb, opts)
   questions[#questions + 1] = { text = question, choices = choices, opts = opts or {} }
+  if meanwhile then meanwhile() end
   cb(t.answer)
 end
 require("filetree.refs").setup({ enabled = false })
@@ -332,5 +334,27 @@ if vim.fn.has("win32") == 0 then
   rename("one.ts", "dangling")
   t.eq("a dangling link is not replaced unasked", vim.uv.fs_readlink(t.path("dangling")), "nowhere")
 end
+
+-- ── "Overwrite" is about the file that was there when it was asked ─────────────
+
+clients = {}
+t.put("ow/from.ts", { "FROM" })
+t.put("ow/to.ts", { "ASKED" })
+t.said, t.answer = {}, "Overwrite"
+meanwhile = function()
+  -- the old one is renamed away, so its file number cannot be used again
+  assert(vim.uv.fs_rename(t.path("ow/to.ts"), t.path("ow/away")))
+  t.put("ow/to.ts", { "ANOTHER FILE" })
+end
+rename("ow/from.ts", "to.ts")
+meanwhile = nil
+t.eq(
+  "a target swapped while asked stays, and so does the source",
+  { t.cat("ow/to.ts"), t.cat("ow/from.ts") },
+  { "ANOTHER FILE", "FROM" }
+)
+t.eq("... and it is said why", t.heard("not what the question was about"), true)
+rename("ow/from.ts", "to.ts")
+t.eq("asked again and nothing changed: replaced", t.cat("ow/to.ts"), "FROM")
 
 t.finish("smart_rename_lsp_spec")
