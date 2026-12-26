@@ -319,7 +319,8 @@ restored item. When the restore fails, it goes back to its place.
 
 It only goes to the trash when that is sure to keep it; otherwise it stays
 beside the restored item, and a message names it. It stays on another file system
-than the trash (Linux, macOS), and on Windows when it is a folder or a symlink,
+than the trash (Linux, macOS), on Linux when it is a mount point or something is
+mounted below it, and on Windows when it is a folder or a symlink,
 or lies on a drive without a Recycle Bin (a network drive, many USB sticks).
 Only `mode = "permanent"` deletes it for good, once the item is back. The
 question says what will happen.

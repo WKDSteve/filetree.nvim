@@ -215,11 +215,11 @@ local function mount_points()
   return points
 end
 
----Why `path` must not go to the trash for what is mounted: a rename takes a mount below a folder along, and emptying
+---Why `path` must not go to the trash for what is mounted (`put`, and `recycle` for what `U` replaces): a rename takes a mount below a folder along, and emptying
 ---the trash then removes what is on the mounted file system.
 ---@param path string  Absolute, without a trailing slash.
 ---@return string? why
-local function mounted(path)
+function M.mounted(path)
   -- a link is moved itself, whatever it points at
   local stat = uv.fs_lstat(path)
   if not stat or stat.type == "link" then return nil end
@@ -267,7 +267,7 @@ function M.put(path)
   end
   local there, stat_err = uv.fs_lstat(source)
   if not there then return false, tostring(stat_err) end
-  local why = refusal(source) or mounted(source)
+  local why = refusal(source) or M.mounted(source)
   if why then return false, why end
   local item, no_record = M.reserve(source)
   if not item then return false, "no trash record: " .. tostring(no_record) end
