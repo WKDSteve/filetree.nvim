@@ -392,6 +392,27 @@ local function changed(name, change, left)
   t.eq("... it is said why", t.heard("not what the question was about"), true)
 end
 local x = t.path("f/x")
+-- two files whose numbers above 2^53 read as one, the second with the size, the mtime and (as NTFS does for a name
+-- used again) the creation time of the first: only the change time tells them apart
+do
+  local real = vim.uv.fs_lstat
+  local t1 = { sec = 1, nsec = 0 }
+  vim.uv.fs_lstat = function(path, ...)
+    local s = real(path, ...)
+    if s and s.type == "file" and path:sub(1, #x) == x then
+      s.ctime = { sec = t.cat("f/x") == "X" and 2 or 3, nsec = 0 }
+      s.ino, s.size, s.mtime, s.birthtime = 2 ^ 60, 1, t1, t1
+    end
+    return s
+  end
+  changed("another file under the same number", function()
+    assert(vim.uv.fs_unlink(x))
+    t.put("f/x", { "Y" })
+  end, function()
+    return t.cat("f/x") == "Y"
+  end)
+  vim.uv.fs_lstat = real
+end
 changed("a folder", function()
   assert(vim.uv.fs_unlink(x))
   t.put("f/x/in", { "IN" })
@@ -507,6 +528,31 @@ t.put("g/x", { "X" })
 local refused = guard.settle(guard.hold({ t.path("g/x") }, {}), { { ok = false, err = "in use" } })
 t.eq("the program left it alone", refused, { { ok = false, path = t.path("g/x"), err = "in use" } })
 only("g", { "x" })
+-- a stranger at the old place that reads under the number of the held file: the second link is the last one
+do
+  local real_lstat, real_unlink = vim.uv.fs_lstat, vim.uv.fs_unlink
+  local function stat(size, sec)
+    local at = { sec = sec, nsec = 0 }
+    return { ino = 2 ^ 60, dev = 1, nlink = 1, size = size, mtime = at, birthtime = at, ctime = at }
+  end
+  local seen = { ["/p"] = stat(3, 2), ["/p.keep"] = stat(1, 1) }
+  local removed = {}
+  vim.uv.fs_lstat = function(path)
+    return seen[path]
+  end
+  vim.uv.fs_unlink = function(path)
+    removed[#removed + 1] = path
+    return true
+  end
+  local held = { { path = "/p", guard = "/p.keep", nlink = 2, ino = 2 ^ 60, dev = 1, sure = true } }
+  local out = guard.settle(held, { { ok = true } })
+  vim.uv.fs_lstat, vim.uv.fs_unlink = real_lstat, real_unlink
+  t.eq(
+    "a stranger under the number: the last link stays",
+    { removed, out[1].ok, out[1].path },
+    { {}, false, "/p.keep" }
+  )
+end
 t.put("g/x", { "X" })
 t.eq("both say it is in the bin", delete({ "g/x" }), { asked = 0, left = {}, undo = 1 })
 t.eq("... with the check for a bin", scripts[1]:find("Get-Bin 'C'", 1, true) ~= nil, true)

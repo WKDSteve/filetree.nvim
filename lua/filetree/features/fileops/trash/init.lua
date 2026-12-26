@@ -283,13 +283,14 @@ end
 ---@internal
 ---What lies at `path`, to be compared later: something else may take its place while a question is open.
 ---@param path string
----@return { type: string, dev: integer, ino: integer, size: integer?, mtime: table? }?
+---@return { type: string, dev: integer, ino: integer, birthtime: table?, size: integer?, mtime: table?, ctime: table? }?
 local function identity(path)
   local stat = vim.uv.fs_lstat(path)
   if not stat then return nil end
-  local id = { type = stat.type, dev = stat.dev, ino = stat.ino }
+  -- the times too: two files can read under one number (`file_id`), and this decides what is deleted for good
+  local id = { type = stat.type, dev = stat.dev, ino = stat.ino, birthtime = stat.birthtime }
   if stat.type ~= "directory" then
-    id.size, id.mtime = stat.size, stat.mtime
+    id.size, id.mtime, id.ctime = stat.size, stat.mtime, stat.ctime
   end
   return id
 end

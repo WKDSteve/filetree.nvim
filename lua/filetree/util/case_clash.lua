@@ -22,6 +22,7 @@
 ---   cc.is_alias(src, dst)          -- dst is just src seen through case-folding
 ---   cc.resolve(src, dst, function(final_dst) ... end)
 
+local file_id = require("filetree.util.file_id")
 local uv = vim.uv or vim.loop
 
 local M = {}
@@ -68,7 +69,7 @@ function M.same_file(a, b)
   local sa, sb = uv.fs_lstat(a), uv.fs_lstat(b)
   if not sa or not sb or sa.type ~= sb.type then return false end
   -- 0: a filesystem without inode numbers, the paths have to do
-  if sa.ino ~= 0 and sb.ino ~= 0 and (sa.ino ~= sb.ino or sa.dev ~= sb.dev) then return false end
+  if sa.ino ~= 0 and sb.ino ~= 0 and not file_id.same(sa, sb, true) then return false end
   return entry_of(a, sa):lower() == entry_of(b, sb):lower()
 end
 
