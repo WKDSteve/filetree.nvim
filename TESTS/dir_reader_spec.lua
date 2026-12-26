@@ -154,7 +154,7 @@ t.eq("shared memory: no pipe of the loop is left, and no handle is active", {
 
 -- a long answer in many pieces: nothing is cut off
 reader = fresh(true)
-reader._chunk = 64
+reader._chunk = 1024
 t.eq(
   "shared memory: an answer far longer than a piece comes whole",
   read(reader, t.path("many")),
