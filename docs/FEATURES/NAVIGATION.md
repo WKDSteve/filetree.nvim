@@ -22,7 +22,7 @@ sibling folder, and never climbing out of the folder the cursor is in. A
 count moves that many siblings. At the folder's last / first child the jump
 stops (default) or, with `sibling_wrap = true`, wraps around. It is built on
 the adapter contract (`get_current_node`, `get_visible_nodes`,
-`scroll_to_line`) and so works the same on all five adapters; the flat
+`scroll_to_line`) and so works the same on every backend; the flat
 listings of mini.files, netrw and oil degrade to plain next / previous entry.
 nvim-tree's own `<`/`>` keep working; `]s`/`[s` only shadow the
 snacks.nvim scope motion inside the tree buffer.
@@ -205,8 +205,9 @@ their own window (oil, netrw, mini.files) are not affected.
 
 `<leader>so` cycles the tree's sort criterion (name, size, modified), `<leader>sO`
 reverses it; `:Filetree sort` and `:Filetree sort reverse` do the same. The cursor
-stays on its entry. neo-tree only (it needs the adapter methods `set_sort` and
-`get_sort`); the other adapters report that they cannot sort. On by default.
+stays on its entry. neo-tree and the own tree (it needs the adapter methods
+`set_sort` and `get_sort`); the other adapters report that they cannot sort. On
+by default.
 
 `<leader>od` does the same by the worst LSP diagnostic (error, warning, hint, info; needs
 the `lsp_diagnostics` feature). `<leader>og` orders by git status, worst first (conflict, deleted, modified, renamed, added,
@@ -223,8 +224,8 @@ stay first, as in every order.
 the cursor lands on the top-level entry it was under. A thin front for the
 optional adapter method `collapse_all(keep_path?)`: neo-tree's
 `close_all_nodes` (its own `z`, which also forgets the folders neo-tree
-remembers as opened by hand) and nvim-tree's `api.tree.collapse_all` (its
-own `W`). `keep_path` keeps the folders on the way to that path open, which
+remembers as opened by hand), nvim-tree's `api.tree.collapse_all` (its
+own `W`) and the own tree's. `keep_path` keeps the folders on the way to that path open, which
 is what `tree_toggle.collapse_on_toggle` passes. A new file not written yet
 keeps its chain too (its folder exists); a scratch, help or terminal buffer
 keeps nothing. The flat backends (netrw,

@@ -9,7 +9,7 @@ This folder regroups those categories into fewer, reader-facing themes:
 - **[CORE](CORE.md)** — the backend-adapter abstraction and the root/cwd
   policy stack (`cwd_mode`, `cwd_sync`, `project_root`) that most other
   features build on.
-- **[BACKENDS](BACKENDS.md)** — the five tree-plugin adapters
+- **[BACKENDS](BACKENDS.md)** — the own tree, the five tree-plugin adapters
   (neo-tree, nvim-tree, netrw, oil.nvim, mini.files) and the
   Windows/neo-tree-specific plumbing that keeps them from locking files.
 - **[NAVIGATION](NAVIGATION.md)** — moving the tree root, revealing files,
@@ -26,9 +26,10 @@ This folder regroups those categories into fewer, reader-facing themes:
 - **[INTEGRATIONS](INTEGRATIONS.md)** — external programs, git, LSP, diff,
   marks/session, and the PDF bridge to pdfport.nvim.
 
-All features are **on by default** (opt-out); a short, deliberately-argued
-list stays off until enabled — see [CORE.md](CORE.md) and
-[BACKENDS.md](BACKENDS.md) for which ones and why. Every tree-buffer key is
+Features are **on by default** (opt-out); a short, deliberately-argued list
+stays off until enabled: `cwd_sync`, `current_hl`, `safety`, `auto_resize`,
+`handle_guard`, `tree_toggle`, `quickpick` and `size_info` (the reasons are
+next to `DEFAULT_DISABLED` in [`init.lua`](../../lua/filetree/init.lua)). Every tree-buffer key is
 remappable; the exhaustive machine-readable catalog is
 [`docs/BINDINGS/KEYMAPS.md`](../BINDINGS/KEYMAPS.md) /
 [`docs/BINDINGS.lua`](../BINDINGS.lua).
