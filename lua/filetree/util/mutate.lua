@@ -16,6 +16,9 @@
 ---     retried. `vim.fn.rename` can (it copies and deletes internally), so it
 ---     takes over for exactly that case: the rare cross-drive move keeps
 ---     working, while the common same-drive one keeps its retry protection.
+---     It also answers 0 when it copied and could not remove the source (a
+---     read-only folder): that is reported as a failure, and nothing is
+---     removed.
 ---
 ---   local mutate = require("filetree.util.mutate")
 ---   local ok, err = mutate.move(src, dst)
@@ -40,7 +43,13 @@ function M.move(src, dst)
   })
   if not ok and type(err) == "string" and err:match("^EXDEV") then
     if vim.fn.rename(src, dst) == 0 then
-      ok, err = true, nil
+      if vim.uv.fs_lstat(src) then
+        -- the copy stays as it is: the source is whole, and nothing is removed on a guess
+        err = "copied, but the source could not be removed and is still there: " .. src
+        require("filetree.util.changed").emit("copy", src, dst)
+      else
+        ok, err = true, nil
+      end
     end
   end
   -- handles on a source that is gone stay closed; on a failed move they watch it again
