@@ -3,7 +3,7 @@
     {
       "bin": "trash-put",
       "required": false,
-      "why": "Used on Linux to move deleted files to the trash when gio (GNOME/glib2) is not installed. Without gio, trash-put or trash, filetree's trash feature switches itself off on Linux and its delete key is not bound; what deletes then is the tree plugin's own command. Not used on Windows, WSL or macOS.",
+      "why": "Used on Linux to move deleted files to the trash when gio (GNOME/glib2) is not installed. Without gio or trash-put, filetree moves them to the trash with its built-in XDG trash, which refuses an item on another file system than the home trash (it stays where it is); trash-cli has a trash on other drives too. Not used on Windows, WSL or macOS.",
       "pkg": {
         "apt": "trash-cli",
         "dnf": "trash-cli",

@@ -13,7 +13,7 @@ as default-off. The ones worth knowing on day one:
 | Link marker | A `⇢` sign on a symlinked node, `⇢!` when it dangles |
 | Smart rename | Rename, and rewrite the markdown links, `require()`s and `import`s pointing at it |
 | Batch rename | The same, over a whole directory, with a preview |
-| Trash | Delete through `trash-put`/`gio`, with undo |
+| Trash | Delete to the trash, with undo; on Linux also without `gio` or `trash-put` |
 | Copy path | The path, URI, or `require` string for the node |
 | Find / grep in dir | `f` / `gr` on the node under the cursor, through pickers.nvim when it is installed (else telescope, fzf-lua, ripgrep) |
 

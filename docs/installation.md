@@ -13,7 +13,7 @@ Optional, each detected at runtime and degrading to nothing when absent:
 
 | | |
 | --- | --- |
-| `gio` / `trash-put` / `trash` | The trash feature on Linux; without one it switches itself off and the tree plugin's own delete key applies, which may delete for good |
+| `gio` / `trash-put` | The trash of the desktop on Linux, also for files on other drives. Without one the plugin moves them to the XDG trash itself, and leaves alone what is on another file system than that trash |
 | `rg` (ripgrep) | Grep-in-dir and the reference scan |
 | [pdfport.nvim](https://github.com/WKDSteve/pdfport.nvim) | `.pdf` nodes rendered into a buffer |
 | [images.nvim](https://github.com/WKDSteve/images.nvim) | The [image viewer](FEATURES/UI.md#image-viewer) on `<CR>`: zoom, pan, cut-out parts, `gs`/`gy`. It in turn wants a terminal that draws OSC 1337 images (WezTerm, iTerm2, Konsole), **ImageMagick** (`magick`) for zoom/cut/save/copy, `'mouse'` for the wheel and drags, and a current lib.nvim for `gy` (image clipboard) |

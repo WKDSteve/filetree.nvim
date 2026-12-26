@@ -49,9 +49,6 @@ require("filetree.refs").setup({ enabled = false })
 local platform = require("filetree.features.fileops.trash.platform")
 local undo = require("filetree.features.fileops.trash.undo")
 local trash = require("filetree.features.fileops.trash")
-platform.available = function()
-  return true
-end
 trash.setup({ enabled = true, confirm = false }, t.adapter)
 
 local function write(path, text)
@@ -140,6 +137,11 @@ local function refused(name, path, content, says)
     { 0, 0 }
   )
 end
+
+-- ── the feature is on ────────────────────────────────────────────────────────
+
+t.eq("without any tool the feature is on", platform.available(), true)
+t.eq("... and names its backend", platform.backend_name(), "XDG trash (built in)")
 
 -- ── a file, a folder, and U ──────────────────────────────────────────────────
 
