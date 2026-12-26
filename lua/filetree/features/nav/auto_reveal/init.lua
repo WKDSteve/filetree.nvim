@@ -60,6 +60,7 @@ local bufevents = require("filetree.util.bufevents")
 local au = require("filetree.util.autocmd")
 local lib_debounce = require("lib.nvim.debounce")
 local path_util = require("filetree.util.path")
+local reach = require("filetree.util.reach")
 local target_dir_util = require("filetree.util.target_dir")
 local place_cursor = require("filetree.util.place_cursor")
 local M = {}
@@ -408,6 +409,10 @@ local function stepped_into_tree()
   return not _left_float
 end
 
+---Defined below `sync_on_enter`.
+---@type fun()
+local sync_to_current_file
+
 ---Put the tree cursor on the current file's node, on entering the tree window.
 ---Unlike `do_reveal` this runs *while* the cursor is in the tree — that is the
 ---point — and ignores the entry pause it is about to arm. An explicit
@@ -418,6 +423,23 @@ local function sync_on_enter()
   if not _cfg.sync_on_enter then return end
   if not _adapter or is_paused() then return end
   if not stepped_into_tree() then return end
+  -- The file may sit on a drive that is gone: ask its folder before looking at it. The one of the window
+  -- come from, as `current_file_path` takes it, else the file entered last.
+  local nr = vim.fn.winnr("#")
+  local win = nr > 0 and vim.fn.win_getid(nr) or 0
+  local path = win ~= 0 and reach.file_of(vim.api.nvim_win_get_buf(win))
+    or _last_editor_path[vim.api.nvim_get_current_tabpage()]
+  if not path then return sync_to_current_file() end
+  local tree_buf = vim.api.nvim_get_current_buf()
+  local at_once = true
+  reach.run("auto_reveal.sync_on_enter", path, function()
+    if at_once or vim.api.nvim_get_current_buf() == tree_buf then sync_to_current_file() end
+  end)
+  at_once = false
+end
+
+sync_to_current_file = function()
+  if not _adapter then return end
   local path = current_file_path()
   if not path then return end
   -- A reveal queued by the BufEnter that brought us here is now redundant, and

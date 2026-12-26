@@ -102,6 +102,26 @@ local function handle()
   return _handle
 end
 
+---A handler for an editor buffer runs only once the folder of the file answers (`util.reach`): a drive that is
+---gone must not stop `:q` or a window switch. Tree buffers have no file, they pass straight through.
+---@internal
+---@param owner string
+---@param load fun(ctx: Lib.Autocmd.Dispatcher.Ctx)
+---@return fun(ctx: Lib.Autocmd.Dispatcher.Ctx)
+function M._when_reachable(owner, load)
+  return function(ctx)
+    local reach = require("filetree.util.reach")
+    local path = reach.file_of(ctx.buf)
+    if not path then return load(ctx) end
+    local at_once = true
+    reach.run(owner, path, function()
+      -- later: only when the person is still in that buffer
+      if at_once or vim.api.nvim_get_current_buf() == ctx.buf then load(ctx) end
+    end)
+    at_once = false
+  end
+end
+
 ---Register one feature's handler.
 ---
 ---`owner` is the feature name, and it is what `unregister` takes back out —
@@ -118,7 +138,7 @@ function M.register(owner, keys, spec)
   -- tail calls, so the frame is genuinely gone rather than optimized away on a
   -- good day.
   return handle().register(keys, {
-    load = spec.load,
+    load = M._when_reachable(owner, spec.load),
     desc = spec.desc,
     priority = spec.priority or M.PRIORITY.RENDER,
     once = spec.once,

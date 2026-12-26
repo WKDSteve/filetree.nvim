@@ -23,6 +23,7 @@
 ---   pool reads then, as when there is no thread.
 ---
 --- - `scandir(dir, cb)`: the entries of a folder, as `uv.fs_scandir` lists them
+--- - `touch(path, cb)`: only whether the system says anything about a path, nothing is listed
 --- - `answers(paths, ms)`: which of these paths the system says anything about in time
 ---
 --- A thread is started for the first request and kept for the next one. As many as libuv's pool has
@@ -49,6 +50,7 @@ M.STALL_MS = 1000
 
 ---@class FiletreeDirReaderJob
 ---@field dir string
+---@field touch? boolean   Only ask about the folder, list nothing.
 ---@field number? integer  Which request this is; an answer that names another one is thrown away.
 ---@field key? string      `dir` as `within` compares it, made once.
 ---@field stuck? boolean   It has been seen hanging: requests may be set aside because of it.
@@ -169,6 +171,11 @@ end
 ---@param path string
 ---@return string
 function M._list(path)
+  -- "\1" in front: only whether the path answers (no path holds that byte)
+  if path:byte(1) == 1 then
+    vim.uv.fs_stat(path:sub(2))
+    return "+\0"
+  end
   local handle, err = vim.uv.fs_scandir(path)
   if not handle then return "-" .. tostring(err) .. "\0" end
   local out = { "+\0" }
@@ -270,7 +277,7 @@ local function give(worker, job)
   worker.failed = nil
   -- An idle thread has read everything before this, so a path always fits into the pipe.
   worker.listen()
-  local question = job.dir .. "\0"
+  local question = (job.touch and "\1" or "") .. job.dir .. "\0"
   if worker.shared then question = job.number .. " " .. question end
   uv.fs_write(worker.ask_fd, question)
 end
@@ -643,6 +650,25 @@ function M.scandir(dir, cb)
     end
     cb(nil, entries)
   end) ~= nil
+end
+
+---`cb` runs once the system has said something about `path` (that there is nothing is an answer, too). Never
+---blocks, never before this returns, and never at all for a path that never answers. As `scandir`, but nothing
+---is listed.
+---@param path string
+---@param cb fun()
+function M.touch(path, cb)
+  local taken = submit({
+    dir = path,
+    touch = true,
+    cb = function()
+      cb()
+    end,
+  })
+  -- no thread to be had: ask all the same, in libuv's pool
+  if not taken then uv.fs_stat(path, function()
+    cb()
+  end) end
 end
 
 --- What the threads of `answers` work with. Held by the registry and not by this module, so that it is
