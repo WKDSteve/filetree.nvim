@@ -153,6 +153,22 @@ t.eq("... still nothing there", vim.uv.fs_lstat(t.path("v/same")), nil)
 forget_all()
 forget_all()
 
+-- a file deleted first, then the folder it was in: the folder is not made anew for the file
+trash_earlier("x/other")
+trash_earlier("x/dir/file")
+t.put("x/dir/keep", { "" })
+local folder = assert(xdg.reserve(t.path("x/dir")))
+local before = undo.before(t.path("x/dir"))
+assert(vim.uv.fs_rename(t.path("x/dir"), folder.file))
+undo.record(t.path("x/dir"), before)
+undo.last().platform = "linux"
+assert(vim.uv.fs_rename(folder.file, folder.file .. ".away"))
+t.eq("the folder fails: what was inside it stays too", press(), { true, "x/other" })
+t.eq("... no folder is made", vim.uv.fs_lstat(t.path("x/dir")), nil)
+t.eq("... both are kept", history(), { "x/dir", "x/dir/file" })
+forget_all()
+forget_all()
+
 -- the same for items deleted together
 trash_earlier("w/other")
 trash_earlier("w/doc")

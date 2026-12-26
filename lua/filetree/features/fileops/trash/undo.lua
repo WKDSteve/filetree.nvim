@@ -973,10 +973,17 @@ function M.restore_last(cb)
     spelled[place] = spelled[place] or comparable(place)
     return spelled[place]
   end
+  ---Also what lay inside a barred folder: bringing that back would make the folder anew, and the folder's own
+  ---delete would then find its place taken.
   ---@param place string
   ---@return boolean
   local function is_barred(place)
-    return barred[key(place)] == true
+    local at = key(place) ---@type string?
+    while at do
+      if barred[at] then return true end
+      at = at:match("^(.+)/[^/]*$")
+    end
+    return false
   end
   ---The newest entry that was not skipped. `but_places` and `but_group` count as skipped for this look.
   ---@param but_places string[]?
@@ -1038,7 +1045,7 @@ function M.restore_last(cb)
         end
         if held > 1 then
           notify.warn(
-            "An earlier delete from the same place is not brought back in its stead; it stays in the trash"
+            "An earlier delete from the same place, or from inside it, is not brought back now; it stays in the trash"
           )
         end
         return false
