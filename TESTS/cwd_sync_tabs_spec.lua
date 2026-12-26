@@ -10,7 +10,8 @@ local T = dofile(here .. "/native_drive.lua")({
     file_watcher = { enabled = false },
     auto_reveal = { enabled = false },
     no_name_guard = { enabled = false }, -- it would put a file in the window without one
-    cwd_sync = { enabled = true, debounce_ms = 150 },
+    -- long, so that a slow runner switches the tab before the reveal runs
+    cwd_sync = { enabled = true, debounce_ms = 1500 },
   },
   files = { "README.md" },
 })
@@ -35,11 +36,11 @@ T.settle(2100) -- the pause after a visit of the tree window
 vim.cmd("edit " .. vim.fn.fnameescape(other .. "/x.md"))
 T.settle(50) -- the entry is seen, its reveal still waits
 api.nvim_set_current_tabpage(tab2)
-T.settle(500)
+T.settle(2000)
 eq("the tree of the tab one went to keeps its root", view.root, dir)
 eq("... and the cwd stays", T.norm(vim.fn.getcwd()), dir)
 api.nvim_set_current_tabpage(tab1)
-T.settle(500)
+T.settle(2000)
 eq("back in the tab of the file the cwd follows it", T.norm(vim.fn.getcwd()), T.norm(other))
 
 vim.cmd.cd(vim.fn.fnameescape(dir))
