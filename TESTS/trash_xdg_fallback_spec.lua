@@ -157,7 +157,11 @@ do
     (t.work .. "/p/a%20b.txt")
   )
   delete({ dir })
-  t.eq("a folder goes whole", { kind(dir), read(trash_dir .. "/files/folder/sub/inner") }, { nil, "I" })
+  t.eq(
+    "a folder goes whole",
+    { kind(dir), read(trash_dir .. "/files/folder/sub/inner") },
+    { nil, "I" }
+  )
   t.eq("U brings the folder back", { restore(), read(dir .. "/sub/inner") }, { true, "I" })
   t.eq("... and then the file", { restore(), read(file) }, { true, "A" })
   t.eq("no record stays", #names(trash_dir .. "/info"), 0)
@@ -173,7 +177,11 @@ do
   vim.env.PATH = t.work .. "/empty"
   t.eq("no mv on the PATH", real_executable("mv"), 0)
   delete({ file })
-  t.eq("without mv the file goes", { kind(file), read(trash_dir .. "/files/no mv.txt") }, { nil, "N" })
+  t.eq(
+    "without mv the file goes",
+    { kind(file), read(trash_dir .. "/files/no mv.txt") },
+    { nil, "N" }
+  )
   local ok, err = restore()
   t.eq("without mv U fails and says so", { ok, type(err) }, { false, "string" })
   t.eq(
@@ -252,17 +260,13 @@ do
   vim.fn.mkdir(trash_dir .. "/files/same.2", "p")
   local res = send({ a, b, c })
   t.eq("three of one name go", { res[1].ok, res[2].ok, res[3].ok }, { true, true, true })
-  t.eq(
-    "each under a name of its own, beside what was there",
-    {
-      read(trash_dir .. "/files/same"),
-      kind(trash_dir .. "/files/same.2"),
-      read(trash_dir .. "/files/same.3"),
-      read(trash_dir .. "/files/same.4"),
-      read(trash_dir .. "/files/same.5"),
-    },
-    { "old", "directory", "A", "B", "C" }
-  )
+  t.eq("each under a name of its own, beside what was there", {
+    read(trash_dir .. "/files/same"),
+    kind(trash_dir .. "/files/same.2"),
+    read(trash_dir .. "/files/same.3"),
+    read(trash_dir .. "/files/same.4"),
+    read(trash_dir .. "/files/same.5"),
+  }, { "old", "directory", "A", "B", "C" })
 end
 
 -- ── another file system ──────────────────────────────────────────────────────
@@ -270,7 +274,9 @@ end
 do
   empty_trash()
   local shm = uv.fs_stat("/dev/shm")
-  local other = shm and shm.dev ~= uv.fs_stat(t.work).dev and uv.fs_mkdtemp("/dev/shm/ft-xdg-XXXXXX")
+  local other = shm
+    and shm.dev ~= uv.fs_stat(t.work).dev
+    and uv.fs_mkdtemp("/dev/shm/ft-xdg-XXXXXX")
   if other then
     write(other .. "/far", "F")
     write(other .. "/tree/one", "1")
@@ -343,11 +349,7 @@ do
   write(file, "B")
   write(trash_dir .. "/files", "a file where the folder belongs")
   delete({ file })
-  t.eq(
-    "files/ is a file: left and said",
-    { read(file), t.heard("cannot make") },
-    { "B", true }
-  )
+  t.eq("files/ is a file: left and said", { read(file), t.heard("cannot make") }, { "B", true })
 
   -- the disk is full while the record is written
   empty_trash()
@@ -419,11 +421,7 @@ do
   }
   for _, case in ipairs(cases) do
     delete({ case[2] })
-    t.eq(
-      case[1] .. ": left and said",
-      { kind(case[2]) ~= nil, t.heard(case[3]) },
-      { true, true }
-    )
+    t.eq(case[1] .. ": left and said", { kind(case[2]) ~= nil, t.heard(case[3]) }, { true, true })
   end
   t.eq(
     "the trash is as it was",
@@ -446,7 +444,11 @@ do
   local link = t.work .. "/to-trash"
   assert(uv.fs_symlink(trash_dir, link))
   local res = send({ link })
-  t.eq("a link to the trash goes itself", { res[1].ok, kind(link), read(inside) }, { true, nil, "K" })
+  t.eq(
+    "a link to the trash goes itself",
+    { res[1].ok, kind(link), read(inside) },
+    { true, nil, "K" }
+  )
 end
 
 -- ── some go, some do not ─────────────────────────────────────────────────────
