@@ -128,6 +128,23 @@ local function make_dirs(dir)
   end
 end
 
+-- the longest name that leaves room for ".trashinfo" where a name has 255 bytes, and the shortest one still tried
+local LONGEST, SHORTEST = 255 - #".trashinfo", 32
+
+---`name` cut to at most `n` bytes, never inside a UTF-8 character.
+---@param name string
+---@param n integer
+---@return string
+local function cut(name, n)
+  if #name <= n then return name end
+  -- at most three bytes of a character follow its first one; a name that is not UTF-8 is cut where it is
+  for i = n, math.max(1, n - 3), -1 do
+    local after = name:byte(i + 1)
+    if after < 128 or after >= 192 then return name:sub(1, i) end
+  end
+  return name:sub(1, n)
+end
+
 ---Take a free name in the trash for `path` and write its record, as the specification asks for: the record first,
 ---created exclusively, then the item. The caller moves the item to `file`, and removes `info` when that fails.
 ---@param path string
@@ -139,8 +156,11 @@ function M.reserve(path)
   if no_dirs then return nil, no_dirs end
   local base = vim.fn.fnamemodify(path, ":t")
   local err
-  for i = 1, 10000 do
-    local stem = i == 1 and base or (base .. "." .. i)
+  -- a name too long for its record is shortened: the record keeps the whole path, so it comes back as it was
+  local room, i = LONGEST, 1
+  while i <= 10000 do
+    local count = i == 1 and "" or ("." .. i)
+    local stem = cut(base, room - #count) .. count
     local file, info = dir .. "/files/" .. stem, dir .. "/info/" .. stem .. ".trashinfo"
     -- an item without a record (an older version of this plugin left such) holds its name as well
     if not uv.fs_lstat(file) then
@@ -158,8 +178,17 @@ function M.reserve(path)
           "could not write " .. info .. ": " .. tostring(write_err or close_err or "cut short")
       end
       err = why
-      if code ~= "EEXIST" then break end
+      if code == "ENAMETOOLONG" and room > SHORTEST then
+        -- a file system with shorter names than most: the same number again, with less of the name
+        room, i = math.max(SHORTEST, math.floor(room * 3 / 4)), i - 1
+      elseif code ~= "EEXIST" then
+        if code == "ENAMETOOLONG" then
+          err = "the trash takes no name this long, not even cut short (" .. tostring(why) .. ")"
+        end
+        break
+      end
     end
+    i = i + 1
   end
   return nil, err or "no free name in the trash"
 end
