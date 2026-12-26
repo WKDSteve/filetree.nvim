@@ -1755,6 +1755,19 @@ another device than the one that holds the tree counts as mounted (a Windows
 volume mounted into a folder, a disk image below a macOS folder), and a folder
 that cannot be read is a refusal too.
 
+That walk takes seconds in a large tree (20,000 folders: a few seconds).
+Before a delete for good, "Overwrite", the replacing `U` and a move into the
+macOS trash it does not hold the editor: it runs a slice at a time, a message
+says what is being waited for, and the operation follows when the whole tree
+has been looked at. Nothing is deleted or moved when the check does not get
+that far (it fails, takes longer than two minutes, is called off, or Neovim
+closes), and nothing when something changed in the folder meanwhile: a file
+written or moved there from this Neovim, or something added to or taken from
+the folder itself. What another program changes deeper down while the check
+runs is not seen. A second operation on a folder that is still being checked
+is refused. The built-in XDG trash and `gio`/`trash-put` still ask in one go,
+which matters only on a Linux without `/proc`.
+
 Set `features.trash.mode` to `"permanent"` to skip the OS trash and delete for
 good instead — no shell, same libuv/Vim-builtin primitive the "Overwrite"
 paste resolution uses. Opt-in on purpose: a permanent delete has no

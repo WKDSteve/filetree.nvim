@@ -71,20 +71,23 @@ local function move_xdg(path)
 end
 
 ---@param path string
----@return boolean ok
----@return string? err
-local function move_mac(path)
+---@param done fun(ok: boolean, err: string?)
+local function move_mac(path, done)
   -- emptying the trash later removes what a mounted volume holds
-  local mounted = xdg.mounted(path)
-  if mounted then return false, mounted end
-  local dir, name = mac_trash(), vim.fs.basename(path)
-  local file, n = dir .. "/" .. name, 1
-  while uv.fs_lstat(file) do
-    n = n + 1
-    file = ("%s/%s %d"):format(dir, name, n)
-  end
-  local ok, err = uv.fs_rename(path, file)
-  return ok and true or false, err
+  xdg.mounted_async(path, function(mounted)
+    if mounted then return done(false, mounted) end
+    local ran, ok, err = pcall(function()
+      local dir, name = mac_trash(), vim.fs.basename(path)
+      local file, n = dir .. "/" .. name, 1
+      while uv.fs_lstat(file) do
+        n = n + 1
+        file = ("%s/%s %d"):format(dir, name, n)
+      end
+      return uv.fs_rename(path, file)
+    end)
+    if not ran then return done(false, tostring(ok)) end
+    done(ok and true or false, err)
+  end)
 end
 
 ---@param path string
@@ -121,9 +124,23 @@ function M.put(path, cb)
     return cb({ ok = false, path = path, err = "there is no trash for it" })
   end
   if platform.is_windows() then return send_guarded(path, cb) end
-  local ran, ok, err = pcall(platform.is_mac() and move_mac or move_xdg, path)
-  if ran and ok then return cb({ ok = true }) end
-  cb({ ok = false, path = path, err = tostring(ran and err or ok) })
+  local answered = false
+  local function moved(ok, err)
+    if answered then return end
+    answered = true
+    if ok then return cb({ ok = true }) end
+    cb({ ok = false, path = path, err = tostring(err) })
+  end
+  if platform.is_mac() then
+    local ran, raised = pcall(move_mac, path, moved)
+    if not ran then
+      if answered then error(raised, 0) end -- raised by `cb`: not this move's answer
+      moved(false, raised)
+    end
+    return
+  end
+  local ran, ok, err = pcall(move_xdg, path)
+  moved(ran and ok, ran and err or ok)
 end
 
 return M

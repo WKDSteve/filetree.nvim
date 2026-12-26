@@ -140,7 +140,8 @@ end
 ---@param resolution "Overwrite"|"Keep both"|nil
 ---@param scan_result FiletreeRefScanResult
 ---@param asked table<string, table>?  target path → its `conflict.identity` when "Overwrite" was asked about
-local function run(plan, resolution, scan_result, asked)
+---@param cleared Filetree.Conflict.Cleared?  what was found out about the targets to be replaced
+local function transfer(plan, resolution, scan_result, asked, cleared)
   local _, reason = buffer.moved_buffers()
   if reason then
     notify.error("Move " .. reason)
@@ -211,7 +212,7 @@ local function run(plan, resolution, scan_result, asked)
       end
       local ok, err
       if replacing then
-        ok, err = conflict.replace(dst, move, op.src)
+        ok, err = conflict.replace(dst, move, op.src, cleared)
       else
         ok, err = move()
       end
@@ -245,6 +246,25 @@ local function run(plan, resolution, scan_result, asked)
   refs.handle_result(scan_result, moves, { op = "move" }, function()
     clear_marks()
     require("filetree.util.changed").refresh(_adapter)
+  end)
+end
+
+---@internal
+---`transfer`, with the targets that "Overwrite" deletes asked for mounts first: a large folder then does not hold the
+---editor.
+---@param plan FiletreeMovePlan
+---@param resolution "Overwrite"|"Keep both"|nil
+---@param scan_result FiletreeRefScanResult
+---@param asked table<string, table>?
+local function run(plan, resolution, scan_result, asked)
+  local targets = {}
+  if resolution == "Overwrite" then
+    for _, op in ipairs(plan.ops) do
+      if not case_clash.is_alias(op.src, op.dst) then targets[#targets + 1] = op.dst end
+    end
+  end
+  conflict.precheck(targets, function(cleared)
+    transfer(plan, resolution, scan_result, asked, cleared)
   end)
 end
 
