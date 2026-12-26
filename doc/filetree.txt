@@ -1224,9 +1224,9 @@ UI
 ------------------------------------------------------------------------------
 DIFF                                                           *filetree-diff*
 
-`D` diffs the node under the cursor — against the working tree, a git
-revision, or another node, depending on how it's invoked. Native diffmode
-under the hood, nothing custom rendered.
+`D` on a file stages it; `D` on a second file diffs the two. With exactly two
+marked files, `feature("diff").diff_marked()` diffs those against each other.
+Native diffmode under the hood, nothing custom rendered; no git revisions.
 
 Keymaps: D
 
@@ -1270,9 +1270,8 @@ scanned.
 
 Staged nodes are marked in the tree with a ` C`/` X` overlay. That marker is
 drawn on the node's own line, so it needs the adapter to resolve a line to a
-node (see Backends): it shows on neo-tree and nvim-tree, and is absent on
-netrw, oil and mini.files. The staging and the paste itself work on all five
-either way.
+node (see Backends): every backend does (netrw only in its thin listing). The
+staging and the paste itself work without it.
 
 A cut or copy item that cannot actually be transferred is reported, not
 silently dropped. A Windows sharing lock (a file-explorer window, a search
@@ -1473,14 +1472,14 @@ Module: lua/filetree/features/fileops/open_replace/
 ------------------------------------------------------------------------------
 OPEN VARIANTS                                         *filetree-open-variants*
 
-Open a node in a split (`sg`), vsplit (`sv`), tab (`st`), or add it to the
+Open a node in a vsplit (`sg`), split (`sv`), tab (`st`), or add it to the
 buffer list without switching focus (`gb`/`<S-CR>`) — every common "open,
 but not by replacing my current window" shape in one feature.
 
 On a directory, `<S-CR>` does something else entirely: it collapses the node
-via `adapter.collapse_node()`, since the adapter's own `<CR>` only ever
-expands (there's no toggle to undo it — see the note below). `gb` stays
-file-only; only `<S-CR>` picks up the directory case.
+via `adapter.collapse_node()`, a way back where the tree's own `<CR>` does not
+close it again (neo-tree, see the note below). `gb` stays file-only; only
+`<S-CR>` picks up the directory case.
 
 Collapsing a drilled-into directory (neo-tree)
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -1749,21 +1748,21 @@ Module: lua/filetree/features/fileops/trash/
 ------------------------------------------------------------------------------
 GIT STATUS                                               *filetree-git-status*
 
-Decorates tree nodes with git status (modified/staged/untracked/…), resolved
-per adapter — each backend surfaces this through its own native mechanism
-rather than filetree.nvim reimplementing git status parsing.
+Decorates tree nodes with git status (modified/staged/untracked/…). The
+status comes from `git status` (through lib.nvim), shared with the own tree's
+git view.
 
 Backend support. Drawn as extmarks on the node's own line, which needs the
-adapter to say which node a given line holds (`get_node_at_line`). The
-neo-tree and nvim-tree adapters implement it; netrw, oil and mini.files do
-not, so this renders nothing there rather than misplacing anything.
+adapter to say which node a given line holds (`get_node_at_line`). Every
+built-in adapter implements it (netrw only in its thin listing); a line it
+cannot resolve gets no decoration rather than a misplaced one.
 
-Refreshes on: `BufEnter` (tree buffer), `BufWritePost` (any buffer),
-`FocusGained`, and — optionally, no dependency either way —
-gitsuite.nvim's `User GitsuiteBranchSwitched`/`GitsuiteConflictsResolved`
-events, so a branch switch or clearing the last conflict marker in a buffer
-updates the decorations immediately instead of waiting for the next write or
-focus change.
+Refreshes on: a tree buffer opening, `BufWritePost` (any buffer),
+`FocusGained`, `User FiletreeFsChanged` (own tree: files came or went on
+disk), and — optionally, no dependency either way — gitsuite.nvim's `User
+GitsuiteBranchSwitched`/`GitsuiteConflictsResolved` events, so a branch switch
+or clearing the last conflict marker in a buffer updates the decorations
+immediately instead of waiting for the next write or focus change.
 
 Also, optionally and with no dependency either way, replacer.nvim's `User
 ReplacerDone`: a `:Replace` run that wrote files (`applied`) rewrites them
@@ -1782,15 +1781,17 @@ Module: lua/filetree/features/git/git_status/
 ------------------------------------------------------------------------------
 FILE WATCHER                                           *filetree-file-watcher*
 
-Watches the tree root directory for filesystem changes via `vim.uv.fs_event`
-(libuv) and auto-refreshes the tree — `ReadDirectoryChangesW` on Windows,
-inotify/kqueue on POSIX. Debounces bursts of events before calling
-`adapter.refresh()`, and re-arms whenever the tree root changes.
+Watches Neovim's working directory (`getcwd()`, not the tree root) for
+filesystem changes via `vim.uv.fs_event` (libuv) and auto-refreshes the tree
+— `ReadDirectoryChangesW` on Windows, inotify/kqueue on POSIX. Debounces
+bursts of events before calling `adapter.refresh()`; watching starts when a
+tree opens and re-arms on `DirChanged`.
 
 Config: `opts.features.file_watcher` — `enabled` (default true),
         `debounce_ms` (500), `watch_recursive` (true), `ignore_events` (`{}`)
 
-Usercmds: `:Filetree watcher enter [ms]`, `:Filetree watcher exit`
+Usercmds: none of its own (`:Filetree watcher …` belongs to the watcher
+          quarantine below)
 
 Module: lua/filetree/features/infra/file_watcher/
 
@@ -1801,12 +1802,12 @@ Fixes the same Windows/WSL file-lock at its source instead of hiding it:
 neo-tree's own directory watchers (with `use_libuv_file_watcher = true`) keep
 an OS handle open per expanded directory and never close it, so
 renaming/deleting a watched directory can intermittently fail with
-`EPERM`/`ERROR_SHARING_VIOLATION` because filetree's own watcher is still
-holding it. Once enabled it wires automatically into the fileops that move/
-rename/trash a watched path (via `lib.nvim.cross.fs.mutate`'s `on_retry` hook
-calling `M.release(path)`), closing the offending libuv handle so the retry
-succeeds. neo-tree adapter + Windows/WSL only — a safe no-op everywhere
-else, so the fileops' hook can always be passed unconditionally.
+`EPERM`/`ERROR_SHARING_VIOLATION` because that watcher is still holding it.
+Once enabled it wires automatically into the fileops that move/ rename/trash a
+watched path (via `lib.nvim.cross.fs.mutate`'s `on_retry` hook calling
+`M.release(path)`), closing the offending libuv handle so the retry succeeds.
+neo-tree adapter + Windows/WSL only — a safe no-op everywhere else, so the
+fileops' hook can always be passed unconditionally.
 
 Config: `opts.features.handle_guard.enabled` (default false, opt-in —
         patches a neo-tree internal and closes libuv handles it owns)
@@ -1848,8 +1849,8 @@ Hides common filesystem clutter from the tree by default — `.git`,
 directories, `.DS_Store`, editor dirs, and similar. Toggle at runtime with the
 adapter's own native "show hidden" key (`H` on neo-tree/nvim-tree).
 
-Config: top-level `opts.ignore_list` — `true` (default, built-in list, also
-        reads `lib.nvim` config if present), `false` (show everything), or a
+Config: top-level `opts.ignore_list` — `true` (default, the built-in list is
+        `lib.nvim.fs.ignore.list`'s), `false` (show everything), or a
         `string[]` that fully replaces the built-in list
 
 Module: lua/filetree/features/infra/ignore_list/
@@ -1952,17 +1953,18 @@ Module: lua/filetree/features/infra/tree_integrity/
 WATCHER QUARANTINE                               *filetree-watcher-quarantine*
 
 On Windows, libuv file watchers can emit spurious `EPERM` errors when a file
-or directory is deleted/moved while watched. This feature suspends watching
-for a configurable window and suppresses the resulting error notifications —
-it hides the symptom rather than fixing the cause (see `handle_guard` below
-for the fix). Complementary, not a replacement: the two can run together.
+or directory is deleted/moved while watched. For a window you open with
+`:Filetree watcher enter [ms]` this feature drops `vim.notify` messages that
+mention `EPERM`; no watcher is stopped. With neo-tree it also wraps neo-tree's
+own watcher callbacks, permanently, so permission errors are swallowed. Both
+hide the symptom rather than fixing the cause (see `handle_guard` below for
+the fix). Complementary, not a replacement: the two can run together.
 
 Config: `opts.features.watcher_quarantine` — `enabled` (default true),
         `duration_ms` (500), `silent` (true), `patch_neotree_watch` (true —
         wraps neo-tree's `fs_watch` callbacks to swallow EPERM)
 
-Usercmds: `:Filetree watcher enter [ms]`, `:Filetree watcher exit` (shared
-          dispatcher with `file_watcher`)
+Usercmds: `:Filetree watcher enter [ms]`, `:Filetree watcher exit`
 
 Module: lua/filetree/features/infra/watcher_quarantine/
 
@@ -1986,9 +1988,9 @@ The texts are read on every redraw. Hints and infos are off by default
 string?`, nil hides the badge).
 
 Backend support. Drawn as extmarks on the node's own line, which needs the
-adapter to say which node a given line holds (`get_node_at_line`). The
-neo-tree and nvim-tree adapters implement it; netrw, oil and mini.files do
-not, so this renders nothing there rather than misplacing anything.
+adapter to say which node a given line holds (`get_node_at_line`). Every
+built-in adapter implements it (netrw only in its thin listing); a line it
+cannot resolve gets no decoration rather than a misplaced one.
 
 Module: lua/filetree/features/lsp/lsp_diagnostics/
 
@@ -2063,12 +2065,12 @@ COLLAPSE ALL                                           *filetree-collapse-all*
 cursor lands on the top-level entry it was under. A thin front for the
 optional adapter method `collapse_all(keep_path?)`: neo-tree's
 `close_all_nodes` (its own `z`, which also forgets the folders neo-tree
-remembers as opened by hand) and nvim-tree's `api.tree.collapse_all` (its own
-`W`). `keep_path` keeps the folders on the way to that path open, which is
-what `tree_toggle.collapse_on_toggle` passes. A new file not written yet keeps
-its chain too (its folder exists); a scratch, help or terminal buffer keeps
-nothing. The flat backends (netrw, oil, mini.files) show one folder at a time
-and report "not applicable".
+remembers as opened by hand), nvim-tree's `api.tree.collapse_all` (its own
+`W`) and the own tree's. `keep_path` keeps the folders on the way to that path
+open, which is what `tree_toggle.collapse_on_toggle` passes. A new file not
+written yet keeps its chain too (its folder exists); a scratch, help or
+terminal buffer keeps nothing. The flat backends (netrw, oil, mini.files) show
+one folder at a time and report "not applicable".
 
 On neo-tree it acts on the tree of the current tab (also while that tree is
 closed), never on a tree open on another tab. The chain is compared as plain
@@ -2234,9 +2236,9 @@ SORT CYCLE                                               *filetree-sort-cycle*
 
 `<leader>so` cycles the tree's sort criterion (name, size, modified),
 `<leader>sO` reverses it; `:Filetree sort` and `:Filetree sort reverse` do the
-same. The cursor stays on its entry. neo-tree only (it needs the adapter
-methods `set_sort` and `get_sort`); the other adapters report that they cannot
-sort. On by default.
+same. The cursor stays on its entry. neo-tree and the own tree (it needs the
+adapter methods `set_sort` and `get_sort`); the other adapters report that
+they cannot sort. On by default.
 
 `<leader>od` does the same by the worst LSP diagnostic (error, warning, hint,
 info; needs the `lsp_diagnostics` feature). `<leader>og` orders by git status,
@@ -2364,10 +2366,10 @@ folder, and never climbing out of the folder the cursor is in. A count moves
 that many siblings. At the folder's last / first child the jump stops
 (default) or, with `sibling_wrap = true`, wraps around. It is built on the
 adapter contract (`get_current_node`, `get_visible_nodes`, `scroll_to_line`)
-and so works the same on all five adapters; the flat listings of mini.files,
-netrw and oil degrade to plain next / previous entry. nvim-tree's own `<`/`>`
-keep working; `]s`/`[s` only shadow the snacks.nvim scope motion inside the
-tree buffer.
+and so works the same on every backend; the flat listings of mini.files, netrw
+and oil degrade to plain next / previous entry. nvim-tree's own `<`/`>` keep
+working; `]s`/`[s` only shadow the snacks.nvim scope motion inside the tree
+buffer.
 
 Keymaps: - + ]s [s
 
@@ -2453,10 +2455,10 @@ Module: lua/filetree/features/org/marks/
 ------------------------------------------------------------------------------
 SESSION                                                     *filetree-session*
 
-Persists and restores tree state (root, expanded nodes, marks) across Neovim
-sessions, so reopening a project brings the tree back roughly where you left
-it rather than starting fresh every time. Open folders come back on the own
-tree and on neo-tree (see Backends).
+Persists and restores tree state (root, expanded nodes, scroll position and
+cursor line; not marks) across Neovim sessions, so reopening a project brings
+the tree back roughly where you left it rather than starting fresh every time.
+Open folders come back on the own tree and on neo-tree (see Backends).
 
 Leaving Neovim saves the tree, and does not wait for a folder that does not
 answer (a network drive that is gone) for longer than half a second. The state
@@ -2469,7 +2471,7 @@ sessions.nvim), it calls
 restore of this feature that is still waiting is called off, and the one on
 the first attach of the tree does not run. Without that, root and open folders
 of the per-project store land on top of what the other side just set.
-`:FiletreeSessionRestore` keeps working. What to save and set is on the
+`:Filetree session restore` keeps working. What to save and set is on the
 adapter: `get_root_path` / `set_root`, `get_expanded_paths` / `expand_paths`,
 and on the own tree `get_view` / `show_view(name)` for the view on screen and
 `get_open_nodes(name)` / `set_open_nodes(name, ids)` for what is open in a
@@ -2708,8 +2710,9 @@ Module: lua/filetree/features/search/find_files/
 ------------------------------------------------------------------------------
 GREP IN DIR                                             *filetree-grep-in-dir*
 
-`gr` greps inside the node's directory using the same auto-detected picker as
-`find_files`; `tg` forces pickers.nvim specifically.
+`gr` greps inside the node's directory using an auto-detected picker like
+`find_files` (pickers.nvim, telescope, fzf-lua or a built-in ripgrep/grep run;
+no mini.pick); `tg` forces pickers.nvim specifically.
 
 Keymaps: gr tg
 
@@ -2718,8 +2721,10 @@ Module: lua/filetree/features/search/grep_in_dir/
 ------------------------------------------------------------------------------
 LIVE SEARCH                                             *filetree-live-search*
 
-Incremental search inside the tree (`gs`) — jumps between matches without
-filtering the listing down, complementing `filter` rather than duplicating it.
+Incremental search inside the tree (`gs`): while you type, matching lines are
+highlighted and the rest dimmed, without filtering the listing down. `<CR>`
+hands the query to `filter` (`commit_to_filter = false` to skip that), `<Esc>`
+clears the highlights.
 
 Keymaps: gs
 
@@ -3115,9 +3120,8 @@ the middle of a guide line.
 
 On by default, unlike most decorators here — it costs nothing extra per
 render: it reads `is_link`/`link_to`/`link_broken` straight off data the
-neo-tree and nvim-tree adapters already hold (neo-tree's own scan already
-calls `uv.fs_readlink()` for every link it finds), not a filesystem `stat` per
-node.
+adapters already hold (neo-tree's own scan already calls `uv.fs_readlink()`
+for every link it finds), not a filesystem `stat` per node.
 
 Hard links are not decorated here. Telling a file with more than one name
 apart from an ordinary one needs an actual `stat`, and every one of its names
@@ -3125,12 +3129,10 @@ is an equal hard link — there is no single dirent to flag as the hard link.
 See Node Info's `I` window for that instead, on demand rather than on every
 rendered line.
 
-Backend support. Same line-resolved-decoration contract as `size_info` below:
-neo-tree and nvim-tree draw it, netrw/oil.nvim/mini.files don't. Whether a
-dangling symlink gets its own `broken` sign also depends on the backend:
-neo-tree already knows (it tried to resolve the link during its own scan);
-nvim-tree does not expose that, so there a symlink always gets the plain sign,
-working or not.
+Backend support. neo-tree, nvim-tree, netrw, oil.nvim and the own tree draw
+it; mini.files does not (its adapter reports no links). Only neo-tree and the
+own tree know that a link dangles and show the `broken` sign; on the others a
+symlink always gets the plain sign, working or not.
 
 Config: `opts.features.link_marker` — `show_target` (default false),
         `target_hl` (`"Comment"`), `signs.symlink` (`{text="⇢",
@@ -3275,9 +3277,9 @@ burst are drawn once. Measured on `C:\` (33 folders, no helper): the editor
 stood still for 1.6 s before, 50 ms at most now.
 
 Backend support. Drawn as extmarks on the node's own line, which needs the
-adapter to say which node a given line holds (`get_node_at_line`). The
-neo-tree and nvim-tree adapters implement it; netrw, oil and mini.files do
-not, so this renders nothing there rather than misplacing anything.
+adapter to say which node a given line holds (`get_node_at_line`). Every
+built-in adapter implements it (netrw only in its thin listing); a line it
+cannot resolve gets no size rather than a misplaced one.
 
 Config: `opts.features.size_info` — `enabled` (default false, opt-in),
         `show_files` (true), `show_dirs` (true), `dir_async` (true — async
