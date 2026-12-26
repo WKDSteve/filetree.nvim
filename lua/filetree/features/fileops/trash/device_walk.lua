@@ -78,7 +78,11 @@ local function work(code, prelude, n, list, dev, windows, max, fd, stop)
   local ran, said = pcall(run)
   said = ran and said or ("the check failed (" .. tostring(said) .. ")")
   if said ~= "ok" and said ~= "stopped" and stop then stop:post() end
-  fs.fs_write(fd, n .. " " .. (said:sub(1, max):gsub("%c", "?")) .. "\n")
+  if #said > max then
+    -- not the half of a character: the last one of more than one byte goes as a whole
+    said = (said:sub(1, max):gsub("[\194-\244][\128-\191]*$", ""))
+  end
+  fs.fs_write(fd, n .. " " .. (said:gsub("%c", "?")) .. "\n")
 end
 
 ---@param folders string[]  Not empty.

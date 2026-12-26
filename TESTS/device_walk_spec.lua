@@ -110,6 +110,17 @@ t.eq(
   true
 )
 
+-- a long reason is cut between characters: with one byte in front or without, one of the two cuts falls inside
+for _, front in ipairs({ "", "x" }) do
+  local why = walked(0, ("error(('%s') .. ('\195\164'):rep(400))"):format(front))
+  local high = why:gsub("[%z\1-\127]", "")
+  t.eq(
+    "a long reason keeps whole characters (" .. #front .. ")",
+    { #high > 0, #high % 2 },
+    { true, 0 }
+  )
+end
+
 local new_thread, pipe = uv.new_thread, uv.pipe
 uv.new_thread = function()
   return nil, "EAGAIN: no more threads"
