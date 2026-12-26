@@ -826,7 +826,7 @@ stdpath("data")/filetree/templates/) is a template; its filename is the name
 shown in the picker. Templates shipped with filetree.nvim itself (several per
 common language — module/class/test variants for Lua, TypeScript, JavaScript,
 Python, Go, Rust, C#, C, C++, Zig, plus JSON, Markdown, YAML, TOML, shell,
-PowerShell, HTML and CSS; see docs/FEATURES/FILEOPS.md) are merged
+PowerShell, HTML and CSS; the picker lists them) are merged
 in underneath — a same-named file in your own template directory shadows a
 built-in one entirely.
 
@@ -1856,8 +1856,9 @@ built-in adapter implements it (netrw only in its thin listing); a line it
 cannot resolve gets no decoration rather than a misplaced one.
 
 Refreshes on: a tree buffer opening, `BufWritePost` (any buffer),
-`FocusGained`, `User FiletreeFsChanged` (own tree: files came or went on
-disk), and — optionally, no dependency either way — gitsuite.nvim's `User
+`FocusGained`, `User ReplacerDone` (a replacer.nvim run that wrote files),
+`User FiletreeFsChanged` (own tree: files came or went on disk), and —
+optionally, no dependency either way — gitsuite.nvim's `User
 GitsuiteBranchSwitched`/`GitsuiteConflictsResolved` events, so a branch switch
 or clearing the last conflict marker in a buffer updates the decorations
 immediately instead of waiting for the next write or focus change.
