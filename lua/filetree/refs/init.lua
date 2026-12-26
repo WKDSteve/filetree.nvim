@@ -335,7 +335,8 @@ function M.prefetch(paths, opts)
       start()
     end
   end
-  slices.run(SYNC_PLANS, search)
+  -- a search only reads: at quit nobody needs its answer, what is not planned by then stays so
+  slices.run(SYNC_PLANS, search, { drain = false })
 
   return {
     await = function(cb)
