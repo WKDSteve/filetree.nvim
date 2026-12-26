@@ -114,6 +114,14 @@ pickers.nvim missing (or too old to ship `pickers.integrations.filetree`),
 picker engine) on the pickers.nvim side. `f`/`gr` fall back to telescope / fzf-lua /
 mini.pick / the built-in backend in every one of those cases.
 
+## `:q` or a window switch hangs on a network drive that is gone
+
+Before a feature looks at the file of the buffer you enter (breadcrumbs, the reveal in the tree, `cwd_sync` and
+the others that run on `BufEnter`/`WinEnter`), filetree asks its folder in a thread. A folder that answers costs
+one round trip. One that does not holds you up once, for 200 ms: after that the features keep what they showed and
+catch up when the folder answers. Only filetree's own handlers are covered: Neovim itself, a foreign tree or
+another plugin may still wait for that folder.
+
 ## Quitting Neovim hangs on a network drive that is gone
 
 Neovim itself waits at the end, after `VimLeave`, for every file request that
