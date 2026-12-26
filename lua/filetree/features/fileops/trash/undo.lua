@@ -168,6 +168,11 @@ local function trim()
   end
 end
 
+---Entries whose last restore ran into trouble that is not the entry's own (a program that did not start, did
+---not finish or was stopped): what became of it is not known for sure, so `U` does not go on past them.
+---@type table<TrashEntry, true?>
+local _troubled = setmetatable({}, { __mode = "k" })
+
 ---The entries of `group` in the order to bring them back: the document first, then its assets as they went.
 ---@param group integer
 ---@return TrashEntry[]
@@ -394,7 +399,7 @@ end
 ---@param paths string[]  Its spellings (`spellings`).
 ---@param since integer?
 ---@param till integer?
----@param done fun(ok: boolean, err: string?)
+---@param done fun(ok: boolean, err: string?, troubled: boolean?)
 local function restore_windows(original_path, paths, since, till, done)
   -- PowerShell single-quoted strings escape an embedded quote by doubling it
   -- ('' not \'), and so are U+2018..U+201B (see lib.nvim.cross.powershell).
@@ -477,7 +482,7 @@ local function restore_windows(original_path, paths, since, till, done)
     end
     local why = vim.trim(out or "")
     if why == "" then why = "exit code " .. tostring(code) end
-    done(false, "PowerShell restore failed: " .. why)
+    done(false, "PowerShell restore failed: " .. why, true)
   end)
 end
 
@@ -504,7 +509,7 @@ local function find_mac(entry)
 end
 
 ---@param entry TrashEntry
----@param done fun(ok: boolean, err: string?)
+---@param done fun(ok: boolean, err: string?, troubled: boolean?)
 local function restore_linux_mac(entry, done)
   local uv = vim.uv or vim.loop
   local original_path = entry.original_path
@@ -530,10 +535,15 @@ local function restore_linux_mac(entry, done)
 
   -- macOS: the item is moved back and its record goes with it.
   local function by_mv()
-    M._run({ "mv", trashed, original_path }, function(ok, out)
+    M._run({ "mv", trashed, original_path }, function(ok, out, code)
       if not ok then
         local why = vim.trim(out or "")
-        return done(false, "Could not restore — " .. (why ~= "" and why or "mv failed"))
+        code = code or 1
+        return done(
+          false,
+          "Could not restore — " .. (why ~= "" and why or "mv failed"),
+          code < 0 or code == 124 or code > 128
+        )
       end
       if item then pcall(vim.fn.delete, item.info) end
       done(true, nil)
@@ -701,10 +711,12 @@ end
 ---not stop the others; it is reported with its path, and the entry stays in the history.
 ---@param group integer
 ---@param ctx Filetree.TrashUndo.GroupCtx
----@param done fun(ok: boolean, err: string?, first: TrashEntry, restored: TrashEntry[])
+---@param done fun(ok: boolean, err: string?, first: TrashEntry, restored: TrashEntry[], stuck: boolean)
+---  `stuck`: nothing came back, neither because of an answer of the person nor of trouble with a program.
 local function restore_group(group, ctx, done)
   local members = members_of(group)
   local open = {} ---@type table<TrashEntry, string>  why it stays in the history
+  local declined = false
   local replace = {} ---@type table<TrashEntry, true>
   local restored = {} ---@type TrashEntry[]
   -- from here on, not only once the questions are answered: the assets may still be going while one is open
@@ -746,7 +758,16 @@ local function restore_group(group, ctx, done)
       notify.info(msg)
     end
     local first = members[1]
-    done(#left == 0, #left > 0 and msg or nil, first, restored)
+    for _, e in ipairs(members) do
+      declined = declined or _troubled[e] == true
+    end
+    done(
+      #left == 0,
+      #left > 0 and msg or nil,
+      first,
+      restored,
+      #restored == 0 and #left > 0 and not declined
+    )
   end
 
   local i = 0
@@ -804,6 +825,7 @@ local function restore_group(group, ctx, done)
         replace[entry] = true
       else
         open[entry] = "the original place is taken"
+        declined = true
       end
       ask()
     end
@@ -825,6 +847,10 @@ end
 ---before that, the next one waits for it, so a row of `U` undoes the history newest first, exactly as
 ---one press after the other would.
 ---
+---An entry that cannot be brought back does not hold up the ones before it: it is said, the entry stays in the
+---history and its item in the trash, and the same `U` goes on with the delete before it. The next `U` tries it
+---again first. Not after trouble with the program itself (`_troubled`): then `U` stops there.
+---
 ---Items that were deleted together (`TrashEntry.group`) are one step: all that is left of them comes back
 ---(`restore_group`), and "Skip" passes over all of them.
 ---@param cb? Filetree.TrashUndo.Done
@@ -832,6 +858,7 @@ function M.restore_last(cb)
   -- by place, not by entry: an earlier delete from the same place finds it taken just the same
   local skipped = {} ---@type table<string, true>
   local skipped_groups = {} ---@type table<integer, true>
+  local failed = {} ---@type table<TrashEntry, true>  could not be brought back by this `U`
   ---The newest entry that was not skipped. `but_places` and `but_group` count as skipped for this look.
   ---@param but_places string[]?
   ---@param but_group integer?
@@ -848,7 +875,7 @@ function M.restore_last(cb)
     for _, e in ipairs(_history) do
       if e.group then
         if alive[e.group] and not skipped_groups[e.group] and e.group ~= but_group then return e end
-      elseif free(e.original_path) then
+      elseif not failed[e] and free(e.original_path) then
         return e
       end
     end
@@ -870,6 +897,22 @@ function M.restore_last(cb)
       if ok then forget(entry) end
       answer(cb, ok, err, entry)
       release()
+    end
+    ---Whether there is a delete before the one that just failed; if so, this `U` goes on with it.
+    ---@param what string
+    ---@return boolean
+    local function go_on(what)
+      if not newest() then return false end
+      notify.warn(
+        ("%s stays in the history and in the trash. Going on with the delete before it"):format(
+          what
+        )
+      )
+      -- not from in here: many in a row that fail at once would overflow the stack
+      vim.schedule(function()
+        job(release)
+      end)
+      return true
     end
     ---Run `fn`; when it raises before its program ran nothing will answer: say so, and free the queue.
     local function guarded(fn, ...)
@@ -895,19 +938,43 @@ function M.restore_last(cb)
           notify.info("Skipped, still in the history: " .. labels(places))
           job(release)
         end,
-      }, function(ok, err, first, restored)
+      }, function(ok, err, first, restored, stuck)
+        if stuck then
+          skipped_groups[group] = true
+          if go_on(label(first.original_path) .. " and what was deleted with it") then return end
+        end
         answer(cb, ok, err, first, restored)
         release()
       end)
     end
-    if not conflict.exists(entry.original_path) then return guarded(M.restore, entry, finished) end
+    ---Bring `entry` back.
+    ---@param replace boolean?
+    local function attempt(replace)
+      local answered = false
+      local function outcome(ok, err)
+        if answered then return end
+        answered = true
+        if not ok and not _troubled[entry] then
+          failed[entry] = true
+          if go_on(entry.original_path) then return end
+        end
+        finished(ok, err)
+      end
+      local started, raised = pcall(M.restore, entry, outcome, replace)
+      if not started and not answered then
+        notify.error("Restore failed: " .. tostring(raised))
+        _troubled[entry] = true
+        outcome(false, tostring(raised))
+      end
+    end
+    if not conflict.exists(entry.original_path) then return attempt() end
     guarded(ask_replace, entry, newest({ entry.original_path }), function(accepted, skip)
       if skip then
         skipped[entry.original_path] = true
         notify.info("Skipped, still in the history: " .. entry.original_path)
         return job(release)
       end
-      if accepted then return guarded(M.restore, entry, finished, true) end
+      if accepted then return attempt(true) end
       notify.warn(
         ("Not restored: %s is taken. The deleted one is still in the trash; undo again once the place is free"):format(
           entry.original_path
@@ -1027,7 +1094,11 @@ end
 ---Start the program that brings the entry's item back, on the platform it was deleted on.
 ---@param entry TrashEntry
 ---@param done fun(ok: boolean, err: string?)
-local function bring_back(entry, done)
+local function bring_back(entry, written)
+  local function done(ok, err, troubled)
+    if troubled then _troubled[entry] = true end
+    written(ok, err)
+  end
   local plat = entry.platform
   local wsl_linux_side = plat == "wsl"
     and not require("filetree.features.fileops.trash.platform").wsl_windows_side(
@@ -1168,6 +1239,7 @@ end
 ---  beside the item (`swap`). With `mode = "permanent"` it is deleted once the item is back.
 ---@param quiet? boolean  Say nothing about the outcome: the caller reports it with others.
 function M.restore(entry, cb, replace, quiet)
+  _troubled[entry] = nil
   local function done(ok, err)
     if ok then
       if not quiet then notify.info("Restored: " .. entry.original_path) end

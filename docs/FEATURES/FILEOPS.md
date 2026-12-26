@@ -319,6 +319,12 @@ described next then has a third answer, "Skip", which goes on with the delete
 before it and names that one. The skipped one stays in the history, and the next
 `U` comes to it first.
 
+A delete that cannot be brought back (its item is gone from the trash, say) does
+not block the ones before it either: `U` says why, keeps the entry and what is in
+the trash, and goes on with the delete before it. The next `U` tries it again
+first. It stops there instead when the system's program did not start, did not
+finish or was stopped: what that one did is not known.
+
 When something lies at the old place again, `U` asks whether to replace it, with
 "No" focused. Without a yes (or without a UI to ask in) nothing is touched and the
 delete stays the next one to undo.
