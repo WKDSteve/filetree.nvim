@@ -746,9 +746,9 @@ local function judge(target, file, asset, roots)
       local stat = uv.fs_stat(cand)
       if stat and stat.type == "file" then
         -- One file under two paths: macOS finds a composed spelling of a decomposed name. What cannot be told counts
-        -- as linked: then the asset stays. A number 0 is excluded first, `at_paths` would answer false for it, and
-        -- false is the unsafe side here.
-        if own and own.ino ~= 0 and file_id.at_paths(asset.path, own, cand, stat) ~= false then
+        -- as linked: then the asset stays. A file system without numbers is excluded first: there the paths above
+        -- have decided already, and "cannot be told" would keep every asset.
+        if own and own.ino ~= 0 and file_id.same_file(own, stat, asset.path, cand) ~= false then
           return "linked"
         end
         exists = true

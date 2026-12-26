@@ -59,18 +59,18 @@ local function entry_of(p, stat)
   return norm(uv.fs_realpath(dir ~= "" and dir or "/") or dir) .. "/" .. name
 end
 
----Whether `dir` lists an entry spelled exactly `name`.
+---The names `dir` lists, as a set; nil when it cannot be listed.
 ---@param dir string
----@param name string
----@return boolean
-local function lists(dir, name)
+---@return table<string, true>?
+local function listed(dir)
   local scan = uv.fs_scandir(dir ~= "" and dir or "/")
-  while scan do
+  if not scan then return nil end
+  local names = {}
+  while true do
     local found = uv.fs_scandir_next(scan)
-    if not found then return false end
-    if found == name then return true end
+    if not found then return names end
+    names[found] = true
   end
-  return false
 end
 
 ---`a` and `b` are the same directory entry, whichever way each is spelled. A link and the file it
@@ -93,7 +93,9 @@ function M.same_file(a, b)
   local dir_b, name_b = eb:match("^(.*)/([^/]*)$")
   if not dir_a or not dir_b then return true end
   if name_a == name_b then return M.same_file(dir_a, dir_b) end
-  return not (lists(dir_a, name_a) and lists(dir_a, name_b))
+  -- A folder that cannot be listed: two entries, then the caller asks before it replaces anything.
+  local names = listed(dir_a)
+  return names ~= nil and not (names[name_a] and names[name_b])
 end
 
 ---True when `dst` is a *different spelling* of `src` that the filesystem folds
