@@ -1164,6 +1164,10 @@ function M.restore(entry, cb, replace, quiet)
     return swap(entry, done)
   end
   if replace then
+    -- what lies there is deleted once the item is back: nothing is started where that would reach into a mount
+    local mounted = conflict.exists(entry.original_path)
+      and require("filetree.features.fileops.trash.xdg").mounted(entry.original_path)
+    if mounted then return done(false, "what lies there is not deleted for good, " .. mounted) end
     return conflict.replace_async(entry.original_path, function(written)
       bring_back(entry, written)
     end, done)

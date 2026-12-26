@@ -446,6 +446,12 @@ local function do_trash_impl(path, cb, require_symlink, still_ok, tag)
       cb(false)
       return
     end
+    local mounted = require("filetree.features.fileops.trash.xdg").mounted(path)
+    if mounted then
+      notify.error(("Not deleted, %s: %s"):format(mounted, path))
+      cb(false)
+      return
+    end
     if not conflict.remove_existing(path) then
       notify.error("Delete failed: " .. path)
       cb(false)
