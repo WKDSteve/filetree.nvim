@@ -65,6 +65,14 @@ local function project(name, more)
   end
 end
 
+---Gives two files of one size one time of writing. Numbers above 2^53 often read the same (neighbours on NTFS), and
+---with size or time apart it then cannot be told whether they are two files; alike in both, the paths decide.
+local function alike(a, b)
+  for _, rel in ipairs({ a, b }) do
+    assert((vim.uv or vim.loop).fs_utime(t.path(rel), 1700000000, 1700000000))
+  end
+end
+
 ---The classification of `doc`: the names offered, the names kept and their reasons.
 ---@param doc string
 ---@param opts? table
@@ -385,6 +393,9 @@ end
 ---`name/doc.md` with `more` beside it, classified with ripgrep and with the walk.
 local function both(name, more, expected, label)
   project(name, more)
+  if more["sub/assets/shot.png"] then
+    alike(name .. "/assets/shot.png", name .. "/sub/assets/shot.png")
+  end
   t.eq(label, offered_and_kept(classify(name .. "/doc.md")), expected)
   t.eq(
     label .. " (without ripgrep)",
@@ -426,7 +437,7 @@ both("ignored", {
   ["private/diary.md"] = { "![s](../assets/shot.png)" },
 }, KEPT, "an ignored document: kept")
 both("own", {
-  ["sub/assets/shot.png"] = { "another picture" },
+  ["sub/assets/shot.png"] = { "PN2" },
   ["sub/b.md"] = { "![shot.png](assets/shot.png)", '<img src="assets/shot.png">' },
 }, OFFERED, "a link to another file of that name: offered")
 both("longer", {
@@ -721,6 +732,7 @@ local function two_of(dir, name, line)
   t.put(dir .. "/other/" .. name, { "PNG" })
   t.put(dir .. "/doc.md", { "![a](<assets/" .. name .. ">)" })
   t.put(dir .. "/o.md", { line })
+  alike(dir .. "/assets/" .. name, dir .. "/other/" .. name)
   return classify(dir .. "/doc.md")
 end
 t.eq(
@@ -738,27 +750,44 @@ t.eq(
   offered_and_kept(two_of("o-part", "ü(1) x.png", '<img src="other/%c3%bc(1)%20x.png">')),
   { { "ü(1) x.png" }, {} }
 )
--- two files whose numbers above 2^53 read as one (neighbours on NTFS): the other one is not taken for the asset
-do
+-- two files whose numbers above 2^53 read as one (neighbours on NTFS): the other one is not taken for the asset.
+-- Alike in size and time the paths decide (Windows), elsewhere the creation time does; with another size it cannot be
+-- told, and the asset stays.
+for _, size in ipairs({ "alike", "apart" }) do
   local uv = vim.uv or vim.loop
   local real = uv.fs_stat
+  local windows = require("filetree.util.platform").is_windows()
+  local dir = "o-ino-" .. size
   uv.fs_stat = function(path, ...)
     local s = real(path, ...)
-    if type(s) == "table" and s.type == "file" and path:match("n_o%.png$") then s.ino = 2 ^ 60 end
+    if type(s) == "table" and s.type == "file" and path:match("n_o%.png$") then
+      local other = path:match("other[/\\]n_o%.png$") ~= nil
+      s.ino = 2 ^ 60
+      s.birthtime = { sec = (other and size == "alike" and not windows) and 2 or 1, nsec = 0 }
+    end
     return s
   end
-  t.put("o-ino/.luarc.json", { "{}" })
-  t.put("o-ino/assets/n_o.png", { "PNG" })
-  t.put("o-ino/other/n_o.png", { "another picture" })
-  t.put("o-ino/doc.md", { "![a](<assets/n_o.png>)" })
-  t.put("o-ino/o.md", { "![x](other/n\\_o.png)" })
-  local found = classify("o-ino/doc.md")
+  t.put(dir .. "/.luarc.json", { "{}" })
+  t.put(dir .. "/assets/n_o.png", { "PNG" })
+  t.put(dir .. "/other/n_o.png", { size == "alike" and "PN2" or "another picture" })
+  t.put(dir .. "/doc.md", { "![a](<assets/n_o.png>)" })
+  t.put(dir .. "/o.md", { "![x](other/n\\_o.png)" })
+  alike(dir .. "/assets/n_o.png", dir .. "/other/n_o.png")
+  local found = classify(dir .. "/doc.md")
   uv.fs_stat = real
-  t.eq(
-    "another file under the same number: offered",
-    offered_and_kept(found),
-    { { "n_o.png" }, {} }
-  )
+  if size == "alike" then
+    t.eq(
+      "another file under the same number: offered",
+      offered_and_kept(found),
+      { { "n_o.png" }, {} }
+    )
+  else
+    t.eq(
+      "... with another size it cannot be told: kept",
+      offered_and_kept(found),
+      { {}, { "n_o.png" } }
+    )
+  end
 end
 -- ... and one that agrees in size and times, too: the paths tell them apart, unless a file has a second name
 for _, links in ipairs({ 1, 2 }) do
