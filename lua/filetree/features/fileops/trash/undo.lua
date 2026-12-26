@@ -800,6 +800,15 @@ end
 
 local SHOWN = 5 -- names a summary lists of what came back
 
+---@param entry TrashEntry
+---@return string
+local function restored_message(entry)
+  local made = entry.made_folder
+  return "Restored: "
+    .. entry.original_path
+    .. (made and (" (the folder " .. made .. " was gone and was made again)") or "")
+end
+
 ---@param path string
 ---@return string
 local function label(path)
@@ -816,6 +825,7 @@ end
 ---@field older fun(places: string[]): TrashEntry?  What "Skip" would go on with when `places` are taken.
 ---@field skip fun(places: string[])            Leave the group for later.
 ---@field late boolean
+---@field speak fun()  Say what is still to be said about the deletes passed on the way, before anything else.
 
 ---Bring back what is left of a group, the document first, and report it as one operation. Every taken place is asked
 ---about before anything is touched: "No" leaves that one item in the trash, "Skip" the whole group. A failure does
@@ -871,22 +881,21 @@ local function restore_group(group, ctx, done)
       msg = ("%s. Deleted for good, cannot be brought back: %s"):format(msg, labels(lost))
     end
     if #members_of(group) == 0 then _lost[group] = nil end
-    if #left > 0 or lost then
-      notify.warn(msg)
-    else
-      notify.info(msg)
-    end
     local first = members[1]
     for _, e in ipairs(members) do
       declined = declined or _troubled[e] == true
     end
-    done(
-      #left == 0,
-      #left > 0 and msg or nil,
-      first,
-      restored,
-      #restored == 0 and #left > 0 and not declined
-    )
+    local stuck = #restored == 0 and #left > 0 and not declined
+    -- a stuck one is told by the caller, with the others that could not come back
+    if not stuck then
+      ctx.speak()
+      if #left > 0 or lost then
+        notify.warn(msg)
+      else
+        notify.info(msg)
+      end
+    end
+    done(#left == 0, #left > 0 and msg or nil, first, restored, stuck)
   end
 
   local i = 0
@@ -949,6 +958,7 @@ local function restore_group(group, ctx, done)
       end
       ask()
     end
+    ctx.speak()
     local older = ctx.older(taken_places)
     local started, raised =
       pcall(ask_replace, entry, older, answered_with, ctx.late or n > 1, #members)
@@ -980,6 +990,7 @@ function M.restore_last(cb)
   local skipped = {} ---@type table<string, true>
   local skipped_groups = {} ---@type table<integer, true>
   local barred = {} ---@type table<string, true>  places this `U` could not bring back (`comparable`)
+  local tried = {} ---@type table<TrashEntry, true>  the ones that failed: every other barred one was held back
   local spelled = {} ---@type table<string, string>
   ---@param place string
   ---@return string
@@ -1030,6 +1041,43 @@ function M.restore_last(cb)
     end
     return nil
   end
+  ---The deletes this `U` passed because they cannot be brought back: said in one go, when there is something else
+  ---to say or at the end, not one by one (an emptied trash would fill the screen).
+  ---@type { what: string, why: string, alone: fun() }[]
+  local passed = {}
+  ---@param more boolean  Whether an older delete is gone on with.
+  local function speak(more)
+    local n = #passed
+    if n == 0 then return end
+    local going = more and ". Going on with the delete before " .. (n == 1 and "it" or "them") or ""
+    if n == 1 and not more then
+      passed[1].alone()
+    elseif n == 1 then
+      notify.warn(
+        ("%s stays in the history and in the trash (%s)%s"):format(
+          passed[1].what,
+          one_line(passed[1].why),
+          going
+        )
+      )
+    else
+      local names = {}
+      for i = 1, math.min(n, SHOWN) do
+        names[i] = passed[i].what
+      end
+      local list = table.concat(names, ", ")
+      if n > SHOWN then list = ("%s and %d more"):format(list, n - SHOWN) end
+      notify.warn(
+        ("%d deletes could not be brought back and stay in the history and in the trash: %s. The first: %s%s"):format(
+          n,
+          list,
+          one_line(passed[1].why),
+          going
+        )
+      )
+    end
+    passed = {}
+  end
   local job
   local late = M.busy()
   ---@param release fun()
@@ -1047,28 +1095,27 @@ function M.restore_last(cb)
       answer(cb, ok, err, entry)
       release()
     end
-    ---Whether there is a delete before the one that just failed; if so, this `U` goes on with it.
+    ---Note one that cannot come back. Whether there is a delete before it; if so, this `U` goes on with it.
     ---@param what string
+    ---@param why string
+    ---@param alone fun()  What is said when it is the only one and nothing follows.
     ---@return boolean
-    local function go_on(what)
+    local function go_on(what, why, alone)
+      passed[#passed + 1] = { what = what, why = why, alone = alone }
       if not newest() then
+        speak(false)
         -- an older one of a barred place was left where it is: not silently
-        local held = 0
+        local held = false
         for _, e in ipairs(_history) do
-          if is_barred(e.original_path) then held = held + 1 end
+          held = held or (not tried[e] and is_barred(e.original_path))
         end
-        if held > 1 then
+        if held then
           notify.warn(
             "An earlier delete from the same place, or from inside it, is not brought back now; it stays in the trash"
           )
         end
         return false
       end
-      notify.warn(
-        ("%s stays in the history and in the trash. Going on with the delete before it"):format(
-          what
-        )
-      )
       -- what is asked from here on comes unexpected: a key on its way to the buffer must not answer it
       late = true
       -- not from in here: many in a row that fail at once would overflow the stack
@@ -1082,6 +1129,7 @@ function M.restore_last(cb)
       local started, raised = pcall(fn, ...)
       if started then return end
       local why = tostring(raised)
+      speak(false)
       notify.error("Restore failed: " .. why)
       answer(cb, false, why, entry)
       release()
@@ -1090,6 +1138,9 @@ function M.restore_last(cb)
     if group then
       return guarded(restore_group, group, {
         late = late,
+        speak = function()
+          speak(true)
+        end,
         older = function(places)
           return newest(places, group)
         end,
@@ -1106,8 +1157,13 @@ function M.restore_last(cb)
           skipped_groups[group] = true
           for _, member in ipairs(members_of(group)) do
             barred[key(member.original_path)] = true
+            tried[member] = true
           end
-          if go_on(label(first.original_path) .. " and what was deleted with it") then return end
+          local function alone()
+            notify.warn(err)
+          end
+          local what = label(first.original_path) .. " and what was deleted with it"
+          if go_on(what, err, alone) then return end
         end
         answer(cb, ok, err, first, restored)
         release()
@@ -1120,20 +1176,30 @@ function M.restore_last(cb)
       local function outcome(ok, err)
         if answered then return end
         answered = true
-        if not ok and not _troubled[entry] then
+        local function failure()
+          notify.error("Restore failed: " .. (err or "unknown error"))
+        end
+        if ok then
+          speak(true)
+          notify.info(restored_message(entry))
+        elseif _troubled[entry] then
+          speak(false)
+          failure()
+        else
           barred[key(entry.original_path)] = true
-          if go_on(entry.original_path) then return end
+          tried[entry] = true
+          if go_on(entry.original_path, err or "unknown error", failure) then return end
         end
         finished(ok, err)
       end
-      local started, raised = pcall(M.restore, entry, outcome, replace)
+      local started, raised = pcall(M.restore, entry, outcome, replace, true)
       if not started and not answered then
-        notify.error("Restore failed: " .. tostring(raised))
         _troubled[entry] = true
         outcome(false, tostring(raised))
       end
     end
     if way_back(entry) or not conflict.exists(entry.original_path) then return attempt() end
+    speak(true)
     guarded(ask_replace, entry, newest({ entry.original_path }), function(accepted, skip)
       if skip then
         skipped[entry.original_path] = true
@@ -1420,14 +1486,7 @@ function M.restore(entry, cb, replace, quiet)
   entry.made_folder = nil
   local function done(ok, err)
     if ok then
-      if not quiet then
-        local made = entry.made_folder
-        notify.info(
-          "Restored: "
-            .. entry.original_path
-            .. (made and (" (the folder " .. made .. " was gone and was made again)") or "")
-        )
-      end
+      if not quiet then notify.info(restored_message(entry)) end
       -- Only once the file is actually back: reference cleanup follows the file,
       -- never the other way round (a failed restore must not un-break links to
       -- something that is still deleted).
