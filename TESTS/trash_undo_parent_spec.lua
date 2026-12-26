@@ -176,7 +176,12 @@ do
   trash("rootcase/older")
   t.eq("an older delete and one directly in the root", uv.fs_lstat(path), nil)
   local older = undo.history()[1].original_path
-  undo.record(path, undo.before(path))
+  -- the item is in the trash already: what `d` notes of it is taken from there
+  local before, there_now = undo.before(path), undo.before(item.file)
+  for _, key in ipairs({ "dev", "ino", "kind", "size", "mtime" }) do
+    before[key] = there_now[key]
+  end
+  undo.record(path, before)
   undo.last().platform = "linux"
   local rename, moved = uv.fs_rename, {}
   uv.fs_rename = function(from, to)

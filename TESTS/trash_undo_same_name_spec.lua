@@ -103,13 +103,17 @@ local shown = {}
 ---@param id string
 ---@param from string   The full path it came from.
 ---@param epoch integer
----@param opts? { name?: string, version?: integer, record?: boolean }
+---@param opts? { name?: string, version?: integer, record?: boolean, folder?: boolean }
 local function in_bin(id, from, epoch, opts)
   opts = opts or {}
   local win = (from:gsub("/", "\\"))
   local ext = from:match("%.[^./\\]+$") or ""
   local r = bin .. "/$R" .. id .. ext
-  write(r, "from " .. from .. " at " .. epoch)
+  if opts.folder then
+    write(r .. "/inner.txt", "from " .. from .. " at " .. epoch)
+  else
+    write(r, "from " .. from .. " at " .. epoch)
+  end
   if opts.record ~= false then
     local path = u16(win .. "\0")
     local head = int(opts.version or 2, 8) .. int(1, 8) .. filetime(epoch)
@@ -220,6 +224,72 @@ if vim.fn.has("win32") == 1 and vim.fn.executable("powershell") == 1 then
   eq("windows: hidden extensions", { ok, read(a) }, { true, "from " .. a .. " at " .. now })
   vim.fn.delete(a)
 
+  -- what was noted of the item before the delete tells it from an older one of the same path
+  empty_bin()
+  in_bin("OLDER", a, now)
+  local older = bin .. "/$ROLDER.txt"
+  local of_it = undo.before(older)
+  local mine = entry(a, now - 1, now)
+  mine.kind, mine.size, mine.mtime = "file", of_it.size + 1, of_it.mtime
+  local err_other
+  ok, err_other = restore(mine)
+  eq("windows: another size, another version: left", { ok, read(a) }, { false, nil })
+  eq("windows: ... and said", tostring(err_other):find("another version", 1, true) ~= nil, true)
+  mine.size = of_it.size
+  mine.mtime = { sec = of_it.mtime.sec - 60, nsec = of_it.mtime.nsec }
+  eq("windows: another time of writing: left", { (restore(mine)), read(a) }, { false, nil })
+  mine.mtime = of_it.mtime
+  ok = restore(mine)
+  eq(
+    "windows: size and time as noted: restored",
+    { ok, read(a) },
+    { true, "from " .. a .. " at " .. now }
+  )
+  vim.fn.delete(a)
+
+  -- a folder has no size to compare: its time of writing alone
+  empty_bin()
+  local grp = work .. "/a/grp"
+  in_bin("FOLDER", grp, now, { folder = true })
+  local of_folder = undo.before(bin .. "/$RFOLDER")
+  local folder = entry(grp, now - 1, now)
+  folder.kind, folder.size = of_folder.kind, of_folder.size
+  folder.mtime = { sec = of_folder.mtime.sec - 60, nsec = of_folder.mtime.nsec }
+  eq(
+    "windows: a folder of another time: left",
+    { (restore(folder)), uv.fs_lstat(grp) == nil },
+    { false, true }
+  )
+  folder.mtime = of_folder.mtime
+  ok = restore(folder)
+  eq(
+    "windows: a folder as noted: restored",
+    { ok, read(grp .. "/inner.txt") },
+    { true, "from " .. grp .. " at " .. now }
+  )
+  vim.fn.delete(grp, "rf")
+
+  -- an apostrophe and square brackets, with what was noted
+  empty_bin()
+  local marks = work .. "/a/it's [1] note.txt"
+  in_bin("MARKS1", marks, now)
+  local of_marks = undo.before(bin .. "/$RMARKS1.txt")
+  local marked = entry(marks, now - 1, now)
+  marked.kind, marked.size, marked.mtime = "file", of_marks.size + 1, of_marks.mtime
+  eq(
+    "windows: apostrophe and brackets, another size: left",
+    { (restore(marked)), read(marks) },
+    { false, nil }
+  )
+  marked.size = of_marks.size
+  ok = restore(marked)
+  eq(
+    "windows: apostrophe and brackets: restored",
+    { ok, read(marks) },
+    { true, "from " .. marks .. " at " .. now }
+  )
+  vim.fn.delete(marks)
+
   -- an item without a record cannot be told: not taken for ours. The older form of the record is read.
   empty_bin()
   in_bin("NOINFO", a, now, { record = false })
@@ -260,8 +330,13 @@ local function send(paths)
   end, 5))
   return results
 end
+local noted = {}
 local function linux(path, since, till)
+  local before = noted[path] or {}
   return {
+    dev = before.dev,
+    ino = before.ino,
+    kind = before.kind,
     platform = "linux",
     name = vim.fs.basename(path),
     original_path = path,
@@ -274,6 +349,7 @@ do
   local a, b = work .. "/la/no te%.txt", work .. "/lb/no te%.txt"
   write(a, "A")
   write(b, "B")
+  noted[a], noted[b] = undo.before(a), undo.before(b)
   local res = send({ a, b })
   eq("xdg: both went", { res[1].ok, res[2].ok, read(a), read(b) }, { true, true, nil, nil })
   eq("xdg: the second did not overwrite the first", #vim.fn.readdir(work .. "/data/Trash/files"), 2)

@@ -81,12 +81,14 @@ end
 ---@field info string  Its record.
 
 ---The item that came from one of `paths` (spellings of the same place): the one deleted last, of those deleted
----between `since` and `till` (epoch seconds, either may be nil). nil when no record says so.
+---between `since` and `till` (epoch seconds, either may be nil). nil when no record says so. With `accept`, only an
+---item it takes: a path and a time do not tell two deletes of one path apart.
 ---@param paths string[]
 ---@param since integer?
 ---@param till integer?
+---@param accept (fun(file: string): boolean)?  Given the item in the trash.
 ---@return Filetree.Trash.XdgItem?
-function M.find(paths, since, till)
+function M.find(paths, since, till, accept)
   local dir = M.dir()
   local best, best_at, best_written
   for name in path_util.entries(dir .. "/info") do
@@ -100,7 +102,7 @@ function M.find(paths, since, till)
       local at = epoch_of(deleted)
       -- a record without a readable time cannot be told from an older one of the same path
       local in_time = at and (not since or at >= since) and (not till or at <= till)
-      if in_time then
+      if in_time and (not accept or accept(dir .. "/files/" .. stem)) then
         -- the time has whole seconds: two of the same second are told apart by when the records were written
         local stat = uv.fs_stat(info)
         local written = stat and (stat.mtime.sec + stat.mtime.nsec / 1e9) or 0
