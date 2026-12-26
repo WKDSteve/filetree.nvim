@@ -37,10 +37,15 @@ local function turn_start()
   return turn
 end
 
+---Wait inside a job for something that answers by callback: `start` gets `wake`, and what `wake` is called
+---with is what the await returns. The job goes on inside that call, so what is only good while the callback runs
+---still is. nil, and nothing is started or waited for, once Neovim is ending.
+---@alias Filetree.Slices.Await fun(start: fun(wake: fun(value: any))): any
+
 ---Run `fn` as such a job. The first `free` units never wait: a job of up to that many is over when
 ---`run` returns, as a plain loop would be. An error in the first piece is raised to the caller.
 ---@param free integer
----@param fn fun(tick: fun())
+---@param fn fun(tick: fun(), await: Filetree.Slices.Await)
 ---@param opts? { finally?: fun(), since?: integer, shared?: boolean, drain?: boolean }  `shared`:
 ---  one of many such jobs (the answers of several searches), which share the time of one piece when
 ---  they come in one go. `drain = false`: not finished
@@ -54,6 +59,9 @@ function M.run(free, fn, opts)
   local units, started, draining = 0, 0, false
   ---@type integer?
   local leave
+  ---@type table?  what the job waits for in `await`
+  local waiting
+  local begun = false
 
   local function tick()
     units = units + 1
@@ -64,32 +72,64 @@ function M.run(free, fn, opts)
 
   local resume
 
-  ---Have the job go on from a timer, and finish it before Neovim ends.
-  local function later()
-    if opts.drain == false then return vim.defer_fn(resume, 0) end
+  ---Finish the job before Neovim ends.
+  local function on_leave()
+    if opts.drain == false then return end
     leave = leave
       or au.create("VimLeavePre", function()
         leave = nil
         draining = true
+        waiting = nil -- an answer that has not come is not waited for
         resume()
       end, {
         group = au.group("filetree_slices", false),
         desc = "[filetree] Finish a paste or a reference update before Neovim ends",
       })
+  end
+
+  ---Have the job go on from a timer.
+  local function later()
+    on_leave()
     vim.defer_fn(resume, 0)
   end
 
-  resume = function()
-    if coroutine.status(co) ~= "suspended" then return end
+  ---@type Filetree.Slices.Await
+  local function await(start)
+    if draining then return nil end
+    local this, value, answered = {}, nil, false
+    waiting = this
+    start(function(got)
+      if waiting ~= this then return end -- the job went on without it
+      waiting = nil
+      if coroutine.running() == co then
+        value, answered = got, true
+      else
+        resume(got)
+      end
+    end)
+    if answered then return value end
+    return coroutine.yield("await")
+  end
+
+  resume = function(...)
+    if waiting or coroutine.status(co) ~= "suspended" then return end
     started = opts.shared and turn_start() or vim.uv.hrtime()
-    local ok, err = coroutine.resume(co, tick)
+    local ok, err
+    if begun then
+      ok, err = coroutine.resume(co, ...)
+    else
+      begun = true
+      ok, err = coroutine.resume(co, tick, await)
+    end
     local over = coroutine.status(co) == "dead"
     if over then
       if leave then pcall(vim.api.nvim_del_autocmd, leave) end
       if finally then finally() end
     end
     if not ok then error(debug.traceback(co, err), 0) end
-    if not over then later() end
+    if over then return end
+    if err == "await" then return on_leave() end
+    later()
   end
 
   local since = opts.shared and turn_start() or opts.since
