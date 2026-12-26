@@ -102,6 +102,7 @@ Everything CI runs, plus the manual pass it cannot.
 | [`MANUAL.md`](MANUAL.md) | the manual checklist for what a headless run cannot reach — real neo-tree, real floats, real clipboard |
 | [`top_level_keymaps_spec.lua`](top_level_keymaps_spec.lua) | unit: the top-level `keymaps` table on the own tree and on the neo-tree adapter (stand-in) — default keys move or are switched off, the feature's own field wins, spellings, unknown names, a second `setup()` on an open tree, cheatsheet and menu hints, and the key list (`config/keys.lua`) against what the features bind |
 | [`top_level_autocmds_spec.lua`](top_level_autocmds_spec.lua) | unit: the top-level `autocmds` table on both — no autocommand of a switched-off feature is left, `autocmds_enabled` wins, unknown names, a second `setup()` |
+| [`install_manifest_spec.lua`](install_manifest_spec.lua) | unit: the `trash-put` entry of `docs/install.json` against the trash code (Linux only, the XDG trash without a tool) |
 
 ## Running
 
