@@ -376,8 +376,8 @@ local function way_back(entry)
   -- a link that is new on the way, or one that is gone from it (also: a short name, another spelling)
   local function elsewhere(then_, now)
     return ("the way back is not the same as at the delete: the folder was %s then and would be %s now. "):format(
-      then_,
-      now
+      path_util.slashify(then_),
+      path_util.slashify(now)
     ) .. "The item stays in the trash"
   end
   if entry.real_parent then
