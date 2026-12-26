@@ -401,7 +401,7 @@ do
   local ok = restore(entry)
   eq("mac: unknown which file it was: nothing is moved", { ok, read(a) }, { false, nil })
   entry.dev, entry.ino = before.dev, 2 ^ 60
-  entry.size, entry.mtime, entry.birthtime = before.size, before.mtime, before.birthtime
+  entry.size, entry.mtime = before.size, before.mtime
   -- both read under one number above 2^53, as neighbours on NTFS do: size and times tell them apart
   local real_lstat = uv.fs_lstat
   uv.fs_lstat = function(path, ...)

@@ -14,19 +14,19 @@ local function same_time(a, b)
   return a.sec == b.sec and a.nsec == b.nsec
 end
 
----Above 2^53 the size, the modification time and the creation time have to agree as well; none of them would do
----alone (NTFS gives a new file the creation time of one that had its name seconds before).
+---Above 2^53 the size and the modification time have to agree as well, and both, read at once, the creation and the
+---change time. Not after a move: it changes the change time, and on NTFS a file moved to a name that was in use
+---seconds before gets the creation time of that one.
 ---@param a table  A stat, or what was kept of one: `dev`, `ino`, `size`, `mtime`, `birthtime`, `ctime`.
 ---@param b table
----@param at_once boolean?  Both were read just now: the change time has to agree, too. A rename changes it.
+---@param at_once boolean?  Both were read just now, and nothing moved in between.
 ---@return boolean
 function M.same(a, b, at_once)
   if a.dev ~= b.dev or a.ino ~= b.ino then return false end
   if a.ino < EXACT then return true end
   return a.size == b.size
     and same_time(a.mtime, b.mtime)
-    and same_time(a.birthtime, b.birthtime)
-    and (not at_once or same_time(a.ctime, b.ctime))
+    and (not at_once or (same_time(a.birthtime, b.birthtime) and same_time(a.ctime, b.ctime)))
 end
 
 return M
