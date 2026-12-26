@@ -97,8 +97,20 @@ lua(
   t.path("bin")
 )
 
+local grace = 500 -- ms: the real one, until the two checks of it below are done
 local function past_grace()
-  vim.wait(600)
+  vim.wait(grace + 100)
+end
+---The moment in which a new dialog or list takes no key has been looked at: from here on it is a short one, which
+---`past_grace` still waits out.
+local function short_grace()
+  grace = 40
+  lua(
+    [[local ms = ...
+    require("filetree.features.fileops.trash.asset_picker").GRACE_MS = ms
+    require("lib.nvim.ui.kit.confirm").ASK_HOTKEY_GRACE_MS = ms]],
+    grace
+  )
 end
 
 ---A project `name`: `Test.md` with the assets `a.png` and `b.png`, and whatever `extra` puts there.
@@ -221,6 +233,8 @@ t.eq(
   { lua("return _G.here()"), lua("return _G.lines()[4]"), there("ahead/Test.md") },
   { "  [x] assets/a.png", "  Trash file + 2 asset(s)", true }
 )
+
+short_grace()
 
 -- ── nothing ticked ────────────────────────────────────────────────────────────
 project("none")
