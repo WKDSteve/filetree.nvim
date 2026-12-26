@@ -962,6 +962,40 @@ function M.close()
   buf_stop(true)
 end
 
+-- ── The wrapped <CR> ─────────────────────────────────────────────────────────
+
+---@type table<integer, { lhs: string, before: table|nil }>  by tree buffer: what `keymap_open` covers
+local _wrapped = {}
+
+---@param buf integer
+---@param lhs string
+---@return table|nil  maparg's dict of the buffer-local normal-mode mapping on `lhs`
+local function buffer_map(buf, lhs)
+  local m = vim.api.nvim_buf_call(buf, function()
+    return vim.fn.maparg(lhs, "n", false, true)
+  end)
+  if type(m) == "table" and m.buffer == 1 then return m end
+  return nil
+end
+
+---Put back what the tree had on the wrapped key, so that the next setup() does not wrap a wrapper
+---and a moved key does not leave one behind.
+local function unwrap()
+  for buf, rec in pairs(_wrapped) do
+    local m = vim.api.nvim_buf_is_valid(buf) and buffer_map(buf, rec.lhs) or nil
+    if m and (m.desc or ""):sub(1, 10) == "filetree: " then
+      vim.api.nvim_buf_call(buf, function()
+        if rec.before then
+          vim.fn.mapset("n", false, rec.before)
+        else
+          vim.keymap.del("n", rec.lhs, { buffer = buf })
+        end
+      end)
+    end
+  end
+  _wrapped = {}
+end
+
 -- ── Setup ─────────────────────────────────────────────────────────────────────
 
 ---@type integer?
@@ -985,11 +1019,12 @@ function M.setup(config, adapter)
     -- there, which can only be read off the buffer it is being bound in.
     local original_cr_cb = nil
     if _cfg.keymap_open then
-      for _, m in ipairs(vim.api.nvim_buf_get_keymap(buf, "n")) do
-        if m.lhs == _cfg.keymap_open then
-          original_cr_cb = m.callback
-          break
-        end
+      -- maparg: whichever way the key is spelled
+      local m = buffer_map(buf, _cfg.keymap_open)
+      if m then original_cr_cb = m.callback end
+      -- kept for teardown(), which gives the key back
+      if not (m and (m.desc or ""):sub(1, 10) == "filetree: ") then
+        _wrapped[buf] = { lhs = _cfg.keymap_open, before = m }
       end
     end
 
@@ -1132,6 +1167,7 @@ function M.setup(config, adapter)
 end
 
 function M.teardown()
+  unwrap()
   close_preview()
   buf_stop(true)
   if _cm_debounce then

@@ -20,6 +20,10 @@ individual tree keys carry a `desc` so which-key shows them out of the box.
 
 ## Remap filetree feature keys:
 
+The entry names the key a feature binds by default; a key set under
+`features.<name>` wins over it, `false` switches it off
+([rules](BINDINGS/KEYMAPS.md#remapping-keys)).
+
 ```lua
 require("filetree").setup({
   keymaps = {

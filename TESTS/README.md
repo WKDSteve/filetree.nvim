@@ -100,6 +100,7 @@ Everything CI runs, plus the manual pass it cannot.
 | [`editor_window_spec.lua`](editor_window_spec.lua) | integration, own tree: a file opened from the tree goes to an editor window of this tab |
 | [`refs/`](refs/) | fixture-based: real on-disk multi-file projects, described below |
 | [`MANUAL.md`](MANUAL.md) | the manual checklist for what a headless run cannot reach — real neo-tree, real floats, real clipboard |
+| [`top_level_keymaps_spec.lua`](top_level_keymaps_spec.lua) | unit: the top-level `keymaps` table on the own tree and on the neo-tree adapter (stand-in) — default keys move or are switched off, the feature's own field wins, spellings, unknown names, a second `setup()` on an open tree, cheatsheet and menu hints, and the key list (`config/keys.lua`) against what the features bind |
 | [`top_level_autocmds_spec.lua`](top_level_autocmds_spec.lua) | unit: the top-level `autocmds` table on both — no autocommand of a switched-off feature is left, `autocmds_enabled` wins, unknown names, a second `setup()` |
 
 ## Running

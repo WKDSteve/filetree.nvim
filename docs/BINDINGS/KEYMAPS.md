@@ -228,8 +228,15 @@ require("filetree").setup({
 })
 ```
 
-The remap runs after all feature configs are merged, so it overrides both defaults
-and any per-feature overrides the user has set.
+The entry names the key a feature would bind: its default. A field you set under
+`features.<name>` wins over the table, the table wins over the default, and
+`false` switches the key off. It covers every `keymap*` field of the features
+(and `copy_move.keymaps`), the global ones included; the keys of temporary modes
+and floats, of the own tree itself and of the tree plugin are not part of it (the
+last two: `adapter_keymaps`). Any spelling counts (`<c-x>` is `<C-x>`;
+`<leader>` is your `mapleader`). The cheatsheet and the context menu show the
+resulting key. A name that no key answers to is reported once per session, all of
+them in one message.
 
 To remap a single feature only, set it directly in the feature config:
 

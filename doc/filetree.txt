@@ -180,16 +180,22 @@ Highlight specs accept:
   • A named color: `"red"`, `"darkblue"` …
 
 ------------------------------------------------------------------------------
-TOP-LEVEL AUTOCMDS                                *filetree-toplevel-switches*
+TOP-LEVEL KEYMAPS AND AUTOCMDS                   *filetree-toplevel-switches*
 
+`keymaps` moves or drops filetree's own keys, named by their default: >
+
+    keymaps = { ["gs"] = "<leader>gs", ["<leader>mc"] = false }
+<
 `autocmds` switches off what a feature does by itself; the feature stays
 enabled, with its keys and commands: >
 
     autocmds = { auto_reveal = false, cwd_sync = false }
 <
-`features.<name>.autocmds_enabled` wins over the top-level table, which wins
-over the default. A name nothing answers to is reported once per session. The
-names are listed in docs/BINDINGS/AUTOCMDS.md.
+For both, what is set under `features.<name>` (a `keymap*` field,
+`autocmds_enabled`) wins over the top-level table, which wins over the default.
+A name nothing answers to is reported once per session. Keys of the own tree
+and of the tree plugin are changed with `adapter_keymaps`. The names are listed
+in docs/BINDINGS/KEYMAPS.md and docs/BINDINGS/AUTOCMDS.md.
 
 ------------------------------------------------------------------------------
 DEFAULT-DISABLED FEATURES                          *filetree-default-disabled*

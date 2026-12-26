@@ -377,6 +377,13 @@ require("filetree").setup({
     -- auto_resize is also off by default — see "Default-disabled features".
   },
 
+  -- Move or drop filetree's own keys, named by their default. A key set under
+  -- `features.<name>` wins over this table; false switches a key off.
+  -- See BINDINGS/KEYMAPS.md#remapping-keys.
+  keymaps = {
+    -- ["gs"] = "<leader>gs",
+  },
+
   -- Switch off what a feature does by itself; its keys and commands stay.
   -- See BINDINGS/AUTOCMDS.md#disabling-autocmds.
   autocmds = {
