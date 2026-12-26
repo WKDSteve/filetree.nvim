@@ -2,9 +2,9 @@
 
 Everything the tree window itself draws or decorates — preview, node info,
 breadcrumbs, sizes, cursor/highlight styling, and the right-click context
-menu. Backend-agnostic: every feature here works the same regardless of
-which adapter (neo-tree/nvim-tree/netrw/oil.nvim/mini.files) is active,
-since they operate on the tree buffer rather than a specific plugin's API.
+menu. Most of them work with every backend (the own tree, neo-tree,
+nvim-tree, netrw, oil.nvim, mini.files), since they go through the adapter
+rather than a specific plugin's API; where one does not, its section says so.
 
 ## Preview
 
@@ -205,9 +205,9 @@ the answers of a burst are drawn once. Measured on `C:\` (33 folders, no
 helper): the editor stood still for 1.6 s before, 50 ms at most now.
 
 **Backend support.** Drawn as extmarks on the node's own line, which needs
-the adapter to say which node a given line holds (`get_node_at_line`). The
-neo-tree and nvim-tree adapters implement it; netrw, oil and mini.files do
-not, so this renders nothing there rather than misplacing anything.
+the adapter to say which node a given line holds (`get_node_at_line`). Every
+built-in adapter implements it (netrw only in its thin listing); a line it
+cannot resolve gets no size rather than a misplaced one.
 
 - **Module:** `lua/filetree/features/ui/size_info/`
 - **Config:** `opts.features.size_info` — `enabled` (default **false**, opt-in), `show_files` (true), `show_dirs` (true), `dir_async` (true — async `du -sk`/`Get-ChildItem` for directories (or the helper process), queued as above; `false` skips directory sizes entirely rather than blocking), `hl_group` (`"Comment"`)
