@@ -298,11 +298,16 @@ was written to). This question also comes with `confirm = false`. What is delete
 that way has no `U`.
 
 `U` only brings back the item of that very delete. The trash holds files of
-every folder, so a name alone never decides: Windows and Linux are asked for
-the recorded original path and the time of the delete, macOS for the file
-itself (its inode, noted before the delete). When nothing in the trash is
-certain to be it, nothing is moved and the message says so; restore it by hand
-from the system's trash then.
+every folder, so a name alone never decides, and neither do the original path
+and the time of the delete: one path deleted twice within a moment has two
+items. Linux and macOS compare the file itself, noted before the delete (its
+inode and device; for an item the trash had to copy from another file system,
+the time it was last written and a file's size). The Windows Recycle Bin, also
+from WSL, is asked for the path, the time of the delete (not from WSL, whose
+clock can lag), and the item's last write time and a file's size. So an older
+delete of a path never comes back in place of a newer one that is gone. When
+nothing in the trash is certain to be it, nothing is moved and the message says
+so; restore it by hand from the system's trash then.
 
 A document and the assets deleted along with it
 ([Cascade-delete-assets](#cascade-delete-assets)) are one delete: one `U` brings

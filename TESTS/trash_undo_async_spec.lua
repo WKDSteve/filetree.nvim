@@ -99,6 +99,17 @@ end
 
 local undo = require("filetree.features.fileops.trash.undo")
 
+---An entry as `d` records it: with what was noted of the item, here taken from where it lies in the trash.
+---@param entry table
+---@param item string
+local function noted(entry, item)
+  local before = require("filetree.features.fileops.trash.undo").before(item)
+  for _, key in ipairs({ "dev", "ino", "kind", "size", "mtime" }) do
+    entry[key] = before[key]
+  end
+  return entry
+end
+
 local function record_windows(path)
   undo.record(path)
   undo.last().platform = "windows"
@@ -320,7 +331,13 @@ do
     "Path=" .. require("filetree.features.fileops.trash.xdg").encode(original),
     "DeletionDate=" .. os.date("%Y-%m-%dT%H:%M:%S"),
   }, work .. "/data/Trash/info/" .. name .. ".trashinfo")
-  undo.restore({ platform = "linux", name = name, original_path = original }, on_done)
+  undo.restore(
+    noted(
+      { platform = "linux", name = name, original_path = original },
+      work .. "/data/Trash/files/" .. name
+    ),
+    on_done
+  )
   eq("linux: gio is started", starts[1] and starts[1].argv[1], "gio")
   eq("... and not waited for", starts[1].waited, false)
   eq("... no outcome yet", #outcomes, 0)
@@ -343,7 +360,13 @@ do
     "Path=" .. require("filetree.features.fileops.trash.xdg").encode(late),
     "DeletionDate=" .. os.date("%Y-%m-%dT%H:%M:%S"),
   }, work .. "/data/Trash/info/late.txt.trashinfo")
-  undo.restore({ platform = "linux", name = "late.txt", original_path = late }, on_done)
+  undo.restore(
+    noted(
+      { platform = "linux", name = "late.txt", original_path = late },
+      work .. "/data/Trash/files/late.txt"
+    ),
+    on_done
+  )
   vim.fn.writefile({ "new" }, late)
   exit(starts[1], 1)
   eq("taken meanwhile: not restored", outcomes[1] and outcomes[1].ok, false)

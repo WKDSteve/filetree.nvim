@@ -90,6 +90,7 @@ Everything CI runs, plus the manual pass it cannot.
 | [`literal_paths_spec.lua`](literal_paths_spec.lua) | unit: a folder named `$NAME` while that variable is set: references, links and the saved file list stay in it; typed text still expands, once |
 | [`trash_question_keys_spec.lua`](trash_question_keys_spec.lua) | unit: the question "Delete for good?" of `d` under real keys, in a child editor: nothing pressed for the tree answers it, only `delete` typed in its second step |
 | [`git_status_folder_spec.lua`](git_status_folder_spec.lua) | unit: an untracked folder has its badge on every tree plugin |
+| [`trash_undo_same_path_spec.lua`](trash_undo_same_path_spec.lua) | unit: one path deleted twice and the newer item gone from the trash: `U` leaves the older one there and says so (without a tool, gio and trash-put records, macOS, what the Recycle Bin script is told) |
 | [`trash_undo_skip_spec.lua`](trash_undo_skip_spec.lua) | unit: `U` and "Skip": the delete before the last one, which stays in the history |
 | [`trash_undo_parent_spec.lua`](trash_undo_parent_spec.lua) | unit: `U` when the folder of the item is gone: made again and said; refused when a part of the way is a file, or it leads elsewhere than at the delete |
 | [`trash_undo_stuck_spec.lua`](trash_undo_stuck_spec.lua) | unit: `U` and an entry that cannot be brought back: the delete before it comes back in the same press, and the entry and its item stay |
