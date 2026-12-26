@@ -135,6 +135,12 @@ local function run(entry, is_dir, args, before)
       if not res.ok then
         return notify.error(("%s was not checked out: %s"):format(name, one_line(res.stderr)))
       end
+      local unread = sparse.failed(entry.top)
+      if unread then
+        return notify.warn(
+          ("%s: git added it, but what is still left out is not known: %s"):format(name, unread)
+        )
+      end
       local left = sparse.under(entry.top, entry.rel)
       if res.stderr ~= "" then notify.warn("git: " .. one_line(res.stderr)) end
       if left > 0 then
@@ -178,6 +184,8 @@ function M.ask(entry, is_dir)
   if busy[entry.top] then return refuse("another checkout is still running") end
 
   local function ask(res)
+    -- without the mode the name could be taken for a pattern
+    if res.timed_out then return refuse(res.stderr) end
     local cone = res.ok and vim.trim(res.stdout) == "true"
     local args, why = M.arguments(entry.rel, is_dir, cone)
     if not args then return refuse(why) end
@@ -187,6 +195,8 @@ function M.ask(entry, is_dir)
       return path ~= nil
     end
     if blocked() then return end
+    local unread = sparse.failed(entry.top)
+    if unread then return refuse(unread) end
     local before = sparse.under(entry.top, entry.rel)
     if before == 0 then return refuse("nothing is left out there any more") end
     local repo = repos.find(entry.top)
@@ -213,6 +223,8 @@ function M.ask(entry, is_dir)
         -- the question may have been open for long
         sparse.settled(entry.top, function()
           if busy[entry.top] then return refuse("another checkout is still running") end
+          local late = sparse.failed(entry.top)
+          if late then return refuse(late) end
           if blocked() then return end
           run(entry, is_dir, args, sparse.under(entry.top, entry.rel))
         end)
