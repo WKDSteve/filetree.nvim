@@ -23,12 +23,17 @@ local mac =
   code:sub(code:find("local function trash_mac(", 1, true), code:find("-- ── Linux", 1, true))
 t.eq("the macOS code does not call trash-put", mac:find('"trash-put"', 1, true), nil)
 t.eq("... so no macOS package manager offers it", entry.pkg.brew, nil)
-t.eq(
-  "the code has its own XDG trash without a tool",
-  code:find("M._xdg_batch({ path }", 1, true) ~= nil,
-  true
-)
-t.eq("... and the entry says so", entry.why:find("XDG trash itself", 1, true) ~= nil, true)
+-- The XDG fallback in the code is not reached without a tool: `available()` keeps the feature off.
+local available = code:sub((code:find("function M.available()", 1, true)))
+available = available:sub(1, (available:find("\nend", 1, true)))
+for _, tool in ipairs({ "gio", "trash-put", "trash" }) do
+  t.eq(
+    "without " .. tool .. " and the others the feature is off",
+    available:find('executable("' .. tool .. '")', 1, true) ~= nil,
+    true
+  )
+end
+t.eq("... and the entry says so", entry.why:find("switches itself off", 1, true) ~= nil, true)
 
 local ok, spec = pcall(require, "lib.nvim.deps.spec")
 if ok then
