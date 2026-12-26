@@ -32,6 +32,10 @@ instead of it silently vanishing), or **Cancel** (aborts the whole paste,
 nothing is touched). No conflicts means no prompt — pasting into an empty
 or non-colliding directory behaves exactly as before.
 
+"Overwrite" replaces only what was there when it was asked. A target that appeared or changed since (a download that
+finished while a large item before it was copied) is left alone, counted as failed and named; its source stays. This
+holds for a move (`M`) as well.
+
 "Overwrite" leaves alone a target that is a mount point or has something mounted
 below it, since the replaced item is deleted (how that is told: see
 [what is mounted](#what-is-mounted)):
@@ -376,6 +380,10 @@ primitive the "Overwrite" paste resolution uses. Opt-in on purpose: a
 permanent delete has no `U`/history entry to fall back on, so the confirm
 dialog's wording changes to make that explicit ("Permanently delete
 (cannot be undone)?") rather than sharing the "Send to trash?" phrasing.
+Only what the question was about is deleted: a file or folder that was replaced
+at that path meanwhile (a checkout, a sync, another Neovim), or a file written
+to, stays, and a message says so. What happens inside a folder while the
+question is open is not seen.
 A delete for good that takes more than the one file asked about wants `delete`
 typed: "Delete all at once" for several marked nodes, and a document that takes
 assets with it (the question names how many; with `on_delete = "auto"` too). One

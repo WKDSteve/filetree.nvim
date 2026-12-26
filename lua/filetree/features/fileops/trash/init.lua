@@ -280,19 +280,21 @@ local function ask_no_trash(paths, results, cb)
   confirm_typed(table.concat(lines, "\n"), "delete", cb)
 end
 
+local identity = conflict.identity
+
 ---@internal
----What lies at `path`, to be compared later: something else may take its place while a question is open.
+---For `mode = "permanent"`: note what lies at `path` when its delete is asked about, and give `do_trash` the
+---check for right before it goes. nil in trash mode, where the item can be brought back.
 ---@param path string
----@return { type: string, dev: integer, ino: integer, birthtime: table?, size: integer?, mtime: table?, ctime: table? }?
-local function identity(path)
-  local stat = vim.uv.fs_lstat(path)
-  if not stat then return nil end
-  -- the times too: two files can read under one number (`file_id`), and this decides what is deleted for good
-  local id = { type = stat.type, dev = stat.dev, ino = stat.ino, birthtime = stat.birthtime }
-  if stat.type ~= "directory" then
-    id.size, id.mtime, id.ctime = stat.size, stat.mtime, stat.ctime
+---@return (fun(): boolean)?
+local function asked_about_check(path)
+  if not is_permanent() then return nil end
+  local id = identity(path)
+  return function()
+    if conflict.unchanged(path, id) then return true end
+    notify.warn("Not deleted, it is not what the question was about any more: " .. path)
+    return false
   end
-  return id
 end
 
 ---@internal
@@ -628,6 +630,8 @@ end
 ---@param require_symlink boolean|nil  see `symlink_still_ok`'s doc comment
 local function confirm_popup(path, cb, require_symlink)
   local name = vim.fn.fnamemodify(path, ":t")
+  -- noted at the key press: the reference scans and the dialog can take as long as they like
+  local still_asked = asked_about_check(path)
   local pending = 2
   local pressed = vim.uv.now()
   ---@type FiletreeRef[]?
@@ -671,7 +675,7 @@ local function confirm_popup(path, cb, require_symlink)
         question = confirm_question(path, with_note(stay_note(kept_assets))),
         on_choice = function(yes)
           if yes then
-            do_trash(path, cb, require_symlink)
+            do_trash(path, cb, require_symlink, still_asked)
           else
             cb(false)
           end
@@ -773,7 +777,7 @@ local function confirm_popup(path, cb, require_symlink)
         else
           after_refs()
         end
-      end, require_symlink, nil, group and { group = group, role = "primary" } or nil)
+      end, require_symlink, still_asked, group and { group = group, role = "primary" } or nil)
     end
 
     ---@internal
@@ -943,7 +947,7 @@ local function confirm_popup(path, cb, require_symlink)
           end -- Esc/cancel -> back to this same chooser
         )
       elseif choice == keep_label then
-        do_trash(path, cb, require_symlink)
+        do_trash(path, cb, require_symlink, still_asked)
       else
         cb(false)
       end
@@ -1122,7 +1126,8 @@ end
 ---Delete every path with no further prompting (the "all" decision).
 ---@param paths string[]
 ---@param require_symlink boolean|nil  see `symlink_still_ok`'s doc comment
-local function run_all(paths, require_symlink)
+---@param checks table<string, fun(): boolean>?  by path, see `asked_about_check`
+local function run_all(paths, require_symlink, checks)
   -- Batching only helps the one thing that's actually slow: spawning a
   -- fresh OS trash process per path (see platform.lua's run_windows_batch).
   -- Permanent delete and dry-run never do that — do_trash short-circuits
@@ -1155,7 +1160,7 @@ local function run_all(paths, require_symlink)
       if ok then ok_count = ok_count + 1 end
       if gone then gone_count = gone_count + 1 end
       step()
-    end, require_symlink)
+    end, require_symlink, checks and checks[paths[i]])
   end
   step()
 end
@@ -1222,11 +1227,12 @@ function M.delete(path, on_done, require_symlink)
     notify.warn("path does not exist: " .. path)
     return done(false)
   end
+  local still_asked = _cfg.confirm and asked_about_check(path) or nil
   if _cfg.confirm and not confirm(path) then return done(false) end
   do_trash(path, function(ok)
     if ok then require("filetree.util.changed").refresh(_adapter) end
     done(ok)
-  end, require_symlink)
+  end, require_symlink, still_asked)
 end
 
 ---Collect the paths to trash: all marked nodes if any are marked, else the
@@ -1288,6 +1294,10 @@ function M.delete_current(opts)
   -- Multiple items → one chooser for the whole set (h/l to move, <CR> to
   -- pick, <Esc>/q to cancel). `unprompted`: a second `d` pressed too quickly
   -- must not answer it.
+  local checks = {} ---@type table<string, fun(): boolean>
+  for _, p in ipairs(paths) do
+    checks[p] = asked_about_check(p)
+  end
   confirm_choice(
     string.format(
       is_permanent() and "Permanently delete %d items (cannot be undone)"
@@ -1305,7 +1315,7 @@ function M.delete_current(opts)
             ("Delete %d items for good? U cannot bring them back."):format(#paths),
             "delete",
             function(yes)
-              if yes then run_all(paths, opts.require_symlink) end
+              if yes then run_all(paths, opts.require_symlink, checks) end
             end
           )
         else

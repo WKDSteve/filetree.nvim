@@ -356,11 +356,13 @@ end
 ---  user picked a resolution for the batch; nil means none were found (in
 ---  which case a target that turns out to exist anyway at execution time —
 ---  a race since the scan — is treated as an error, not a silent guess).
+---@param asked? table<string, table>  target path → its `conflict.identity` when "Overwrite" was asked about;
+---  "Overwrite" replaces nothing else
 ---@param overrides? table<string, string|table>  Per-source-path destination
 ---  override chosen up-front while resolving a case-only collision: a string
 ---  path to use instead of `dst_dir/<name>`, or the `SKIP` sentinel to drop
 ---  the item.
-local function do_paste_impl(dst_dir, conflict_mode, overrides)
+local function do_paste_impl(dst_dir, conflict_mode, overrides, asked)
   overrides = overrides or {}
   -- What is pasted is what was staged when it was asked for: something else staged (or the clipboard
   -- cleared) while the reference scan below still runs is for the next paste.
@@ -456,6 +458,13 @@ local function do_paste_impl(dst_dir, conflict_mode, overrides)
           -- two staged items of one name: what "Overwrite" was asked about is what lay there before,
           -- not the item pasted a moment ago
           notify.error("Two pasted items have this name, skipping the second: " .. e.path)
+          errors = errors + 1
+          dst = nil
+        elseif
+          conflict_mode == "Overwrite" and not conflict.unchanged(dst, asked and asked[dst])
+        then
+          -- it appeared or changed since the question, e.g. a download while a large item before it was copied
+          notify.error("Not overwritten, it is not what the question was about: " .. dst)
           errors = errors + 1
           dst = nil
         elseif conflict_mode == "Overwrite" then
@@ -635,8 +644,11 @@ local function paste_resolving_conflicts(dst_dir)
     end
 
     local names = {}
+    local asked = {} ---@type table<string, table>
     for _, e in ipairs(conflicts) do
-      names[#names + 1] = vim.fn.fnamemodify(e.path, ":t")
+      local name = vim.fn.fnamemodify(e.path, ":t")
+      names[#names + 1] = name
+      asked[dst_dir .. "/" .. name] = conflict.identity(dst_dir .. "/" .. name)
     end
 
     confirm_choice(
@@ -652,7 +664,7 @@ local function paste_resolving_conflicts(dst_dir)
           notify.info("Paste cancelled")
           return
         end
-        do_paste_impl(dst_dir, choice, overrides)
+        do_paste_impl(dst_dir, choice, overrides, asked)
       end
     )
   end)
