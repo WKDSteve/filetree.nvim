@@ -326,8 +326,9 @@ before it and names that one. The skipped one stays in the history, and the next
 
 A delete that cannot be brought back (its item is gone from the trash, say) does
 not block the ones before it either: `U` says why, keeps the entry and what is in
-the trash, and goes on with the delete before it. The next `U` tries it again
-first. It stops there instead when the system's program did not start, did not
+the trash, and goes on with the delete before it, from another place: an older
+delete of the same path is not put where the newer one belongs, and stays in the
+trash. The next `U` tries it again first. It stops there instead when the system's program did not start, did not
 finish or was stopped: what that one did is not known.
 
 A folder that is gone by then is made again, and the message names it. When a
