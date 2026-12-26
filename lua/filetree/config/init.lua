@@ -7,6 +7,7 @@
 local M = {}
 
 local schema = require("filetree.config.schema")
+local top_level = require("filetree.config.top_level")
 
 ---@type FiletreeConfig
 local _defaults = require("filetree.config.DEFAULTS")
@@ -233,20 +234,6 @@ local function apply_keymap_remap(cfg)
     for _, fcfg in pairs(cfg.features) do
       patch(fcfg)
     end
-  end
-end
-
----Propagate top-level `autocmds` disables into per-feature configs.
----`autocmds = { auto_reveal = false }` sets `fcfg.autocmds_enabled = false`.
----@internal
----@param cfg FiletreeConfig
-local function apply_autocmd_overrides(cfg)
-  local overrides = cfg.autocmds
-  if type(overrides) ~= "table" then return end
-  if type(cfg.features) ~= "table" then return end
-  for name, val in pairs(overrides) do
-    local fcfg = cfg.features[name]
-    if type(fcfg) == "table" and val == false then fcfg.autocmds_enabled = false end
   end
 end
 
@@ -522,7 +509,7 @@ local cfg = require("lib.lua.config").new(_defaults, {
   resolve = function(current, found)
     normalize_values(current, found)
     apply_keymap_remap(current)
-    apply_autocmd_overrides(current)
+    top_level.apply_autocmds(current)
     apply_confirmations(current)
     apply_ignore_list(current)
     apply_legacy_refs(current, user_refs)
@@ -552,6 +539,13 @@ function M.issues()
   local list = cfg.issues()
   table.sort(list)
   return list
+end
+
+---The names in `autocmds` that nothing answers to, as one message; nil when there is none, or all
+---were reported before in this session.
+---@return string?
+function M.unknown_names()
+  return top_level.unknown(cfg.get())
 end
 
 ---Validate the active config and return error messages. A safety net, not

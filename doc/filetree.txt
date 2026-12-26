@@ -180,6 +180,18 @@ Highlight specs accept:
   • A named color: `"red"`, `"darkblue"` …
 
 ------------------------------------------------------------------------------
+TOP-LEVEL AUTOCMDS                                *filetree-toplevel-switches*
+
+`autocmds` switches off what a feature does by itself; the feature stays
+enabled, with its keys and commands: >
+
+    autocmds = { auto_reveal = false, cwd_sync = false }
+<
+`features.<name>.autocmds_enabled` wins over the top-level table, which wins
+over the default. A name nothing answers to is reported once per session. The
+names are listed in docs/BINDINGS/AUTOCMDS.md.
+
+------------------------------------------------------------------------------
 DEFAULT-DISABLED FEATURES                          *filetree-default-disabled*
 
 These features stay OFF until you set `{ enabled = true }`, each for a concrete

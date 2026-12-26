@@ -404,6 +404,7 @@ function M.setup(config, adapter)
   -- would run a callback on every single cursor move in the whole editor).
   tree_attach.on_attach(function(buf)
     debounce_refresh()
+    if _cfg.autocmds_enabled == false then return end
     au.acmd("CursorMoved", {
       group = _augroup,
       buffer = buf,
@@ -413,57 +414,59 @@ function M.setup(config, adapter)
     })
   end)
 
-  -- Re-query on file save or focus return
-  au.acmd({ "BufWritePost", "FocusGained" }, {
-    group = _augroup,
-    desc = "[filetree] Re-query git status after a write or on regaining focus",
-    callback = function()
-      changed()
-    end,
-  })
+  if _cfg.autocmds_enabled ~= false then
+    -- Re-query on file save or focus return
+    au.acmd({ "BufWritePost", "FocusGained" }, {
+      group = _augroup,
+      desc = "[filetree] Re-query git status after a write or on regaining focus",
+      callback = function()
+        changed()
+      end,
+    })
 
-  -- React to gitsuite.nvim's post-action events (GS-25): no dependency
-  -- either way (D-2 in gitsuite's own design -- events, not a pcall
-  -- integration), this autocmd simply never fires without gitsuite.nvim
-  -- installed. A branch switch or clearing the last conflict marker in a
-  -- buffer both change what `git status` reports, and waiting for the next
-  -- BufWritePost/FocusGained would leave the decorations stale until then.
-  au.acmd("User", {
-    group = _augroup,
-    pattern = { "GitsuiteBranchSwitched", "GitsuiteConflictsResolved" },
-    desc = "[filetree] Re-query git status after a gitsuite.nvim branch switch or conflict resolution",
-    callback = function()
-      changed()
-    end,
-  })
+    -- React to gitsuite.nvim's post-action events (GS-25): no dependency
+    -- either way (D-2 in gitsuite's own design -- events, not a pcall
+    -- integration), this autocmd simply never fires without gitsuite.nvim
+    -- installed. A branch switch or clearing the last conflict marker in a
+    -- buffer both change what `git status` reports, and waiting for the next
+    -- BufWritePost/FocusGained would leave the decorations stale until then.
+    au.acmd("User", {
+      group = _augroup,
+      pattern = { "GitsuiteBranchSwitched", "GitsuiteConflictsResolved" },
+      desc = "[filetree] Re-query git status after a gitsuite.nvim branch switch or conflict resolution",
+      callback = function()
+        changed()
+      end,
+    })
 
-  -- replacer.nvim rewrites files without writing a buffer: a run that applied something changed what
-  -- `git status` reports. Only a name (no replacer.nvim, no event); debounced like every other cause.
-  au.acmd("User", {
-    group = _augroup,
-    pattern = "ReplacerDone",
-    desc = "[filetree] Re-query git status after a replacer.nvim run wrote files",
-    callback = function(ev)
-      if type(ev.data) == "table" and ev.data.applied then changed() end
-    end,
-  })
+    -- replacer.nvim rewrites files without writing a buffer: a run that applied something changed what
+    -- `git status` reports. Only a name (no replacer.nvim, no event); debounced like every other cause.
+    au.acmd("User", {
+      group = _augroup,
+      pattern = "ReplacerDone",
+      desc = "[filetree] Re-query git status after a replacer.nvim run wrote files",
+      callback = function(ev)
+        if type(ev.data) == "table" and ev.data.applied then changed() end
+      end,
+    })
 
-  -- The own tree reports folders whose listing changed on disk (a file created, deleted or renamed
-  -- outside the editor). Changes inside `.git` are left out: `git status` itself may write the index,
-  -- and answering that with another `git status` would never end.
-  au.acmd("User", {
-    group = _augroup,
-    pattern = "FiletreeFsChanged",
-    desc = "[filetree] Re-query git status after files came or went on disk",
-    callback = function(ev)
-      for _, dir in ipairs((ev.data and ev.data.dirs) or {}) do
-        if not (dir .. "/"):find("/.git/", 1, true) then
-          changed()
-          return
+    -- The own tree reports folders whose listing changed on disk (a file created, deleted or renamed
+    -- outside the editor). Changes inside `.git` are left out: `git status` itself may write the index,
+    -- and answering that with another `git status` would never end.
+    au.acmd("User", {
+      group = _augroup,
+      pattern = "FiletreeFsChanged",
+      desc = "[filetree] Re-query git status after files came or went on disk",
+      callback = function(ev)
+        for _, dir in ipairs((ev.data and ev.data.dirs) or {}) do
+          if not (dir .. "/"):find("/.git/", 1, true) then
+            changed()
+            return
+          end
         end
-      end
-    end,
-  })
+      end,
+    })
+  end
 
   -- no change known: an answer of a moment ago (the git view's) serves the first badges
   query()

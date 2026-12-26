@@ -377,6 +377,12 @@ require("filetree").setup({
     -- auto_resize is also off by default — see "Default-disabled features".
   },
 
+  -- Switch off what a feature does by itself; its keys and commands stay.
+  -- See BINDINGS/AUTOCMDS.md#disabling-autocmds.
+  autocmds = {
+    -- auto_reveal = false,
+  },
+
   -- Override the adapter's (neotree/nvim-tree) own native keymaps.
   -- false → <Nop>   string → remap target
   -- Example: noop neotree's built-in `i` (toggle-info) so shell_run can use it

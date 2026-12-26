@@ -251,27 +251,29 @@ function M.setup(config, adapter)
   _augroup = au.group("filetree_breadcrumbs", true)
 
   -- Update when cursor moves in tree
-  au.acmd("CursorMoved", {
-    group = _augroup,
-    pattern = "*",
-    desc = "[filetree] Follow the tree node under the cursor with the breadcrumb",
-    callback = function()
-      if not require("filetree.util.buffer").is_tree_buffer() then return end
-      if not _adapter then return end
-      local node = _adapter.get_current_node()
-      if node then M.update(node.path) end
-    end,
-  })
+  if _cfg.autocmds_enabled ~= false then
+    au.acmd("CursorMoved", {
+      group = _augroup,
+      pattern = "*",
+      desc = "[filetree] Follow the tree node under the cursor with the breadcrumb",
+      callback = function()
+        if not require("filetree.util.buffer").is_tree_buffer() then return end
+        if not _adapter then return end
+        local node = _adapter.get_current_node()
+        if node then M.update(node.path) end
+      end,
+    })
 
-  -- Update when editor buffer changes
-  bufevents.register("breadcrumbs", "BufEnter:editor", {
-    desc = "[filetree] Sync the breadcrumb to the entered file",
-    load = function(ctx)
-      if vim.bo[ctx.buf].buftype ~= "" then return end
-      local path = vim.api.nvim_buf_get_name(ctx.buf)
-      if path and path ~= "" then M.update(path) end
-    end,
-  })
+    -- Update when editor buffer changes
+    bufevents.register("breadcrumbs", "BufEnter:editor", {
+      desc = "[filetree] Sync the breadcrumb to the entered file",
+      load = function(ctx)
+        if vim.bo[ctx.buf].buftype ~= "" then return end
+        local path = vim.api.nvim_buf_get_name(ctx.buf)
+        if path and path ~= "" then M.update(path) end
+      end,
+    })
+  end
 
   -- Close float when tree is closed
   if _cfg.mode == "float" then

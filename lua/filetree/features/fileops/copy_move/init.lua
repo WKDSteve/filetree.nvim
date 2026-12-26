@@ -783,12 +783,14 @@ function M.setup(config, adapter)
     render_clipboard()
   end)
 
-  bufevents.register("copy_move", "BufEnter:tree", {
-    desc = "[filetree] Re-draw the copy/move clipboard marks in the tree",
-    load = function()
-      render_clipboard()
-    end,
-  })
+  if _cfg.autocmds_enabled ~= false then
+    bufevents.register("copy_move", "BufEnter:tree", {
+      desc = "[filetree] Re-draw the copy/move clipboard marks in the tree",
+      load = function()
+        render_clipboard()
+      end,
+    })
+  end
 end
 
 function M.teardown()

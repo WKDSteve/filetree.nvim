@@ -419,26 +419,28 @@ function M.setup(config, adapter)
   if _augroup then au.del_group(_augroup) end
   _augroup = au.group("filetree_lsp_diagnostics", true)
 
-  au.acmd("DiagnosticChanged", {
-    group = _augroup,
-    desc = "[filetree] Re-draw the tree's diagnostic badges when diagnostics change",
-    callback = schedule_update,
-  })
+  if _cfg.autocmds_enabled ~= false then
+    au.acmd("DiagnosticChanged", {
+      group = _augroup,
+      desc = "[filetree] Re-draw the tree's diagnostic badges when diagnostics change",
+      callback = schedule_update,
+    })
 
-  au.acmd("User", {
-    group = _augroup,
-    pattern = "FiletreeRoots",
-    desc = "[filetree] Name the files with diagnostics as a tree at another root does",
-    callback = schedule_update,
-  })
+    au.acmd("User", {
+      group = _augroup,
+      pattern = "FiletreeRoots",
+      desc = "[filetree] Name the files with diagnostics as a tree at another root does",
+      callback = schedule_update,
+    })
 
-  bufevents.register("lsp_diagnostics", { "BufEnter:tree", "BufWritePost:tree" }, {
-    desc = "[filetree] Recount LSP diagnostics and re-draw the tree's badges",
-    load = function()
-      recompute()
-      M._render()
-    end,
-  })
+    bufevents.register("lsp_diagnostics", { "BufEnter:tree", "BufWritePost:tree" }, {
+      desc = "[filetree] Recount LSP diagnostics and re-draw the tree's badges",
+      load = function()
+        recompute()
+        M._render()
+      end,
+    })
+  end
 
   -- ...and whenever the adapter re-renders the tree on ITS OWN schedule (git
   -- status landing, watcher event, follow_current_file, async scan finishing):

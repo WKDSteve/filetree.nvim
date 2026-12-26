@@ -510,6 +510,10 @@ function M.setup(config, adapter)
   _adapter = adapter
   _store_path = vim.fn.stdpath("data") .. "/filetree/sessions.json"
 
+  if _cfg.autocmds_enabled == false then
+    _cfg.auto_save, _cfg.auto_restore = false, false
+  end
+
   load_store()
 
   if _augroup then au.del_group(_augroup) end

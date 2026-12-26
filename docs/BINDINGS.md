@@ -167,6 +167,9 @@ require("filetree").setup({
 })
 ```
 
+The feature stays enabled, with its keys and commands
+([names and rules](BINDINGS/AUTOCMDS.md#disabling-autocmds)).
+
 ## The `?` cheatsheet
 
 `?` opens filetree's own paged cheatsheet on every adapter, neo-tree included. It

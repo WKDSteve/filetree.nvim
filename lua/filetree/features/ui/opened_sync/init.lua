@@ -116,6 +116,11 @@ function M.setup(config, adapter)
   if _augroup then au.del_group(_augroup) end
   _augroup = au.group("filetree_opened_sync", true)
 
+  if _cfg.autocmds_enabled == false then
+    if _decor_opened then debounced_redraw() end
+    return
+  end
+
   -- Buffer open/close/show/hide — the events that change which files count as
   -- "open". Deliberately NOT BufEnter (fires on every cursor-into-buffer and is
   -- far too chatty for a redraw); the set below already covers add/remove and

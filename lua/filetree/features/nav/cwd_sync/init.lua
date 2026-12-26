@@ -336,7 +336,9 @@ function M.setup(config, adapter)
   if not config.enabled then return end
   _cfg = config
   _adapter = adapter
-  _active = true
+  -- without its autocommands nothing is synced, and auto_reveal must not wait for it
+  local follows = config.autocmds_enabled ~= false
+  _active = follows
 
   if _debounce then _debounce.cancel() end
   _debounce = lib_debounce.new(do_reveal, _cfg.debounce_ms or 150)
@@ -348,6 +350,8 @@ function M.setup(config, adapter)
 
   if _augroup then au.del_group(_augroup) end
   _augroup = au.group("filetree_cwd_sync", true)
+
+  if not follows then return end
 
   -- Registered for both scopes: the check below is about the tree WINDOW,
   -- which is not the same question as "is the current buffer a tree buffer"
