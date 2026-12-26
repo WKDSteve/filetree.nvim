@@ -219,6 +219,10 @@ it overwrites the clipboard).
 for one-off commands (`npm install`, `go build`) scoped to wherever the
 cursor happens to be in the tree, no manual `cd` first.
 
+The prompt may be answered from somewhere else: the terminal still opens in
+the tab page it was asked in, without taking the focus. When that tab page is
+closed by then, nothing is run and a warning says so.
+
 - **Module:** `lua/filetree/features/system/shell_run/`
 - **Keymaps:** `i`
 

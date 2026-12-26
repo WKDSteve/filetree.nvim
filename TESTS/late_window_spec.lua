@@ -80,6 +80,79 @@ t.eq("... and also when that window is closed", {
   api.nvim_get_current_win() == other,
   vim.fn.bufwinid(jobs[3].buf) ~= -1,
 }, { true, true })
+-- a second tab page: whoever went there keeps it, the terminal goes to the tab page it was asked in
+local function tab_of(job)
+  local w = job and vim.fn.win_findbuf(job.buf)[1]
+  return w and api.nvim_win_get_tabpage(w)
+end
+for _, case in ipairs({
+  {
+    "its window is closed",
+    function(w)
+      api.nvim_win_close(w, true)
+    end,
+  },
+  {
+    "its window shows another buffer",
+    function(w)
+      api.nvim_win_set_buf(w, api.nvim_create_buf(true, false))
+    end,
+  },
+  { "its window stayed", function() end },
+}) do
+  asked = layout()
+  local home = api.nvim_get_current_tabpage()
+  shell_run.run()
+  vim.cmd("tabnew")
+  local away = api.nvim_get_current_win()
+  case[2](asked)
+  local n = #jobs
+  submit("two tabs")
+  t.eq("another tab page, " .. case[1] .. ": the command runs", #jobs, n + 1)
+  t.eq("... in the tab page it was asked in", tab_of(jobs[n + 1]) == home, true)
+  t.eq("... and the focus stays", api.nvim_get_current_win(), away)
+end
+
+-- asked in a floating tree, which cannot be split
+do
+  layout()
+  local home = api.nvim_get_current_tabpage()
+  local float = api.nvim_open_win(
+    api.nvim_create_buf(false, true),
+    true,
+    { relative = "editor", row = 1, col = 1, width = 20, height = 5 }
+  )
+  shell_run.run()
+  vim.cmd("tabnew")
+  local away = api.nvim_get_current_win()
+  local n = #jobs
+  submit("float")
+  t.eq("asked in a float, another tab page: the command runs in the asking one", {
+    #jobs == n + 1 and tab_of(jobs[n + 1]) == home,
+    api.nvim_get_current_win() == away,
+  }, { true, true })
+  api.nvim_win_close(float, true)
+end
+
+-- the tab page that asked is gone: nothing runs anywhere else, and it says so
+do
+  layout()
+  vim.cmd("tabnew")
+  local home = api.nvim_get_current_tabpage()
+  shell_run.run()
+  vim.cmd("tabfirst")
+  vim.cmd("tabclose " .. api.nvim_tabpage_get_number(home))
+  local n, wins = #jobs, #api.nvim_list_wins()
+  t.said = {}
+  submit("gone")
+  t.eq("the asking tab page is closed: nothing runs", { #jobs, #api.nvim_list_wins() }, { n, wins })
+  t.eq(
+    "... and a message says why",
+    table.concat(t.said, "\n"):find("tab page it was asked in is closed", 1, true) ~= nil,
+    true
+  )
+end
+vim.cmd("silent! tabonly | silent! only")
 vim.fn.jobstart = real_jobstart
 
 -- ── :Filetree references ──────────────────────────────────────────────────────
