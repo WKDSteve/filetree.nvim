@@ -42,9 +42,10 @@ clear: it keeps the pattern and shows it the next time it opens.
 
 ## Live Search
 
-Incremental search inside the tree (`gs`) — jumps between matches without
-filtering the listing down, complementing `filter` rather than
-duplicating it.
+Incremental search inside the tree (`gs`): while you type, matching lines are
+highlighted and the rest dimmed, without filtering the listing down. `<CR>`
+hands the query to `filter` (`commit_to_filter = false` to skip that), `<Esc>`
+clears the highlights.
 
 - **Module:** `lua/filetree/features/search/live_search/`
 - **Keymaps:** `gs`
@@ -76,8 +77,9 @@ editor and say so. A root that stays unknown is named: `searching only <folder>`
 
 ## Grep In Directory
 
-`gr` greps inside the node's directory using the same auto-detected
-picker as `find_files`; `tg` forces pickers.nvim specifically.
+`gr` greps inside the node's directory using an auto-detected picker like
+`find_files` (pickers.nvim, telescope, fzf-lua or a built-in ripgrep/grep
+run; no mini.pick); `tg` forces pickers.nvim specifically.
 
 - **Module:** `lua/filetree/features/search/grep_in_dir/`
 - **Keymaps:** `gr` (auto), `tg` (force pickers.nvim)

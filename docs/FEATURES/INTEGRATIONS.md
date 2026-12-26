@@ -6,17 +6,18 @@ PDF bridge to [pdfport.nvim](https://github.com/WKDSteve/pdfport.nvim).
 
 ## Git Status
 
-Decorates tree nodes with git status (modified/staged/untracked/…),
-resolved per adapter — each backend surfaces this through its own native
-mechanism rather than filetree.nvim reimplementing git status parsing.
+Decorates tree nodes with git status (modified/staged/untracked/…). The
+status comes from `git status` (through lib.nvim), shared with the own tree's
+git view.
 
 **Backend support.** Drawn as extmarks on the node's own line, which needs
-the adapter to say which node a given line holds (`get_node_at_line`). The
-neo-tree and nvim-tree adapters implement it; netrw, oil and mini.files do
-not, so this renders nothing there rather than misplacing anything.
+the adapter to say which node a given line holds (`get_node_at_line`). Every
+built-in adapter implements it (netrw only in its thin listing); a line it
+cannot resolve gets no decoration rather than a misplaced one.
 
-**Refreshes on:** `BufEnter` (tree buffer), `BufWritePost` (any buffer),
-`FocusGained`, and — optionally, no dependency either way —
+**Refreshes on:** a tree buffer opening, `BufWritePost` (any buffer),
+`FocusGained`, `User FiletreeFsChanged` (own tree: files came or went on disk),
+and — optionally, no dependency either way —
 [gitsuite.nvim](https://github.com/WKDSteve/gitsuite.nvim)'s `User
 GitsuiteBranchSwitched`/`GitsuiteConflictsResolved` events, so a branch
 switch or clearing the last conflict marker in a buffer updates the
@@ -110,8 +111,8 @@ idle time does. Set to `0` to disable the timeout and go back to the old
 
 ## Session
 
-Persists and restores tree state (root, expanded nodes, marks) across
-Neovim sessions, so reopening a project brings the tree back roughly
+Persists and restores tree state (root, expanded nodes, scroll position and
+cursor line; not marks) across Neovim sessions, so reopening a project brings the tree back roughly
 where you left it rather than starting fresh every time. Open folders come back
 on the own tree and on neo-tree (see
 [Backends](BACKENDS.md#open-folders-in-a-session)).
@@ -126,7 +127,7 @@ sessions.nvim), it calls `require("filetree").feature("session").skip_restore()`
 before it does: a restore of this feature that is still waiting is called off,
 and the one on the first attach of the tree does not run. Without that, root
 and open folders of the per-project store land on top of what the other side
-just set. `:FiletreeSessionRestore` keeps working. What to save and set is on
+just set. `:Filetree session restore` keeps working. What to save and set is on
 the adapter: `get_root_path` / `set_root`, `get_expanded_paths` /
 `expand_paths`, and on the own tree `get_view` / `show_view(name)` for the view
 on screen and `get_open_nodes(name)` / `set_open_nodes(name, ids)` for what is
@@ -286,17 +287,17 @@ sign column shows none. The texts are read on every redraw. Hints and infos are 
 hides the badge).
 
 **Backend support.** Drawn as extmarks on the node's own line, which needs
-the adapter to say which node a given line holds (`get_node_at_line`). The
-neo-tree and nvim-tree adapters implement it; netrw, oil and mini.files do
-not, so this renders nothing there rather than misplacing anything.
+the adapter to say which node a given line holds (`get_node_at_line`). Every
+built-in adapter implements it (netrw only in its thin listing); a line it
+cannot resolve gets no decoration rather than a misplaced one.
 
 - **Module:** `lua/filetree/features/lsp/lsp_diagnostics/`
 
 ## Diff
 
-`D` diffs the node under the cursor — against the working tree, a git
-revision, or another node, depending on how it's invoked. Native
-diffmode under the hood, nothing custom rendered.
+`D` on a file stages it; `D` on a second file diffs the two. With exactly two
+marked files, `feature("diff").diff_marked()` diffs those against each other.
+Native diffmode under the hood, nothing custom rendered; no git revisions.
 
 - **Module:** `lua/filetree/features/compare/diff/`
 - **Keymaps:** `D`
