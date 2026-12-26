@@ -50,16 +50,28 @@ end
 
 ---Where the command was asked for: the prompt stays open while another window is entered.
 ---@class FiletreeShellRunAsked
+---@field tab integer
 ---@field win integer
 ---@field buf integer
 
+---The tab page the command was asked in: the one the asking window is in now, else the one it was asked in. Nil when
+---neither is there any more.
+---@param asked FiletreeShellRunAsked
+---@return integer?
+local function asking_tab(asked)
+  if vim.api.nvim_win_is_valid(asked.win) then return vim.api.nvim_win_get_tabpage(asked.win) end
+  if vim.api.nvim_tabpage_is_valid(asked.tab) then return asked.tab end
+  return nil
+end
+
 ---An empty split beside the window `asked`, without the focus: whoever answered from another window stays there. At the
----edge of the current tab page when that window is closed or shows another buffer.
+---edge of the asking tab page when that window is closed, shows another buffer or cannot be split.
 ---@param asked FiletreeShellRunAsked
 ---@param split string  "split" | "vsplit"
 ---@param height integer
+---@param tab integer  `asking_tab(asked)`
 ---@return integer winid
-local function open_beside(asked, split, height)
+local function open_beside(asked, split, height, tab)
   local api = vim.api
   local config = split == "vsplit" and { split = vim.o.splitright and "right" or "left" }
     or { split = vim.o.splitbelow and "below" or "above", height = height }
@@ -70,7 +82,12 @@ local function open_beside(asked, split, height)
       pcall(api.nvim_open_win, buf, false, vim.tbl_extend("force", config, { win = asked.win }))
     if ok then return win end
   end
-  return api.nvim_open_win(buf, false, vim.tbl_extend("force", config, { win = -1 }))
+  -- `win = -1` is the edge of the current tab page, so it has to be the asking one for the call
+  local function at_edge()
+    return api.nvim_open_win(buf, false, vim.tbl_extend("force", config, { win = -1 }))
+  end
+  if tab == api.nvim_get_current_tabpage() then return at_edge() end
+  return api.nvim_win_call(api.nvim_tabpage_get_win(tab), at_edge)
 end
 
 ---Open a terminal window running `cmd` with cwd set to `dir`.
@@ -87,13 +104,18 @@ local function run_in_terminal(dir, cmd, close_on_ok, split, height, asked)
   local open_cmd = split == "vsplit" and "vsplit | enew" or (height .. "split | enew")
   local here = vim.api.nvim_get_current_win() == asked.win
     and vim.api.nvim_get_current_buf() == asked.buf
+  local tab = asking_tab(asked)
+  if not tab then
+    notify.warn("Command not run, the tab page it was asked in is closed: " .. cmd)
+    return
+  end
   local term_win
   local ok, err = pcall(function()
     if here then
       vim.cmd(open_cmd)
       term_win = vim.api.nvim_get_current_win()
     else
-      term_win = open_beside(asked, split, height)
+      term_win = open_beside(asked, split, height, tab)
     end
   end)
   if not ok then
@@ -143,7 +165,11 @@ function M.run()
   local adapter = _adapter
   if not adapter then return end
   local dir = resolve_dir(adapter)
-  local asked = { win = vim.api.nvim_get_current_win(), buf = vim.api.nvim_get_current_buf() }
+  local asked = {
+    tab = vim.api.nvim_get_current_tabpage(),
+    win = vim.api.nvim_get_current_win(),
+    buf = vim.api.nvim_get_current_buf(),
+  }
   local prompt = "$ (" .. vim.fn.fnamemodify(dir, ":~") .. ") "
   require("ui.kit").input({
     title = prompt,
