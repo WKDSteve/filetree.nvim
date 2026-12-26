@@ -32,6 +32,12 @@ instead of it silently vanishing), or **Cancel** (aborts the whole paste,
 nothing is touched). No conflicts means no prompt — pasting into an empty
 or non-colliding directory behaves exactly as before.
 
+On Linux "Overwrite" leaves alone a target that is a mount point or has something
+mounted below it (`/proc/self/mountinfo`), since the replaced item is deleted:
+nothing is deleted or moved, the source stays, and a message says why. This holds
+for a move (`M`) as well. A link to a mount point is replaced, it is only the
+link.
+
 A multi-item paste shows a progress indicator (current item, N/M, final
 summary) via `lib.nvim.progress` — see
 [Progress indicators](../configuration.md#full-option-reference)'s

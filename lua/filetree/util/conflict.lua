@@ -41,18 +41,29 @@ function M.remove_existing(path)
   return vim.fn.delete(path) == 0
 end
 
+---Why what lies at `dst` must not be replaced: the old entry is deleted recursively in the end, which goes on into
+---a mounted file system. The check of the trash (`xdg.mounted`): Linux only, and a link is only a link.
+---@param dst string
+---@return string? err
+local function mounted(dst)
+  local why = require("filetree.features.fileops.trash.xdg").mounted(dst)
+  if why then return "what is there is not replaced, " .. why end
+end
+
 ---Put something in the place of the existing `dst` -- the "Overwrite" resolution. The old entry is
 ---set aside under a name beside it and only deleted once `write` succeeded. When `write` fails (the
 ---source is gone or unreadable, the disk is full, a lock) it comes back, and what `write` left half
 ---done is removed: "Overwrite" agreed to a replacement, not to losing the file. What lies at `dst`
 ---after a failure is only removed while `src` is still there: with the source gone it may be the one
----copy left, and then both versions stay.
+---copy left, and then both versions stay. A `dst` with something mounted in it is refused before anything is done.
 ---@param dst string  exists (`M.exists`)
 ---@param write fun(): boolean?, string?  copy or move onto `dst`; may raise
 ---@param src string  what `write` copies or moves
 ---@return boolean ok
 ---@return string? err
 function M.replace(dst, write, src)
+  local refused = mounted(dst)
+  if refused then return false, refused end
   local aside = ("%s.replaced-%d-%d"):format(dst, vim.uv.os_getpid(), vim.uv.hrtime())
   local resumes = {}
   local freed, why = fsops.rename_file(dst, aside, {
@@ -99,6 +110,8 @@ end
 ---@param done fun(ok: boolean, err: string?)  called once
 function M.replace_async(dst, write, done)
   if not M.exists(dst) then return write(done) end
+  local refused = mounted(dst)
+  if refused then return done(false, refused) end
   local aside = ("%s.replaced-%d-%d"):format(dst, vim.uv.os_getpid(), vim.uv.hrtime())
   local resumes = {}
   local freed, why = fsops.rename_file(dst, aside, {

@@ -125,6 +125,85 @@ move.move(t.path("to"))
 t.eq("move with Overwrite replaces", t.cat("to/a.txt"), "NEW")
 t.eq("... and leaves nothing beside it either", t.ls("to"), { "a.txt" })
 
+-- ── something is mounted in what would be replaced ─────────────────────────────
+
+if vim.uv.os_uname().sysname ~= "Linux" then
+  print("n/a  mount points are read from /proc/self/mountinfo, which is Linux")
+else
+  local xdg = require("filetree.features.fileops.trash.xdg")
+  local real_list = xdg.MOUNTINFO
+  xdg.MOUNTINFO = t.path("mountinfo")
+  local function mounted(rel)
+    local point = t.path(rel):gsub(" ", "\\040")
+    vim.fn.writefile({ "30 1 0:1 / " .. point .. " rw - tmpfs tmpfs rw" }, xdg.MOUNTINFO)
+  end
+
+  local cases = {
+    { "a mount below it", "mt/to/name/in", "mt/to/name/in/data", "mounted below it" },
+    { "a mount point", "mt/to/name", "mt/to/name/in/data", "it is a mount point" },
+    { "a file that is a mount point", "mt/to/name", "mt/to/name", "it is a mount point" },
+  }
+  for _, case in ipairs(cases) do
+    local what, point, data, says = case[1], case[2], case[3], case[4]
+    for _, op in ipairs({ "copy", "cut", "move" }) do
+      vim.fn.delete(t.path("mt"), "rf")
+      t.put("mt/from/name", { "NEW" })
+      t.put(data, { "MOUNTED" })
+      mounted(point)
+      if op == "move" then
+        t.said, t.answer = {}, "Overwrite"
+        t.at("mt/from/name")
+        move.move(t.path("mt/to"))
+      else
+        paste(op, "mt/from/name", "mt/to", "Overwrite")
+      end
+      t.eq(
+        ("%s, %s: the target and the source stay"):format(what, op),
+        { t.cat(data), t.cat("mt/from/name"), t.ls("mt/to") },
+        { "MOUNTED", "NEW", { "name" } }
+      )
+      t.eq("... and it is said why", t.heard(says), true)
+    end
+  end
+
+  -- the other way of replacing, for a program that answers later
+  t.put("mt/later/name/in/data", { "MOUNTED" })
+  mounted("mt/later/name/in")
+  local ran, answer = false, nil
+  conflict.replace_async(t.path("mt/later/name"), function(done)
+    ran = true
+    done(true)
+  end, function(ok, err)
+    answer = { ok, tostring(err):find("mounted below it", 1, true) ~= nil }
+  end)
+  t.eq(
+    "replace_async: nothing is started",
+    { ran, answer, t.cat("mt/later/name/in/data"), t.ls("mt/later") },
+    { false, { false, true }, "MOUNTED", { "name" } }
+  )
+
+  -- a link to a mount point is only a link
+  vim.fn.delete(t.path("mt"), "rf")
+  t.put("mt/from/name", { "NEW" })
+  t.put("mt/point/data", { "MOUNTED" })
+  vim.fn.mkdir(t.path("mt/to"), "p")
+  assert(vim.uv.fs_symlink(t.path("mt/point"), t.path("mt/to/name")))
+  mounted("mt/point")
+  paste("copy", "mt/from/name", "mt/to", "Overwrite")
+  t.eq(
+    "a link to a mount point is replaced, what it points at stays",
+    { t.cat("mt/to/name"), t.cat("mt/point/data") },
+    { "NEW", "MOUNTED" }
+  )
+
+  mounted("mt/elsewhere")
+  t.put("mt/from/other/a", { "NEW" })
+  t.put("mt/to/other/b", { "OLD" })
+  paste("copy", "mt/from/other", "mt/to", "Overwrite")
+  t.eq("nothing mounted there: replaced", t.ls("mt/to/other"), { "a" })
+  xdg.MOUNTINFO = real_list
+end
+
 -- ── two items of one name ─────────────────────────────────────────────────────
 
 t.put("one/init.lua", { "ONE" })
