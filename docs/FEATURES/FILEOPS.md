@@ -34,7 +34,8 @@ or non-colliding directory behaves exactly as before.
 
 "Overwrite" replaces only what was there when it was asked. A target that appeared or changed since (a download that
 finished while a large item before it was copied) is left alone, counted as failed and named; its source stays. This
-holds for a move (`M`) as well.
+holds for a move (`M`) as well. The single "Overwrite" of a rename is the same: a target that changed while the
+question was open stays.
 
 "Overwrite" leaves alone a target that is a mount point or has something mounted
 below it, since the replaced item is deleted (how that is told: see
