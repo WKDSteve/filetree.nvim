@@ -1623,6 +1623,10 @@ something is mounted below it (emptying the trash would remove what is on that
 file system; the same is asked before `gio` and `trash-put`). A link to a
 mount point goes, it is only the link.
 
+A name of more than 245 bytes leaves no room for the record beside it: the
+item has a shorter one in the trash. The record keeps the whole path, so `U`
+and a file manager bring it back under its own name.
+
 `U` brings an item back the same way on Linux, also where `gio` could not:
 with one rename. When something lies at the old place nothing is overwritten,
 and when that place is on another file system than the trash by now the item
