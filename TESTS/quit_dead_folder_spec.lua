@@ -331,6 +331,26 @@ t.eq("a folder answers while Neovim ends: the exit code stays 0", codes, {
   true,
 })
 
+-- every thread there may be is on a folder that never answers, and more of them wait
+got = leave(
+  "many_dead",
+  [[
+die()
+local reader = require("filetree.util.dir_reader")
+reader.STALL_MS = 20
+for i = 1, 40 do
+  reader.scandir(dead .. "/" .. i, function() end)
+end
+vim.wait(5000, function() return #reader._workers >= reader.MAX_THREADS + reader.MAX_SPARE end, 5)
+vim.notify("threads " .. #reader._workers)
+quit()]]
+)
+t.eq(
+  "as many threads as there may be hang: Neovim ends",
+  { got.ended, got.said },
+  { true, "threads 12" }
+)
+
 got = leave(
   "marker",
   [[
