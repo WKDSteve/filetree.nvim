@@ -92,7 +92,9 @@ function M.same_file(a, b)
   local dir_a, name_a = ea:match("^(.*)/([^/]*)$")
   local dir_b, name_b = eb:match("^(.*)/([^/]*)$")
   if not dir_a or not dir_b then return true end
-  if name_a == name_b then return M.same_file(dir_a, dir_b) end
+  -- the folders first: where their spelling differs, too, they can be two
+  if dir_a ~= dir_b and not M.same_file(dir_a, dir_b) then return false end
+  if name_a == name_b then return true end
   -- A folder that cannot be listed: two entries, then the caller asks before it replaces anything.
   local names = listed(dir_a)
   return names ~= nil and not (names[name_a] and names[name_b])

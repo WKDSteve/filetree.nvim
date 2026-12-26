@@ -38,23 +38,54 @@ function M.same(a, b, at_once)
     and (not at_once or (same_time(a.birthtime, b.birthtime) and same_time(a.ctime, b.ctime)))
 end
 
----Where `path` really leads. A link keeps its own name: only its folder is resolved, never its target.
+---Where `path` really leads, with `/`. A link keeps its own name: only its folder is resolved, never its target.
 ---@param path string
----@param stat table
----@return string?
-local function resolved(path, stat)
+---@param is_link boolean
+---@param windows boolean
+---@return string? resolved
+---@return string? name  The name of a link, as given.
+local function resolve(path, is_link, windows)
+  if path == "" then return nil end
   local uv = vim.uv or vim.loop
-  if stat.type ~= "link" then return uv.fs_realpath(path) end
-  local dir = uv.fs_realpath(vim.fs.dirname(path))
-  return dir and (dir .. "/" .. vim.fs.basename(path))
+  local real, name
+  if is_link then
+    local dir
+    dir, name = (windows and path:gsub("\\", "/") or path):match("^(.*)/([^/]+)/*$")
+    local base = dir
+      and uv.fs_realpath(dir == "" and "/" or (dir:match("^%a:$") and dir .. "/" or dir))
+    real = base and (base:gsub("[/\\]+$", "") .. "/" .. name) or nil
+  else
+    real = uv.fs_realpath(path)
+  end
+  if real and windows then real = real:gsub("\\", "/") end
+  return real, name
 end
 
----Whether two stats, both read just now, are one file; with the two paths also above 2^53. The call of
+---Two paths prove two files only where a file with one name has one path: a local drive of Windows. A share
+---reports one name also for a hard link and gives a file several paths, Linux and WSL have bind mounts and drives
+---mounted twice, macOS may keep the case as typed.
+---@return boolean?
+local function by_path(a, b, path_a, path_b)
+  local windows = require("filetree.util.platform").is_windows()
+  local is_link = a.type == "link"
+  local x, name_x = resolve(path_a, is_link, windows)
+  local y, name_y = resolve(path_b, is_link, windows)
+  if not x or not y then return nil end
+  if x == y then return true end
+  if not windows or not x:find("^%a:/") or not y:find("^%a:/") then return nil end
+  if a.nlink ~= 1 or b.nlink ~= 1 then return nil end
+  -- the name of a link is as given: a short name, or a dot or blank at the end, names the same entry
+  for _, name in ipairs({ name_x, name_y }) do
+    if name:find("~", 1, true) or name:find("[. ]$") then return nil end
+  end
+  if vim.fn.tolower(x) == vim.fn.tolower(y) then return nil end
+  return false
+end
+
+---Whether two stats, both read just now, are one file; with the two paths also above 2^53. The call and the rule of
 ---`lib.nvim.fs.same_file` (to be taken from there later).
 ---
----true: one file. false: two. nil: cannot be told, and the caller takes its safe side. Two different paths mean two
----files only on Windows, for two paths on drives of this machine, with one link each, that differ in more than case: a
----share gives a file several names and counts one link, Linux and WSL have bind mounts.
+---true: one file. false: two. nil: cannot be told, and the caller takes its safe side.
 ---@param a table?
 ---@param b table?
 ---@param path_a string?
@@ -62,19 +93,20 @@ end
 ---@return boolean?
 function M.same_file(a, b, path_a, path_b)
   if not a or not b then return nil end
+  if a.type ~= b.type or a.dev ~= b.dev then return false end
+  -- a file system without file numbers gives 0 for every file
   if not a.ino or a.ino == 0 or not b.ino or b.ino == 0 then return nil end
-  if not M.same(a, b, true) then return false end
+  -- rounding maps one number to one value: two values are two numbers
+  if a.ino ~= b.ino then return false end
   if M.exact(a.ino) then return true end
+  local made_a, made_b = a.birthtime, b.birthtime
+  if not made_a or not made_b or made_a.sec == 0 or made_b.sec == 0 then return nil end
+  if not same_time(made_a, made_b) then return false end
+  -- it may have been written between the two looks. Not `ctime` and not `nlink`: a rename and a hard link change them
+  if a.size ~= b.size or not same_time(a.mtime, b.mtime) then return nil end
+  -- all equal is no proof: files made one after the other can agree in every field
   if not path_a or not path_b then return nil end
-  local real_a, real_b = resolved(path_a, a), resolved(path_b, b)
-  if not real_a or not real_b then return nil end
-  if real_a == real_b then return true end
-  local local_windows = require("filetree.util.platform").is_windows()
-    and real_a:match("^%a:[/\\]")
-    and real_b:match("^%a:[/\\]")
-  if not local_windows or a.nlink ~= 1 or b.nlink ~= 1 then return nil end
-  if vim.fn.tolower(real_a) == vim.fn.tolower(real_b) then return nil end
-  return false
+  return by_path(a, b, path_a, path_b)
 end
 
 return M

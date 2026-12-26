@@ -68,7 +68,18 @@ do
   t.eq("a path that does not resolve", told("C:/gone", one, "C:/b"), nil)
   t.eq("no paths", file_id.same_file(one, one), nil)
   t.eq("no number", file_id.same_file(stat(0), stat(0), "C:/a", "C:/a"), nil)
-  t.eq("another size is another file", told("C:/a", stat(big, { size = 4 }), "C:/b"), false)
+  t.eq(
+    "another size: written between the looks?",
+    told("C:/a", stat(big, { size = 4 }), "C:/b"),
+    nil
+  )
+  t.eq("another time of writing, too", told("C:/a", stat(big, { mtime = later }), "C:/b"), nil)
+  t.eq(
+    "another creation time is another file",
+    told("C:/a", stat(big, { birthtime = later }), "C:/b"),
+    false
+  )
+  t.eq("another device", told("C:/a", stat(big, { dev = 2 }), "C:/b"), false)
   t.eq("an exact number needs no path", file_id.same_file(stat(7), stat(7)), true)
   local link = stat(big, { nlink = 1, type = "link" })
   t.eq("a link keeps its name", file_id.same_file(link, link, "C:/d/l", "C:/d/m"), false)
@@ -106,6 +117,24 @@ end
 t.eq(
   "a folder that cannot be listed: taken for two",
   case_clash.same_file("/x/README", "/x/readme"),
+  false
+)
+-- Foo/x and foo/X: two folders that read under one number, and each lists its own name only
+local dirs = { ["/x"] = { "Foo", "foo" }, ["/x/Foo"] = { "x" }, ["/x/foo"] = { "X" } }
+local folder = stat(big, { type = "directory" })
+seen = {
+  ["/x/Foo"] = folder,
+  ["/x/foo"] = folder,
+  ["/x/Foo/x"] = stat(big),
+  ["/x/foo/X"] = stat(big),
+}
+uv.fs_scandir = function(dir)
+  listed = dirs[dir] or {}
+  return { at = 0 }
+end
+t.eq(
+  "folder and name differ in case: two folders",
+  case_clash.same_file("/x/Foo/x", "/x/foo/X"),
   false
 )
 uv.fs_lstat, uv.fs_scandir, uv.fs_scandir_next = real_lstat, real_scandir, real_next
