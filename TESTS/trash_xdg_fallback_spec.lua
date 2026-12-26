@@ -206,8 +206,8 @@ do
     assert(uv.fs_chmod(trash_dir .. "/files/tree/locked", 365))
     local ok, err = restore()
     t.eq(
-      "U to another file system: refused and said",
-      { ok, err ~= nil and err:find("another file system", 1, true) ~= nil },
+      "U through a link that was not there: refused and said",
+      { ok, err ~= nil and err:find("symbolic link", 1, true) ~= nil },
       { false, true }
     )
     t.eq("... whole in the trash, with its record", {
@@ -219,7 +219,20 @@ do
     assert(uv.fs_chmod(trash_dir .. "/files/tree/locked", 493))
     assert(uv.fs_unlink(sub))
     vim.fn.mkdir(sub, "p")
+    -- a folder that is a mount of another file system by now: the rename says so
+    local rename = uv.fs_rename
+    uv.fs_rename = function()
+      return nil, "EXDEV: cross-device link not permitted", "EXDEV"
+    end
+    ok, err = restore()
+    uv.fs_rename = rename
     t.eq(
+      "U to another file system: refused and said",
+      { ok, err ~= nil and err:find("another file system", 1, true) ~= nil },
+      { false, true }
+    )
+    t.eq(
+
       "... and U again, once it is back: restored",
       { restore(), read(sub .. "/tree/locked/two") },
       { true, "2" }

@@ -326,6 +326,10 @@ the trash, and goes on with the delete before it. The next `U` tries it again
 first. It stops there instead when the system's program did not start, did not
 finish or was stopped: what that one did is not known.
 
+A folder that is gone by then is made again, and the message names it. When a
+part of the way is a file now, or a symbolic link that was not there at the
+delete, `U` refuses: nothing is moved and the item stays in the trash.
+
 When something lies at the old place again, `U` asks whether to replace it, with
 "No" focused. Without a yes (or without a UI to ask in) nothing is touched and the
 delete stays the next one to undo.
