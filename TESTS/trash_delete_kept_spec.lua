@@ -578,6 +578,14 @@ do
     { removed, out[1].ok, out[1].path },
     { {}, false, "/p.keep" }
   )
+  -- a stranger that agrees in number, size and times (an unpacked archive): it has no second link
+  seen["/p"], seen["/p.keep"] = stat(1, 1), stat(1, 1)
+  out = guard.settle(held, { { ok = true } })
+  t.eq(
+    "a twin without a second link: the last link stays",
+    { removed, out[1].ok, out[1].path },
+    { {}, false, "/p.keep" }
+  )
   -- old attributes of the held file (WSL, the network): other times, and a count that still says two
   seen["/p"], seen["/p.keep"] = stat(1, 1), stat(1, 2)
   seen["/p.keep"].nlink, held[1].sure = 2, false

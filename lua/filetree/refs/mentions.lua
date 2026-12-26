@@ -745,8 +745,12 @@ local function judge(target, file, asset, roots)
       if same_file(cand, asset.path, asset.real) then return "linked" end
       local stat = uv.fs_stat(cand)
       if stat and stat.type == "file" then
-        -- one file under two paths: macOS finds a composed spelling of a decomposed name
-        if own and own.ino ~= 0 and file_id.same(own, stat, true) then return "linked" end
+        -- One file under two paths: macOS finds a composed spelling of a decomposed name. What cannot be told counts
+        -- as linked: then the asset stays. A number 0 is excluded first, `at_paths` would answer false for it, and
+        -- false is the unsafe side here.
+        if own and own.ino ~= 0 and file_id.at_paths(asset.path, own, cand, stat) ~= false then
+          return "linked"
+        end
         exists = true
       end
     end

@@ -44,6 +44,22 @@ t.eq("... which a move does, too", file_id.same(stat(big), stat(big, { birthtime
 t.eq("large, changed later", file_id.same(stat(big), stat(big, { ctime = later }), true), false)
 t.eq("... which a rename does, too", file_id.same(stat(big), stat(big, { ctime = later })), true)
 
+-- two paths: above 2^53 they decide, as far as they can
+do
+  local uv = vim.uv or vim.loop
+  local real = uv.fs_realpath
+  uv.fs_realpath = function(path)
+    return path
+  end
+  local one, two = stat(big, { nlink = 1 }), stat(big, { nlink = 2 })
+  t.eq("one path", file_id.at_paths("/a", one, "/a", one), true)
+  t.eq("two paths, one link each: two files", file_id.at_paths("/a", one, "/b", one), false)
+  t.eq("two paths, more links: not to be told", file_id.at_paths("/a", one, "/b", two), nil)
+  t.eq("only the case differs: not to be told", file_id.at_paths("/a", one, "/A", one), nil)
+  t.eq("an exact number needs no path", file_id.at_paths("/a", stat(7), "/b", stat(7)), true)
+  uv.fs_realpath = real
+end
+
 -- README and readme in a folder that tells them apart
 local uv = vim.uv or vim.loop
 local real_lstat = uv.fs_lstat
@@ -54,7 +70,19 @@ end
 local case_clash = require("filetree.util.case_clash")
 t.eq("two entries under one number", case_clash.same_file("/x/README", "/x/readme"), false)
 seen["/x/readme"] = stat(big)
+local real_scandir, real_next = uv.fs_scandir, uv.fs_scandir_next
+local listed ---@type string[]
+uv.fs_scandir = function()
+  return { at = 0 }
+end
+uv.fs_scandir_next = function(scan)
+  scan.at = scan.at + 1
+  return listed[scan.at]
+end
+listed = { "readme" }
 t.eq("one entry, two spellings", case_clash.same_file("/x/README", "/x/readme"), true)
-uv.fs_lstat = real_lstat
+listed = { "README", "readme" }
+t.eq("two entries that agree in everything", case_clash.same_file("/x/README", "/x/readme"), false)
+uv.fs_lstat, uv.fs_scandir, uv.fs_scandir_next = real_lstat, real_scandir, real_next
 
 t.finish("file_id_spec")
