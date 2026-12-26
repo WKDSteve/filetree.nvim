@@ -661,7 +661,9 @@ function M.listen()
     callback = function(ev)
       local data = ev.data or {}
       for _, view in ipairs(require("filetree.native").all()) do
-        if type(data.from) == "string" then view:refresh_path(data.from) end
+        -- a copy leaves its source as it is: reading that folder again for every file of a paste that
+        -- goes on in pieces costs a listing of it each time
+        if data.op ~= "copy" and type(data.from) == "string" then view:refresh_path(data.from) end
         if type(data.to) == "string" then view:refresh_path(data.to) end
         -- a view of other sources has no folder to read: its sources are asked again
         view:operation_done()

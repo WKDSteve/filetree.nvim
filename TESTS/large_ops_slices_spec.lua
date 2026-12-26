@@ -229,4 +229,21 @@ t.eq("the edit is applied to every file", { err, #changed }, { nil, 40 })
 -- each file against each of the buffers it made would be some two thousand
 t.eq("... and the buffers are not read once per file and buffer", names < 800, true)
 
+-- ── what the own tree reads again after a copy ──────────────────────────────
+
+local changed_event = require("filetree.util.changed")
+local view = require("filetree.native").ensure(t.work)
+view:open("left")
+local read = {}
+view.refresh_path = function(_, p)
+  read[#read + 1] = p
+end
+changed_event.emit("copy", t.path("many/f01"), t.path("to_few/f01"))
+t.eq("after a copy only the target folder is read", read, { t.path("to_few/f01") })
+read = {}
+changed_event.emit("move", t.path("many/f01"), t.path("to_few/f01"))
+t.eq("after a move both", #read, 2)
+view.refresh_path = nil
+view:close()
+
 t.finish("large_ops_slices_spec")
