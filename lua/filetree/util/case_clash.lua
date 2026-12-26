@@ -78,7 +78,7 @@ end
 ---apart: taking either pair for one would let a rename or a paste replace the other file unasked.
 ---@param a string
 ---@param b string
----@return boolean
+---@return boolean?  nil: the folder could not be listed, so it cannot be told; false in a condition.
 function M.same_file(a, b)
   local sa, sb = uv.fs_lstat(a), uv.fs_lstat(b)
   if not sa or not sb or sa.type ~= sb.type then return false end
@@ -87,17 +87,21 @@ function M.same_file(a, b)
   if numbered and not file_id.same(sa, sb, true) then return false end
   local ea, eb = entry_of(a, sa), entry_of(b, sb)
   if ea:lower() ~= eb:lower() then return false end
-  if ea == eb or not numbered or file_id.exact(sa.ino) then return true end
-  -- A number this large is no proof (`file_id`): the folder says whether both names are in it.
+  if ea == eb then return true end
+  -- Two spellings. Neither a number (two names of one file, a number too large to be exact) nor the lack of one says
+  -- whether the folder holds one entry or two: its listing does.
   local dir_a, name_a = ea:match("^(.*)/([^/]*)$")
   local dir_b, name_b = eb:match("^(.*)/([^/]*)$")
   if not dir_a or not dir_b then return true end
   -- the folders first: where their spelling differs, too, they can be two
-  if dir_a ~= dir_b and not M.same_file(dir_a, dir_b) then return false end
+  if dir_a ~= dir_b then
+    local same_dir = M.same_file(dir_a, dir_b)
+    if not same_dir then return same_dir end
+  end
   if name_a == name_b then return true end
-  -- A folder that cannot be listed: two entries, then the caller asks before it replaces anything.
   local names = listed(dir_a)
-  return names ~= nil and not (names[name_a] and names[name_b])
+  if not names then return nil end
+  return not (names[name_a] and names[name_b])
 end
 
 ---True when `dst` is a *different spelling* of `src` that the filesystem folds

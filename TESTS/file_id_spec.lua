@@ -115,10 +115,24 @@ uv.fs_scandir = function()
   return nil
 end
 t.eq(
-  "a folder that cannot be listed: taken for two",
+  "a folder that cannot be listed: cannot be told",
   case_clash.same_file("/x/README", "/x/readme"),
-  false
+  nil
 )
+do
+  local landed = require("filetree.util.conflict").landed()
+  landed.add("/x/README")
+  t.eq("... and a batch counts the second name as written", landed.has("/x/readme"), true)
+end
+-- two names of one file (a hard link), or a file system without numbers: the listing still decides
+uv.fs_scandir = function()
+  return { at = 0 }
+end
+listed = { "README", "readme" }
+for label, ino in pairs({ ["two hard links"] = 7, ["no file numbers"] = 0 }) do
+  seen = { ["/x/README"] = stat(ino), ["/x/readme"] = stat(ino) }
+  t.eq(label .. ", both listed: two entries", case_clash.same_file("/x/README", "/x/readme"), false)
+end
 -- Foo/x and foo/X: two folders that read under one number, and each lists its own name only
 local dirs = { ["/x"] = { "Foo", "foo" }, ["/x/Foo"] = { "x" }, ["/x/foo"] = { "X" } }
 local folder = stat(big, { type = "directory" })

@@ -819,6 +819,26 @@ for _, links in ipairs({ 1, 2 }) do
     )
   end
 end
+-- a file moved onto the place of the offered asset can agree in number, size and times but the change time
+do
+  local uv = vim.uv or vim.loop
+  local real = uv.fs_lstat
+  local moved = 0
+  uv.fs_lstat = function(path, ...)
+    local s = real(path, ...)
+    if type(s) == "table" and path:match("c_t%.png$") then
+      s.ctime = { sec = 1 + moved, nsec = 0 }
+    end
+    return s
+  end
+  t.put("o-ctime/c_t.png", { "PNG" })
+  local candidate = { resolved = t.path("o-ctime/c_t.png") }
+  candidate.identity = refs.assets.identity(candidate.resolved)
+  t.eq("nothing happened: unchanged", (refs.assets.unchanged(candidate)), true)
+  moved = 1
+  t.eq("another change time: not deleted", (refs.assets.unchanged(candidate)), false)
+  uv.fs_lstat = real
+end
 t.eq(
   "an escaped link to the asset: linked",
   two_of("l-under", "foo_bar.png", "![x](assets/foo\\_bar.png)").why,

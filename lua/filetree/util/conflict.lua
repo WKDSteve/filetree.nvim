@@ -178,7 +178,8 @@ function M.landed()
     end,
     has = function(p)
       for _, other in ipairs(by_name[vim.fn.tolower(p)] or {}) do
-        if other == p or same_file(other, p) then return true end
+        -- nil: it cannot be told, and then this target counts as written: nothing is replaced unasked
+        if other == p or same_file(other, p) ~= false then return true end
       end
       return false
     end,

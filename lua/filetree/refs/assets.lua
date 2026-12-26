@@ -128,6 +128,8 @@ function M.identity(path)
     ino = stat.ino,
     size = stat.size,
     mtime = stat.mtime,
+    -- moving a file sets it: another file put there can agree in all the rest (rounded number, size, times)
+    ctime = stat.ctime,
     birthtime = stat.birthtime,
     real = real,
   }
