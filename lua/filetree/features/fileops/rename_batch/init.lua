@@ -174,9 +174,14 @@ local function run_plan(plan, on_done)
         -- renamed directory) so a stale buffer for the old name doesn't linger
         -- alongside a second, disconnected buffer for the new one.
         relocated = relocated + buffer.follow(open)
-        -- items renamed earlier in this very folder have moved along with it
-        for src, dst in pairs(moves) do
-          if vim.startswith(dst, op.src .. "/") then moves[src] = op.dst .. dst:sub(#op.src + 1) end
+        -- items renamed earlier in this very folder have moved along with it. A file has nothing below it:
+        -- without this check a batch of files compares every pair.
+        local moved_to = vim.uv.fs_lstat(op.dst)
+        if not moved_to or moved_to.type ~= "file" then
+          local below = op.src .. "/"
+          for src, dst in pairs(moves) do
+            if vim.startswith(dst, below) then moves[src] = op.dst .. dst:sub(#below) end
+          end
         end
         moves[op.src] = op.dst
       end
