@@ -26,14 +26,22 @@
 --- - `answers(paths, ms)`: which of these paths the system says anything about in time
 ---
 --- A thread is started for the first request and kept for the next one. As many as libuv's pool has
---- run at once, the rest wait their turn.
+--- run at once, the rest wait their turn. A thread that has had nothing back for `STALL_MS` hangs: it
+--- no longer counts among them, and up to `MAX_SPARE` more threads are started for the requests that
+--- wait. A request for the folder it hangs on, or for one inside it, does not get one of those. With all
+--- `MAX_THREADS + MAX_SPARE` threads hanging, the rest wait until one comes back.
 
 local uv = vim.uv
 
 local M = {}
 
---- Threads that list folders at the same time (the size of libuv's own pool).
+--- Threads that list folders at the same time (the size of libuv's own pool), not counting those that
+--- hang.
 M.MAX_THREADS = 4
+--- Threads there may be on top of those, so that folders that never answer do not stop the others.
+M.MAX_SPARE = 8
+--- How long a thread may have nothing back before it counts as hanging.
+M.STALL_MS = 1000
 
 ---@class FiletreeDirReaderEntry
 ---@field name string
@@ -53,6 +61,7 @@ M.MAX_THREADS = 4
 ---@field quiet fun()
 ---@field ask_fd integer      The questions.
 ---@field job? FiletreeDirReaderJob  The one in hand; nil: idle.
+---@field since? integer      `uv.hrtime()` of the question, or of the last piece of its answer.
 ---@field chunks string[]     What has come of its answer.
 
 ---@type FiletreeDirReaderWorker[]
@@ -214,6 +223,7 @@ local function give(worker, job)
   asked = asked % 2000000000 + 1
   job.number = asked
   worker.job = job
+  worker.since = uv.hrtime()
   worker.chunks = {}
   worker.failed = nil
   -- An idle thread has read everything before this, so a path always fits into the pipe.
@@ -223,6 +233,10 @@ local function give(worker, job)
   uv.fs_write(worker.ask_fd, question)
 end
 
+--- Gives out the requests that wait, as far as there are threads for them. Defined below.
+---@type fun()
+local pump
+
 ---The answer is complete: the next question goes out before the callback runs, which may ask more.
 ---@param worker FiletreeDirReaderWorker
 ---@param err? string
@@ -231,12 +245,8 @@ local function finish(worker, err, body)
   local job = worker.job
   worker.job = nil
   worker.chunks = {}
-  local nxt = table.remove(queue, 1)
-  if nxt then
-    give(worker, nxt)
-  else
-    worker.quiet()
-  end
+  pump()
+  if not worker.job then worker.quiet() end
   if job then job.cb(err, body) end
 end
 
@@ -254,6 +264,7 @@ end
 ---@param worker FiletreeDirReaderWorker
 ---@param data string
 local function receive(worker, data)
+  worker.since = uv.hrtime()
   local chunks = worker.chunks
   chunks[#chunks + 1] = data
   -- the two bytes of the end may come in two pieces
@@ -309,6 +320,7 @@ local function take(worker)
     head[0] = 0 -- of a request that is over: thrown away
     return arm()
   end
+  worker.since = uv.hrtime()
   local last = head[2] == 1
   local kept_it, why = pcall(function()
     worker.chunks[#worker.chunks + 1] = ffi.string(worker.shared + HEAD, head[1])
@@ -410,32 +422,108 @@ local function later(fn)
   end)
 end
 
+---@param worker FiletreeDirReaderWorker  A busy one.
+---@param now integer
+---@return boolean
+local function hangs(worker, now)
+  return now - worker.since >= M.STALL_MS * 1e6
+end
+
+---@param dir string
+---@param root string
+---@return boolean  `dir` is `root`, or lies inside it (as far as the two strings tell).
+local function within(dir, root)
+  dir = dir:gsub("\\", "/"):gsub("/+$", "") .. "/"
+  root = root:gsub("\\", "/"):gsub("/+$", "") .. "/"
+  return dir:sub(1, #root) == root
+end
+
+---Hand `job` to a thread, if there is one for it now.
+---@param job FiletreeDirReaderJob
+---@return boolean given
+---@return string|nil no_memory
+local function place(job)
+  local now = uv.hrtime()
+  local idle ---@type FiletreeDirReaderWorker?
+  local busy, hanging, behind = 0, 0, false
+  for _, worker in ipairs(workers) do
+    if not worker.job then
+      idle = idle or worker
+    else
+      busy = busy + 1
+      if hangs(worker, now) then
+        hanging = hanging + 1
+        behind = behind or within(job.dir, worker.job.dir)
+      end
+    end
+  end
+  -- From here on only threads that hang make room. What is behind one of them would most likely hang as
+  -- well, and take the room from folders that answer.
+  if busy >= M.MAX_THREADS and (busy - hanging >= M.MAX_THREADS or behind) then return false end
+  if idle then
+    give(idle, job)
+    return true
+  end
+  if #workers >= M.MAX_THREADS + M.MAX_SPARE or refused then return false end
+  local worker, no_memory = start()
+  if worker then
+    give(worker, job)
+    return true
+  end
+  refused = not no_memory
+  return false, no_memory
+end
+
+---@type uv.uv_timer_t?
+local stall_timer
+
+---While requests wait: look again when the next busy thread starts to count as hanging. Without one
+---only an answer changes anything, and that looks by itself.
+local function watch_stalls()
+  local now = uv.hrtime()
+  local soonest ---@type number?
+  if #queue > 0 then
+    for _, worker in ipairs(workers) do
+      if worker.job and not hangs(worker, now) then
+        local left = worker.since + M.STALL_MS * 1e6 - now
+        soonest = math.min(soonest or left, left)
+      end
+    end
+  end
+  if not soonest then
+    if stall_timer then stall_timer:stop() end
+    return
+  end
+  stall_timer = stall_timer or uv.new_timer()
+  if stall_timer then stall_timer:start(math.ceil(soonest / 1e6), 0, pump) end
+end
+
+pump = function()
+  local i = 1
+  while queue[i] do
+    if place(queue[i]) then
+      table.remove(queue, i)
+    else
+      i = i + 1
+    end
+  end
+  watch_stalls()
+end
+
 ---@param job FiletreeDirReaderJob
 ---@return boolean taken
 local function submit(job)
-  for _, worker in ipairs(workers) do
-    if not worker.job then
-      give(worker, job)
-      return true
-    end
+  local given, no_memory = place(job)
+  if given then return true end
+  if #workers == 0 then
+    if not no_memory then return false end
+    later(function()
+      job.cb(no_memory, nil)
+    end)
+    return true
   end
-  if #workers < M.MAX_THREADS and not refused then
-    local worker, no_memory = start()
-    if worker then
-      give(worker, job)
-      return true
-    end
-    if not no_memory then
-      refused = true
-    elseif #workers == 0 then
-      later(function()
-        job.cb(no_memory, nil)
-      end)
-      return true
-    end
-  end
-  if #workers == 0 then return false end
   queue[#queue + 1] = job
+  watch_stalls()
   return true
 end
 

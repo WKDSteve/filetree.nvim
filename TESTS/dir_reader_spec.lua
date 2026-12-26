@@ -3,7 +3,8 @@
 -- loop polls (Linux, macOS) and through shared memory a timer looks at (Windows). Each lists what
 -- `uv.fs_scandir` lists. The way of Windows leaves no pipe and, when nothing is asked, no active handle
 -- behind; it keeps answers apart by the number of the request, takes a long one piece by piece and says
--- so when there is no memory.
+-- so when there is no memory. Folders that never answer (a stand-in in the thread, no network) get only
+-- so many threads and do not stop the others.
 --
 --   nvim --clean --headless -u NONE -l TESTS/dir_reader_spec.lua
 --
@@ -243,6 +244,121 @@ if windows then
   print("n/a  the polled pipe (libuv polls no pipe on Windows)")
 else
   listings("polled pipe", fresh(false))
+end
+
+-- ── folders that never answer ─────────────────────────────────────────────────
+
+--- In the thread: a folder `dead…` answers only once there is a file `release` beside it.
+local function stand_in(path)
+  local beside = path:match("^(.-)[/\\]dead")
+  while beside and not vim.uv.fs_stat(beside .. "/release") do
+    vim.uv.sleep(10)
+  end
+  return "+\0file/here\0"
+end
+
+---@param way string
+---@param shared boolean
+---@param name string  A folder of its own for each way: its `release` file lets that way's threads go.
+local function hanging(way, shared, name)
+  local own = fresh(shared)
+  own._list = stand_in
+  own.STALL_MS = 100
+  local root = t.path(name)
+  vim.fn.mkdir(root, "p")
+  local answers, asked = {}, 0
+  local function ask(dir)
+    asked = asked + 1
+    own.scandir(dir, function()
+      answers[dir] = (answers[dir] or 0) + 1
+    end)
+  end
+  local function local_listed()
+    local got
+    own.scandir(root .. "/alive", function(_, entries)
+      got = entries
+    end)
+    vim.wait(5000, function()
+      return got ~= nil
+    end, 1)
+    return got and got[1].name or "no answer"
+  end
+
+  for i = 1, own.MAX_THREADS do
+    ask(("%s/dead-%d"):format(root, i))
+  end
+  for i = 1, 20 do -- inside the ones that hang, with either separator
+    ask(("%s/dead-1%ssub-%d"):format(root, i % 2 == 0 and "/" or "\\", i))
+  end
+  t.eq(way .. ": four folders hang: another one is listed all the same", local_listed(), "here")
+  vim.wait(500, function()
+    return false
+  end)
+  t.eq(
+    way .. ": what lies inside a hanging folder gets no thread of its own",
+    #own._workers,
+    own.MAX_THREADS + 1
+  )
+
+  for i = 1, 40 do
+    ask(("%s/dead-more-%d"):format(root, i))
+  end
+  local most = own.MAX_THREADS + own.MAX_SPARE
+  wait(function()
+    return #own._workers >= most
+  end)
+  vim.wait(500, function()
+    return false
+  end)
+  t.eq(way .. ": many folders that never answer: the threads stay bounded", #own._workers, most)
+
+  t.put(name .. "/release", {})
+  local function answered()
+    local n = 0
+    for _, times in pairs(answers) do
+      n = n + times
+    end
+    return n
+  end
+  wait(function()
+    return answered() == asked
+  end)
+  t.eq(way .. ": once they answer, each request is answered once", answered(), asked)
+
+  local busiest, left = 0, 30
+  for i = 1, 30 do
+    own.scandir(("%s/alive-%d"):format(root, i), function()
+      left = left - 1
+    end)
+    local busy = 0
+    for _, worker in ipairs(own._workers) do
+      if worker.job then busy = busy + 1 end
+    end
+    busiest = math.max(busiest, busy)
+  end
+  wait(function()
+    return left == 0
+  end)
+  t.eq(way .. ": ... and four are asked at once again", { busiest, left }, { own.MAX_THREADS, 0 })
+  local _, still = handles()
+  return still
+end
+
+local _, before_hanging = handles()
+t.eq(
+  "shared memory: no timer stays active behind them",
+  hanging("shared memory", true, "hang-shared"),
+  before_hanging
+)
+if windows then
+  print("n/a  folders that hang, polled pipe (libuv polls no pipe on Windows)")
+else
+  _, before_hanging = handles()
+  t.eq(
+    "polled pipe: no timer stays active behind them",
+    hanging("polled pipe", false, "hang-pipe"),
+    before_hanging
+  )
 end
 
 uv.fs_chmod(t.path("locked"), 448)

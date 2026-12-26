@@ -125,6 +125,11 @@ is closed already. Another plugin that reads a silent folder with a callback
 (`vim.uv.fs_scandir(dir, cb)`), a foreign tree included, still keeps Neovim
 open; end the process then.
 
+A thread that has had nothing back from a folder for a second no longer counts
+among the four that read at once, so other folders are still listed, after that
+second. There are twelve threads at most: with twelve folders that never answer,
+every further folder waits until one of them does, or until Neovim is restarted.
+
 ## Known adapter caveats
 
 nvim-tree's `update_focused_file.update_root.enable` is not a drop-in
