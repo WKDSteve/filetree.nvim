@@ -43,7 +43,10 @@ local marked = {}
 for i = 1, N do
   t.put(("d%d/in"):format(i), { "" })
   t.put(("f%d"):format(i), { "" })
-  vim.list_extend(marked, { t.path(("d%d"):format(i)), t.path(("d%d/in"):format(i)), t.path(("f%d"):format(i)) })
+  vim.list_extend(
+    marked,
+    { t.path(("d%d"):format(i)), t.path(("d%d/in"):format(i)), t.path(("f%d"):format(i)) }
+  )
 end
 for i = 1, 3 do
   t.put(("open%d/buffer"):format(i), { "" })
@@ -73,9 +76,15 @@ t.eq("folders are resolved once for the batch", resolved < #sent + 20, true)
 local picker = require("filetree.util.refs_picker")
 local refs = {}
 for i = 1, 200 do
-  refs[i] = { file = t.path("refs/f" .. math.ceil(i / 10)), line = (i - 1) % 10 + 1, col = 1, display = "x" }
+  refs[i] = {
+    file = t.path("refs/f" .. math.ceil(i / 10)),
+    line = (i - 1) % 10 + 1,
+    col = 1,
+    display = "x",
+  }
 end
-refs[#refs + 1] = { file = refs[1].file, line = refs[1].line, col = 5, display = "second on that line" }
+refs[#refs + 1] =
+  { file = refs[1].file, line = refs[1].line, col = 5, display = "second on that line" }
 local kept
 picker.pick(refs, { prefer = "quickfix" }, function(k)
   kept = k
@@ -84,7 +93,11 @@ local compared = calls(path, "slashify", function()
   picker.qf_confirm()
 end)
 t.eq("every row of the list is answered", #kept, #refs)
-t.eq("two references on one line: the first answers both rows", { kept[#kept].col, kept[1].col }, { 1, 1 })
+t.eq(
+  "two references on one line: the first answers both rows",
+  { kept[#kept].col, kept[1].col },
+  { 1, 1 }
+)
 t.eq("rows are not compared with every reference", compared < 4 * #refs, true)
 
 -- ── batch rename ──────────────────────────────────────────────────────────────
@@ -125,6 +138,10 @@ t.eq("a renamed file is not asked what lies below it", nested, 0)
 
 t.put("in/dir/file", { "" })
 rename({ "in/dir", "in/dir/file" }, { "moved", "renamed" })
-t.eq("a renamed folder takes what was renamed in it along", moves[t.path("in/dir/file")], t.path("in/moved/renamed"))
+t.eq(
+  "a renamed folder takes what was renamed in it along",
+  moves[t.path("in/dir/file")],
+  t.path("in/moved/renamed")
+)
 
 t.finish("batch_cost_spec")
