@@ -4,6 +4,7 @@
 -- quick `U`, the last one first; ten marked files are one start of PowerShell, and the editor does not stand still
 -- meanwhile. Everything trashed is the sheet's own and is restored at the end, so nothing stays in the bin.
 -- No `feature` (`filetree.trash` has its sheet): skipped on every other system.
+-- It uses the real Recycle Bin of whoever runs it, so it runs only when asked for: set `FILETREE_REAL_TRASH=1`.
 return {
   id = "filetree.trash-real",
   title = "filetree.nvim: d and U with the real Recycle Bin of Windows",
@@ -11,6 +12,10 @@ return {
   engine = "rpc",
   sizes = { { rows = 24, cols = 100 } },
   requires = {
+    {
+      lua = [[vim.env.FILETREE_REAL_TRASH == "1"]],
+      reason = "uses the real Recycle Bin: set FILETREE_REAL_TRASH=1 to run it",
+    },
     { lua = [[vim.fn.has("win32") == 1]], reason = "the Recycle Bin is Windows'" },
     { lua = [[vim.fn.executable("powershell") == 1]], reason = "no PowerShell" },
     {

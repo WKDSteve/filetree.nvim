@@ -99,6 +99,7 @@ return {
   env_allow = {
     "FILETREE_ADAPTER_LINES",
     "FILETREE_LIB_NVIM",
+    "FILETREE_REAL_TRASH",
     -- TESTS/refs/run.lua: the wait limit and its test hooks (raising the limit on a slow machine
     -- must work through this runner too).
     "FILETREE_REFS_TEST_*",
