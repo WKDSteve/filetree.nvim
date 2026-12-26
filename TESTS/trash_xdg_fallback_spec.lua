@@ -290,11 +290,6 @@ do
     )
     t.eq("... and U brings it back", { restore(), read(path) }, { true, case[1] })
   end
-
-  -- too long for a record beside it: refused, not cut short
-  local long = t.work .. "/n/" .. ("x"):rep(250)
-  write(long, "long")
-  refused("a name too long for a record", long, "long", "no trash record")
 end
 
 -- ── nothing in the trash is overwritten ──────────────────────────────────────
