@@ -80,6 +80,26 @@ local function get_adapter()
 end
 
 ---@internal
+--- The key `name` really has for the entry whose default key is `default`; nil when it was switched
+--- off.
+---@param name string
+---@param default string?
+---@return string?
+local function key_hint(name, default)
+  if not default then return nil end
+  local config = require("filetree.config").get().features[name] or {}
+  for path, key in pairs(require("filetree.config.keys")[name] or {}) do
+    if key == default then
+      local value = vim.tbl_get(config, unpack(vim.split(path, ".", { plain = true })))
+      if value == nil then return default end
+      if type(value) == "table" then value = value[1] end
+      return value ~= "" and value or nil
+    end
+  end
+  return default
+end
+
+---@internal
 --- Build one menu entry, or nil when the feature/function is unavailable.
 ---@param name string   feature name
 ---@param fn string     function on the feature module
@@ -88,6 +108,7 @@ end
 ---@param icon? string  leading glyph, drawn in its own column -- see ICON above
 ---@return table|nil
 local function entry(name, fn, label, rtxt, icon)
+  rtxt = key_hint(name, rtxt)
   local f = feature(name)
   if not (f and type(f[fn]) == "function") then return nil end
   return {

@@ -199,44 +199,6 @@ local function sanitize(opts)
   return clean, found_issues
 end
 
----Scan all feature keymap fields and apply the global `keymaps` remap table.
----Covers two patterns:
----  1. Fields whose key starts with "keymap"  (e.g. keymap, keymap_open, keymap_scroll_up)
----  2. All string values inside a sub-table whose key is "keymaps"
----     (e.g. copy_move.keymaps.copy, copy_file_list.keymaps.files_abs)
----A remap value of `false` disables the key; a string replaces it.
----@internal
----@param cfg FiletreeConfig
-local function apply_keymap_remap(cfg)
-  local remap = cfg.keymaps
-  if type(remap) ~= "table" then return end
-
-  ---@internal
-  local function patch(t)
-    if type(t) ~= "table" then return end
-    for k, v in pairs(t) do
-      if type(v) == "string" then
-        if type(k) == "string" and k:match("^keymap") and remap[v] ~= nil then t[k] = remap[v] end
-      elseif type(v) == "table" then
-        if k == "keymaps" then
-          -- patch all string values inside a keymaps sub-table
-          for ik, iv in pairs(v) do
-            if type(iv) == "string" and remap[iv] ~= nil then v[ik] = remap[iv] end
-          end
-        else
-          patch(v)
-        end
-      end
-    end
-  end
-
-  if type(cfg.features) == "table" then
-    for _, fcfg in pairs(cfg.features) do
-      patch(fcfg)
-    end
-  end
-end
-
 ---Map of user-facing action names (what the confirmation is actually about)
 ---to the feature + config field that action's prompt lives on.
 ---@type table<string, { feature: string, field: string }>
@@ -491,6 +453,9 @@ end
 -- What the user gave for `refs`, cleaned: the deprecated per-feature reference options migrate
 -- into it only where the user did not say otherwise (see `apply_legacy_refs`).
 local user_refs = nil
+-- What the user gave under `features`, cleaned: what a feature's own table says beats the
+-- top-level `keymaps`.
+local user_features = {}
 
 local cfg = require("lib.lua.config").new(_defaults, {
   name = "filetree",
@@ -498,6 +463,22 @@ local cfg = require("lib.lua.config").new(_defaults, {
   normalize = function(opts, found)
     local clean, found_issues = sanitize(opts)
     user_refs = clean.refs
+    user_features = vim.deepcopy(clean.features or {})
+    if type(clean.keymaps) == "table" then
+      clean.keymaps = vim.deepcopy(clean.keymaps) -- not the caller's table: entries are changed
+      for key, target in pairs(clean.keymaps) do
+        local kind = type(target)
+        if not (target == false or kind == "string" or kind == "table") then
+          found_issues[#found_issues + 1] = ("option 'keymaps.%s' must be a string or false, got %s -- ignored"):format(
+            tostring(key),
+            kind
+          )
+          clean.keymaps[key] = nil
+        elseif target == "" then
+          clean.keymaps[key] = false -- "" means off, as on a feature's own field
+        end
+      end
+    end
     for key in pairs(opts) do
       opts[key] = nil
     end
@@ -508,7 +489,7 @@ local cfg = require("lib.lua.config").new(_defaults, {
   end,
   resolve = function(current, found)
     normalize_values(current, found)
-    apply_keymap_remap(current)
+    top_level.apply_keymaps(current, user_features)
     top_level.apply_autocmds(current)
     apply_confirmations(current)
     apply_ignore_list(current)
@@ -520,6 +501,7 @@ local cfg = require("lib.lua.config").new(_defaults, {
 ---@param user FiletreeOpts?
 function M.setup(user)
   user_refs = nil
+  user_features = {}
   cfg.setup(type(user) == "table" and user or nil)
 end
 
@@ -541,11 +523,11 @@ function M.issues()
   return list
 end
 
----The names in `autocmds` that nothing answers to, as one message; nil when there is none, or all
----were reported before in this session.
+---The names in `keymaps`/`autocmds` that nothing answers to, as one message; nil when there is
+---none, or all were reported before in this session.
 ---@return string?
 function M.unknown_names()
-  return top_level.unknown(cfg.get())
+  return top_level.unknown(cfg.get(), user_features)
 end
 
 ---Validate the active config and return error messages. A safety net, not

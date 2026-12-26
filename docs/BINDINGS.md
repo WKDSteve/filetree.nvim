@@ -156,8 +156,9 @@ require("filetree").setup({
 })
 ```
 
-The `keymaps` remap runs *after* all feature configs are merged, so it beats
-both the defaults and any per-feature override.
+A field set under `features.<name>` wins over the top-level `keymaps`, which wins
+over the default; `false` switches a key off
+([details](BINDINGS/KEYMAPS.md#remapping-keys)).
 
 Behavioural autocommands are switched off by feature name:
 

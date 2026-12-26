@@ -72,6 +72,28 @@ local _adapter_keymaps_augroup = nil
 ---@type boolean  A setup() registered sources, decorators or actions: the next one has to replace them.
 local _registered_from_setup = false
 
+---Take the keys of the previous setup() off the tree buffers that are still open: the new one binds
+---its own on them, and a key that moved or was switched off must not stay behind.
+local function drop_tree_keys()
+  local is_tree = require("filetree.util.buffer").is_tree_buffer
+  local view_mod = package.loaded["filetree.native.view"]
+  for _, buf in ipairs(vim.api.nvim_list_bufs()) do
+    if vim.api.nvim_buf_is_loaded(buf) and is_tree(buf) then
+      for _, mode in ipairs({ "n", "x" }) do
+        for _, m in ipairs(vim.api.nvim_buf_get_keymap(buf, mode)) do
+          -- the desc lib.nvim's registry writes for filetree's features
+          if (m.desc or ""):sub(1, 10) == "filetree: " then
+            pcall(vim.keymap.del, mode, m.lhs, { buffer = buf })
+          end
+        end
+      end
+      -- the own tree remembers the feature keys it has read
+      local view = view_mod and view_mod.of_buf(buf)
+      if view then view._feature_maps = nil end
+    end
+  end
+end
+
 -- ── Setup ─────────────────────────────────────────────────────────────────────
 
 ---Initialize filetree.nvim.
@@ -167,6 +189,7 @@ function M.setup(user_config)
     if type(feat.teardown) == "function" then pcall(feat.teardown) end
   end
   _active_features = {}
+  if _initialized then drop_tree_keys() end
 
   -- Set up each enabled feature.
   -- Opt-out model: a feature runs unless the user set `enabled = false`, or it is
