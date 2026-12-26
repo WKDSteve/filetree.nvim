@@ -28,6 +28,7 @@
 
 local registry = require("filetree.refs.registry")
 local scan = require("filetree.refs.scan")
+local slices = require("filetree.util.slices")
 local apply = require("filetree.refs.apply")
 local ui = require("filetree.refs.ui")
 local outgoing = require("filetree.refs.outgoing")
@@ -212,6 +213,12 @@ end
 
 -- ── Scan ──────────────────────────────────────────────────────────────────────
 
+---How many searches of one `prefetch` run at the same time.
+local MAX_SEARCHES = 8
+
+---A `prefetch` of up to this many paths is planned at once.
+local SYNC_PLANS = 50
+
 ---Start scanning for references to `paths` and return a handle whose
 ---`await(cb)` delivers the result — immediately when the scan already
 ---finished, else when it does.
@@ -255,57 +262,80 @@ function M.prefetch(paths, opts)
     }
   end
 
-  -- Build every (path, provider) plan up front, then run them all in parallel.
+  -- Build every (path, provider) plan up front, then run them. Many paths are planned in pieces:
+  -- nothing is moved before `await` answers, so what a plan reads is still there.
   local jobs = {}
-  for _, path in ipairs(paths) do
-    local ctx = make_ctx(path, opts)
-    for _, provider in ipairs(registry.enabled(_cfg)) do
-      local ok, plan = pcall(provider.plan, path, ctx)
-      if ok and plan then
-        result.plans[path] = result.plans[path] or {}
-        result.plans[path][provider.name] = plan
-        jobs[#jobs + 1] = { plan = plan, ctx = ctx }
-      elseif not ok then
-        -- its references were never looked for: an empty list must not read as "none"
-        result.incomplete = true
-        result.failed = result.failed or {}
-        result.failed[#result.failed + 1] =
-          string.format("'%s' for %s", provider.name, ftpath.relative(path))
-        notify.debug(
-          string.format(
-            "provider '%s' failed to plan for %s: %s",
-            provider.name,
-            path,
-            tostring(plan)
+  local function search(tick)
+    for _, path in ipairs(paths) do
+      tick()
+      local ctx = make_ctx(path, opts)
+      for _, provider in ipairs(registry.enabled(_cfg)) do
+        local ok, plan = pcall(provider.plan, path, ctx)
+        if ok and plan then
+          result.plans[path] = result.plans[path] or {}
+          result.plans[path][provider.name] = plan
+          jobs[#jobs + 1] = { plan = plan, ctx = ctx }
+        elseif not ok then
+          -- its references were never looked for: an empty list must not read as "none"
+          result.incomplete = true
+          result.failed = result.failed or {}
+          result.failed[#result.failed + 1] =
+            string.format("'%s' for %s", provider.name, ftpath.relative(path))
+          notify.debug(
+            string.format(
+              "provider '%s' failed to plan for %s: %s",
+              provider.name,
+              path,
+              tostring(plan)
+            )
           )
-        )
+        end
       end
     end
-  end
 
-  if #jobs == 0 then
-    finish(result) -- no provider had anything to look for
-  else
-    local pending = #jobs
-    -- One session for all jobs: when their ripgrep runs die together, the
-    -- fallback lists the tree once and warns once, not once per job.
-    local session = scan.new_session()
-    for _, job in ipairs(jobs) do
-      scan.run_plan(job.plan, job.ctx, function(refs, incomplete, unreadable, timed_out)
-        if incomplete then result.incomplete = true end
-        result.timed_out = result.timed_out or timed_out
-        for _, file in ipairs(unreadable or {}) do
-          result.unreadable = result.unreadable or {}
-          result.unreadable[#result.unreadable + 1] = file
+    if #jobs == 0 then
+      finish(result) -- no provider had anything to look for
+    else
+      local pending = #jobs
+      -- One session for all jobs: when their ripgrep runs die together, the
+      -- fallback lists the tree once and warns once, not once per job.
+      local session = scan.new_session()
+      -- A few at a time: a cut of 1000 files plans 2000 searches, and starting a process for each of
+      -- them in one stretch holds the editor for seconds.
+      local next_job, running = 1, 0
+      local starting, scheduled = false, false
+      local function start()
+        scheduled, starting = false, true
+        while running < MAX_SEARCHES and next_job <= #jobs do
+          local job = jobs[next_job]
+          next_job, running = next_job + 1, running + 1
+          scan.run_plan(job.plan, job.ctx, function(refs, incomplete, unreadable, timed_out)
+            if incomplete then result.incomplete = true end
+            result.timed_out = result.timed_out or timed_out
+            for _, file in ipairs(unreadable or {}) do
+              result.unreadable = result.unreadable or {}
+              result.unreadable[#result.unreadable + 1] = file
+            end
+            for _, r in ipairs(refs) do
+              result.refs[#result.refs + 1] = r
+            end
+            pending, running = pending - 1, running - 1
+            if pending == 0 then return finish(result) end
+            -- from a timer: the walk without ripgrep answers through `vim.schedule` alone, and a chain
+            -- of those is one long block
+            if not starting and not scheduled and next_job <= #jobs then
+              scheduled = true
+              vim.defer_fn(start, 0)
+            end
+          end, session)
         end
-        for _, r in ipairs(refs) do
-          result.refs[#result.refs + 1] = r
-        end
-        pending = pending - 1
-        if pending == 0 then finish(result) end
-      end, session)
+        starting = false
+      end
+      tick() -- the first searches are started on a fresh piece
+      start()
     end
   end
+  slices.run(SYNC_PLANS, search)
 
   return {
     await = function(cb)
@@ -502,6 +532,7 @@ end
 function M.handle_result(result, moves, opts, done)
   opts = opts or {}
   done = done or function() end
+  local since = vim.uv.hrtime() -- resolving a thousand references is work of its own
   warn_if_incomplete(result)
 
   local resolved, unresolved = M.resolve(result, moves, opts)
@@ -545,11 +576,14 @@ function M.handle_result(result, moves, opts, done)
     if #own_edits == 0 or #resolved == 0 or own_mode == incoming_mode then
       local combined = one_per_place(resolved, own_edits)
       local mode = #own_edits == 0 and incoming_mode or own_mode
-      ui.apply_with_confirmation(
-        combined,
-        { mode = mode, picker = picker, title = title, label = label, warning = warning },
-        done
-      )
+      ui.apply_with_confirmation(combined, {
+        mode = mode,
+        picker = picker,
+        title = title,
+        label = label,
+        warning = warning,
+        since = since,
+      }, done)
       return
     end
 
