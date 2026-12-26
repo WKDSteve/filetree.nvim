@@ -48,6 +48,9 @@ end
 ---@field till          integer? Epoch second it was reported done.
 ---@field dev           integer? Device of the item before the delete.
 ---@field ino           integer? Its inode: a move within a file system keeps it.
+---@field kind          string?  "file"|"directory"|"link", before the delete.
+---@field size          integer? Its size then.
+---@field mtime         { sec: integer, nsec: integer }?  When it was written last: a move to a trash keeps that.
 ---@field real_parent   string?  Its folder with every link resolved, before the delete.
 ---@field made_folder   string?  The folder the last restore had to make again for it.
 ---@field refs_undo_id  integer? Undo token of the `REF!` rewrite this delete triggered (see `M.attach_refs`).
@@ -79,6 +82,9 @@ local _pending = {}
 ---@field dev integer?
 ---@field ino integer?
 ---@field real_parent string?
+---@field kind string?
+---@field size integer?
+---@field mtime { sec: integer, nsec: integer }?
 
 local _last_group = 0
 ---Per group, what of it was deleted for good: there is no entry for that, the restore of the rest names it.
@@ -122,6 +128,9 @@ function M.before(path)
     dev = stat and stat.dev,
     ino = stat and stat.ino,
     real_parent = real_parent,
+    kind = stat and stat.type,
+    size = stat and stat.size,
+    mtime = stat and stat.mtime,
   }
 end
 
@@ -139,6 +148,9 @@ local function new_entry(original_path, before)
     dev = before and before.dev,
     ino = before and before.ino,
     real_parent = before and before.real_parent,
+    kind = before and before.kind,
+    size = before and before.size,
+    mtime = before and before.mtime,
   }
 end
 
@@ -446,6 +458,34 @@ local function spellings(path)
   return out
 end
 
+---Whether `file`, an item in a trash, is what the entry's delete took there. Its path and the time of the delete do
+---not say that: the same path deleted twice within a moment has two records, and with the newer item gone the older one
+---would be taken for it. A move within a file system keeps device and inode. On another device the item was copied
+---there, which keeps the time it was written last, and a file its size.
+---@param file string
+---@param entry TrashEntry
+---@return boolean
+local function same_item(file, entry)
+  local stat = (vim.uv or vim.loop).fs_lstat(file)
+  if not stat or stat.type ~= entry.kind then return false end
+  if stat.dev == entry.dev then return stat.ino == entry.ino end
+  if not entry.mtime or stat.mtime.sec ~= entry.mtime.sec then return false end
+  return stat.type ~= "file" or stat.size == entry.size
+end
+
+---The entry's item as `restore_windows` checks it: its size (a file only) and its last write as a FILETIME, both as
+---text, "-1" for what is not to be compared. PowerShell cannot ask for an inode without more ado, so the two that a
+---move into the Recycle Bin keeps have to do.
+---@param entry TrashEntry
+---@return string size
+---@return string written
+local function noted(entry)
+  local mtime = entry.mtime
+  if not mtime then return "-1", "-1" end
+  local size = entry.kind == "file" and entry.size and ("%d"):format(entry.size) or "-1"
+  return size, ("%d%07d"):format(mtime.sec + 11644473600, math.floor(mtime.nsec / 100))
+end
+
 -- The Recycle Bin's "restore" context-menu verb is a *localized caption*, not
 -- a stable canonical name -- InvokeVerb('restore') silently matches nothing
 -- (and calls nothing) on any non-English Windows install (e.g. German
@@ -473,14 +513,16 @@ end
 -- (An earlier version compared DeletedFrom with the full path, which never
 -- matched, and then took the first item of that name: a file of another
 -- folder.) An item without such a match is not touched; of several from the
--- same place the one deleted last wins, within the time of this delete.
+-- same place the one deleted last wins, within the time of this delete, of those with the size and the time of last
+-- write that were noted before it (`noted`): an older delete of the path is not taken for a newer one that is gone.
 --
 -- The record: int64 version, int64 size, int64 FILETIME, then the path in
 -- UTF-16 -- version 1 (Vista to 8.1) as 260 fixed characters, version 2 as an
 -- int32 length and that many.
 -- Exit codes: 0 = restored, 1 = item not found in bin, 2 = found but neither
 -- the move nor the verb fallback worked, 3 = target path already exists
--- (refused, to avoid silently overwriting something now there).
+-- (refused, to avoid silently overwriting something now there), 4 = only other
+-- versions of the path are in the bin.
 local RESTORE_VERB_PATTERN =
   [[^(Restore|Wiederherstellen|Restaurer|Restaurar|Ripristina|Herstellen|Gjenopprett|Återställ|Palauta)$]]
 
@@ -492,12 +534,13 @@ local function filetime(epoch, default)
   return epoch and ("%d0000000"):format(epoch + 11644473600) or default
 end
 
----@param original_path string
+---@param entry TrashEntry
+---@param original_path string  Where it was, as Windows writes it.
 ---@param paths string[]  Its spellings (`spellings`).
 ---@param since integer?
 ---@param till integer?
 ---@param done fun(ok: boolean, err: string?, troubled: boolean?)
-local function restore_windows(original_path, paths, since, till, done)
+local function restore_windows(entry, original_path, paths, since, till, done)
   -- PowerShell single-quoted strings escape an embedded quote by doubling it
   -- ('' not \'), and so are U+2018..U+201B (see lib.nvim.cross.powershell).
   local ps_escape = require("lib.nvim.cross.powershell").escape_single
@@ -507,8 +550,13 @@ local function restore_windows(original_path, paths, since, till, done)
 
   -- Passed as a single argv element (not a shell command line), so the
   -- outer OS shell never re-parses/re-quotes it.
+  local size, written = noted(entry)
   local script = string.format(
     [[$want = @(%s); $since = [long]%s; $till = [long]%s; ]]
+      .. [[$size = [long]%s; $written = [long]%s; $other = $false; ]]
+      .. [[function Test-Same($p) { if ($written -lt 0) { return $true }; try { ]]
+      .. [[  if ([Math]::Abs([IO.File]::GetLastWriteTimeUtc($p).ToFileTimeUtc() - $written) -gt 10000) { return $false }; ]]
+      .. [[  return ($size -lt 0 -or (New-Object IO.FileInfo $p).Length -eq $size) } catch { return $false } }; ]]
       .. [[$sh = New-Object -ComObject Shell.Application; ]]
       .. [[$bin = $sh.Namespace(0xa); ]]
       .. [[$target = $null; $targetAt = [long]-1; ]]
@@ -525,10 +573,10 @@ local function restore_windows(original_path, paths, since, till, done)
       .. [[  $end = $from.IndexOf([char]0); if ($end -ge 0) { $from = $from.Substring(0, $end) }; ]]
       .. [[  if ($at -lt $since -or $at -gt $till -or $at -le $targetAt) { continue }; ]]
       .. [[  foreach ($w in $want) { ]]
-      .. [[    if ([string]::Equals($from, $w, [StringComparison]::OrdinalIgnoreCase)) { $target = $item; $targetAt = $at; break } ]]
+      .. [[    if ([string]::Equals($from, $w, [StringComparison]::OrdinalIgnoreCase)) { if (Test-Same $item.Path) { $target = $item; $targetAt = $at } else { $other = $true }; break } ]]
       .. [[  } ]]
       .. [[}; ]]
-      .. [[if (-not $target) { exit 1 }; ]]
+      .. [[if (-not $target) { if ($other) { exit 4 }; exit 1 }; ]]
       .. [[$dst = %s; ]]
       .. [[if (Test-Path -LiteralPath $dst) { exit 3 }; ]]
       .. [[$moved = $false; ]]
@@ -547,6 +595,8 @@ local function restore_windows(original_path, paths, since, till, done)
     table.concat(vim.tbl_map(quoted, paths), ","),
     filetime(since, "0"),
     filetime(till, "9223372036854775807"),
+    size,
+    written,
     quoted(original_path),
     RESTORE_VERB_PATTERN
   )
@@ -576,6 +626,14 @@ local function restore_windows(original_path, paths, since, till, done)
     end
     if code == 3 then
       return done(false, "A file already exists at the original location -- not overwriting it")
+    end
+    if code == 4 then
+      return done(
+        false,
+        "The Recycle Bin has an item from "
+          .. original_path
+          .. ", but not the one of this delete (another version of it). Nothing was moved, it stays in the bin"
+      )
     end
     local why = vim.trim(out or "")
     if why == "" then why = "exit code " .. tostring(code) end
@@ -617,11 +675,23 @@ local function restore_linux_mac(entry, done)
 
   -- The home trash by its records: gio, trash-put and the built-in XDG trash all write them.
   local since, till = window(entry)
-  local item =
-    require("filetree.features.fileops.trash.xdg").find(spellings(original_path), since, till)
+  local xdg = require("filetree.features.fileops.trash.xdg")
+  local places = spellings(original_path)
+  local item = xdg.find(places, since, till, function(file)
+    return same_item(file, entry)
+  end)
   local trashed = item and item.file
   if not trashed and vim.fn.has("mac") == 1 then trashed = find_mac(entry) end
   if not trashed then
+    if xdg.find(places, since, till) then
+      return done(
+        false,
+        "Could not restore — the trash has an item from "
+          .. original_path
+          .. ", but it is not known to be the one of this delete (it may be another version of it). "
+          .. "Nothing was moved, it stays in the trash"
+      )
+    end
     return done(
       false,
       "Could not restore — nothing in the trash is known to be "
@@ -1349,7 +1419,7 @@ local function bring_back(entry, written)
   end
   if plat == "windows" then
     local since, till = window(entry)
-    restore_windows(entry.original_path, spellings(entry.original_path), since, till, done)
+    restore_windows(entry, entry.original_path, spellings(entry.original_path), since, till, done)
   elseif plat == "wsl" and not wsl_linux_side then
     -- The recycle bin records the Windows path: /mnt/c/x -> C:/x (no wslpath: the file is gone, and
     -- `wslpath -w` wants it to exist).
@@ -1360,9 +1430,16 @@ local function bring_back(entry, written)
       end)
       if n == 1 then paths[#paths + 1] = win end
     end
-    -- No window of time: the clock of WSL can lag behind Windows' after a sleep. The last one deleted from
-    -- that very place it is then.
-    restore_windows(paths[1], paths, nil, nil, done)
+    -- No window of time: the clock of WSL can lag behind Windows' after a sleep. What was noted of the item tells
+    -- it then, and without that any older delete of the path would do.
+    if not entry.mtime then
+      return done(
+        false,
+        "Could not restore — nothing was noted that tells this delete from an older one of the same path; "
+          .. "nothing was moved, restore it from the Recycle Bin"
+      )
+    end
+    restore_windows(entry, paths[1], paths, nil, nil, done)
   else
     restore_linux_mac(entry, done)
   end

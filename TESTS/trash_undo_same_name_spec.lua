@@ -220,6 +220,29 @@ if vim.fn.has("win32") == 1 and vim.fn.executable("powershell") == 1 then
   eq("windows: hidden extensions", { ok, read(a) }, { true, "from " .. a .. " at " .. now })
   vim.fn.delete(a)
 
+  -- what was noted of the item before the delete tells it from an older one of the same path
+  empty_bin()
+  in_bin("OLDER", a, now)
+  local older = bin .. "/$ROLDER.txt"
+  local of_it = undo.before(older)
+  local mine = entry(a, now - 1, now)
+  mine.kind, mine.size, mine.mtime = "file", of_it.size + 1, of_it.mtime
+  local err_other
+  ok, err_other = restore(mine)
+  eq("windows: another size, another version: left", { ok, read(a) }, { false, nil })
+  eq("windows: ... and said", tostring(err_other):find("another version", 1, true) ~= nil, true)
+  mine.size = of_it.size
+  mine.mtime = { sec = of_it.mtime.sec - 60, nsec = of_it.mtime.nsec }
+  eq("windows: another time of writing: left", { (restore(mine)), read(a) }, { false, nil })
+  mine.mtime = of_it.mtime
+  ok = restore(mine)
+  eq(
+    "windows: size and time as noted: restored",
+    { ok, read(a) },
+    { true, "from " .. a .. " at " .. now }
+  )
+  vim.fn.delete(a)
+
   -- an item without a record cannot be told: not taken for ours. The older form of the record is read.
   empty_bin()
   in_bin("NOINFO", a, now, { record = false })
@@ -260,8 +283,13 @@ local function send(paths)
   end, 5))
   return results
 end
+local noted = {}
 local function linux(path, since, till)
+  local before = noted[path] or {}
   return {
+    dev = before.dev,
+    ino = before.ino,
+    kind = before.kind,
     platform = "linux",
     name = vim.fs.basename(path),
     original_path = path,
@@ -274,6 +302,7 @@ do
   local a, b = work .. "/la/no te%.txt", work .. "/lb/no te%.txt"
   write(a, "A")
   write(b, "B")
+  noted[a], noted[b] = undo.before(a), undo.before(b)
   local res = send({ a, b })
   eq("xdg: both went", { res[1].ok, res[2].ok, read(a), read(b) }, { true, true, nil, nil })
   eq("xdg: the second did not overwrite the first", #vim.fn.readdir(work .. "/data/Trash/files"), 2)

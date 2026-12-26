@@ -87,6 +87,17 @@ local function restore(entry)
   return got_ok, got_err
 end
 
+---An entry as `d` records it: with what was noted of the item, here taken from where it lies in the trash.
+---@param entry table
+---@param item string
+local function noted(entry, item)
+  local before = require("filetree.features.fileops.trash.undo").before(item)
+  for _, key in ipairs({ "dev", "ino", "kind", "size", "mtime" }) do
+    entry[key] = before[key]
+  end
+  return entry
+end
+
 ---The record of an item, as every tool of the XDG trash writes it.
 local function record(name, path)
   vim.fn.writefile({
@@ -100,11 +111,11 @@ end
 local original = work .. "/project/note with space.txt"
 vim.fn.writefile({ "x" }, files .. "/note with space.txt")
 record("note with space.txt", original)
-local ok, err = restore({
+local ok, err = restore(noted({
   platform = "linux",
   name = "note with space.txt",
   original_path = original,
-})
+}, files .. "/note with space.txt"))
 eq("without gio: restore reports ok", ok, true)
 eq("without gio: no error", err, nil)
 eq("without gio: the file is back", vim.fn.filereadable(original), 1)
@@ -131,13 +142,21 @@ local wsl_file = work .. "/project/wsl.txt"
 vim.fn.writefile({ "w" }, files .. "/wsl.txt")
 record("wsl.txt", wsl_file)
 argvs = {}
-ok = restore({ platform = "wsl", name = "wsl.txt", original_path = wsl_file })
+ok = restore(
+  noted({ platform = "wsl", name = "wsl.txt", original_path = wsl_file }, files .. "/wsl.txt")
+)
 eq("wsl, linux side: restored from the Linux trash", ok, true)
 eq("wsl, linux side: no program is started", #argvs, 0)
 
 -- WSL: a file below /mnt/c is looked up in the recycle bin by its Windows path.
 argvs = {}
-restore({ platform = "wsl", name = "c.txt", original_path = "/mnt/c/Users/x/c.txt" })
+-- the item is in the Recycle Bin, out of sight here: any file stands for what was noted of it
+restore(
+  noted(
+    { platform = "wsl", name = "c.txt", original_path = "/mnt/c/Users/x/c.txt" },
+    files .. "/taken.txt"
+  )
+)
 local script = argvs[1] and argvs[1][#argvs[1]] or ""
 eq(
   "wsl, windows side: the recycle bin is asked for the Windows path",
