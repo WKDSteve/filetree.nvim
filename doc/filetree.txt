@@ -1270,6 +1270,12 @@ vanishing), or Cancel (aborts the whole paste, nothing is touched). No
 conflicts means no prompt — pasting into an empty or non-colliding directory
 behaves exactly as before.
 
+"Overwrite" replaces only what was there when it was asked. A target that
+appeared or changed since (a download that finished while a large item before
+it was copied) is left alone, counted as failed and named; its source stays.
+This holds for a move (`M`) as well. The single "Overwrite" of a rename is the
+same: a target that changed while the question was open stays.
+
 "Overwrite" leaves alone a target that is a mount point or has something
 mounted below it, since the replaced item is deleted (how that is told: see
 what is mounted): nothing is deleted or moved, the source stays, and a message
@@ -1754,11 +1760,14 @@ good instead — no shell, same libuv/Vim-builtin primitive the "Overwrite"
 paste resolution uses. Opt-in on purpose: a permanent delete has no
 `U`/history entry to fall back on, so the confirm dialog's wording changes to
 make that explicit ("Permanently delete (cannot be undone)?") rather than
-sharing the "Send to trash?" phrasing. A delete for good that takes more than
-the one file asked about wants `delete` typed: "Delete all at once" for
-several marked nodes, and a document that takes assets with it (the question
-names how many; with `on_delete = "auto"` too). One file alone stays a yes or
-no, and a dry run asks for no word.
+sharing the "Send to trash?" phrasing. Only what the question was about is
+deleted: a file or folder that was replaced at that path meanwhile (a
+checkout, a sync, another Neovim), or a file written to, stays, and a message
+says so. What happens inside a folder while the question is open is not seen.
+A delete for good that takes more than the one file asked about wants `delete`
+typed: "Delete all at once" for several marked nodes, and a document that
+takes assets with it (the question names how many; with `on_delete = "auto"`
+too). One file alone stays a yes or no, and a dry run asks for no word.
 
 The question for several marked nodes has "Cancel" focused, and a second `d`
 pressed too quickly does not answer it: it ignores letters and digits for half
