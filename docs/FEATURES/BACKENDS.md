@@ -504,7 +504,7 @@ one asked for.
 
 ## neo-tree adapter
 
-`adapter = "neotree"`. The most complete adapter — the only one with a
+`adapter = "neotree"`. The most complete of the plugin adapters: it has a
 native "follow cwd"
 feature (`bind_to_cwd`/`follow_current_file`) that `cwd_sync.reveal` should
 defer to, and libuv directory watchers that motivate `handle_guard`/
@@ -834,27 +834,30 @@ to attach any feature to.
 
 ## File Watcher
 
-Watches the tree root directory for filesystem changes via `vim.uv.fs_event`
-(libuv) and auto-refreshes the tree — `ReadDirectoryChangesW` on Windows,
-inotify/kqueue on POSIX. Debounces bursts of events before calling
-`adapter.refresh()`, and re-arms whenever the tree root changes.
+Watches Neovim's working directory (`getcwd()`, not the tree root) for
+filesystem changes via `vim.uv.fs_event` (libuv) and auto-refreshes the tree —
+`ReadDirectoryChangesW` on Windows, inotify/kqueue on POSIX. Debounces bursts
+of events before calling `adapter.refresh()`; watching starts when a tree
+opens and re-arms on `DirChanged`.
 
 - **Module:** [`features/infra/file_watcher/init.lua`](../../lua/filetree/features/infra/file_watcher/init.lua)
 - **Config:** `opts.features.file_watcher` — `enabled` (default **true**), `debounce_ms` (500), `watch_recursive` (true), `ignore_events` (`{}`)
-- **Usercmds:** `:Filetree watcher enter [ms]`, `:Filetree watcher exit`
+- **Usercmds:** none of its own (`:Filetree watcher …` belongs to the watcher quarantine below)
 
 ## Watcher Quarantine
 
 On Windows, libuv file watchers can emit spurious `EPERM` errors when a file
-or directory is deleted/moved while watched. This feature suspends watching
-for a configurable window and suppresses the resulting error notifications
-— it hides the symptom rather than fixing the cause (see `handle_guard`
+or directory is deleted/moved while watched. For a window you open with
+`:Filetree watcher enter [ms]` this feature drops `vim.notify` messages that
+mention `EPERM`; no watcher is stopped. With neo-tree it also wraps neo-tree's
+own watcher callbacks, permanently, so permission errors are swallowed. Both
+hide the symptom rather than fixing the cause (see `handle_guard`
 below for the fix). Complementary, not a replacement: the two can run
 together.
 
 - **Module:** [`features/infra/watcher_quarantine/init.lua`](../../lua/filetree/features/infra/watcher_quarantine/init.lua) (`M.enter`, `M.exit`, `M.is_active`, `M.wrap`)
 - **Config:** `opts.features.watcher_quarantine` — `enabled` (default **true**), `duration_ms` (500), `silent` (true), `patch_neotree_watch` (true — wraps neo-tree's `fs_watch` callbacks to swallow EPERM)
-- **Usercmds:** `:Filetree watcher enter [ms]`, `:Filetree watcher exit` (shared dispatcher with `file_watcher`)
+- **Usercmds:** `:Filetree watcher enter [ms]`, `:Filetree watcher exit`
 
 ## Who Locks
 
@@ -879,7 +882,7 @@ Fixes the same Windows/WSL file-lock at its source instead of hiding it:
 neo-tree's own directory watchers (with `use_libuv_file_watcher = true`)
 keep an OS handle open per expanded directory and never close it, so
 renaming/deleting a watched directory can intermittently fail with
-`EPERM`/`ERROR_SHARING_VIOLATION` because filetree's own watcher is still
+`EPERM`/`ERROR_SHARING_VIOLATION` because that watcher is still
 holding it. Once enabled it wires automatically into the fileops that move/
 rename/trash a watched path (via `lib.nvim.cross.fs.mutate`'s `on_retry`
 hook calling `M.release(path)`), closing the offending libuv handle so the
