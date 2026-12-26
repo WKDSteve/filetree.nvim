@@ -68,4 +68,23 @@ t.eq("paths are spelled a few times each", spelled < 20 * #marked, true)
 -- the folders of the three open buffers, not once per deleted item (which would be more than 200)
 t.eq("folders are resolved once for the batch", resolved < #sent + 20, true)
 
+-- ── the list of references ────────────────────────────────────────────────────
+
+local picker = require("filetree.util.refs_picker")
+local refs = {}
+for i = 1, 200 do
+  refs[i] = { file = t.path("refs/f" .. math.ceil(i / 10)), line = (i - 1) % 10 + 1, col = 1, display = "x" }
+end
+refs[#refs + 1] = { file = refs[1].file, line = refs[1].line, col = 5, display = "second on that line" }
+local kept
+picker.pick(refs, { prefer = "quickfix" }, function(k)
+  kept = k
+end, function() end)
+local compared = calls(path, "slashify", function()
+  picker.qf_confirm()
+end)
+t.eq("every row of the list is answered", #kept, #refs)
+t.eq("two references on one line: the first answers both rows", { kept[#kept].col, kept[1].col }, { 1, 1 })
+t.eq("rows are not compared with every reference", compared < 4 * #refs, true)
+
 t.finish("batch_cost_spec")

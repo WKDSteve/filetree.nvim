@@ -273,18 +273,26 @@ function M.qf_confirm()
   if not pending then return end
 
   local remaining, kept = vim.fn.getqflist(), {}
+  -- file → line → the first reference there. Built once: comparing every row of the list with every reference
+  -- takes seconds for a few thousand of them.
+  local by_place = {}
+  for _, r in ipairs(pending.refs) do
+    local file = path.slashify(r.file)
+    local lines = by_place[file]
+    if not lines then
+      lines = {}
+      by_place[file] = lines
+    end
+    lines[r.line] = lines[r.line] or r
+  end
   for _, item in ipairs(remaining) do
     local ok, name = pcall(vim.api.nvim_buf_get_name, item.bufnr)
     if ok then
       -- a link and what it leads to share one buffer, which has the name of only one of them
       local own = type(item.user_data) == "table" and item.user_data.filetree_ref
-      local key = path.slashify(own or name)
-      for _, r in ipairs(pending.refs) do
-        if path.slashify(r.file) == key and r.line == item.lnum then
-          kept[#kept + 1] = r
-          break
-        end
-      end
+      local lines = by_place[path.slashify(own or name)]
+      local r = lines and lines[item.lnum]
+      if r then kept[#kept + 1] = r end
     end
   end
 
