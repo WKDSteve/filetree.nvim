@@ -70,9 +70,11 @@ local asked = 0
 --- The way of Windows (shared memory and a timer). Specs set it to run that way on every system.
 ---@internal
 M._shared = vim.fn.has("win32") == 1
---- Bytes of one piece of an answer in the shared memory.
+--- Bytes of one piece of an answer in the shared memory. A whole large folder has to fit into one: each
+--- further piece is a wait of the thread and one of the loop, some 45 ms on Windows. 4 MiB holds the listing
+--- of some 150,000 entries; a thread keeps its memory for good, and there are at most `MAX_THREADS` of them.
 ---@internal
-M._chunk = 256 * 1024
+M._chunk = 4 * 1024 * 1024
 
 --- Bytes in front of the piece, four int32: "a piece is there", its length, "it is the last one", the
 --- number of the request.
