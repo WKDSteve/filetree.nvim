@@ -780,7 +780,7 @@ for _, links in ipairs({ 1, 2 }) do
   t.put(dir .. "/o.md", { "![x](other/t\\_w.png)" })
   local found = classify(dir .. "/doc.md")
   uv.fs_stat = real
-  if links == 1 then
+  if links == 1 and require("filetree.util.platform").is_windows() then
     t.eq("a twin under the number: offered", offered_and_kept(found), { { "t_w.png" }, {} })
   else
     t.eq(

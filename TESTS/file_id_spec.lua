@@ -44,20 +44,37 @@ t.eq("... which a move does, too", file_id.same(stat(big), stat(big, { birthtime
 t.eq("large, changed later", file_id.same(stat(big), stat(big, { ctime = later }), true), false)
 t.eq("... which a rename does, too", file_id.same(stat(big), stat(big, { ctime = later })), true)
 
--- two paths: above 2^53 they decide, as far as they can
+-- two paths: above 2^53 they decide, on Windows and on drives of this machine
 do
   local uv = vim.uv or vim.loop
-  local real = uv.fs_realpath
+  local platform = require("filetree.util.platform")
+  local real, real_windows = uv.fs_realpath, platform.is_windows
+  local windows = true
+  platform.is_windows = function()
+    return windows
+  end
   uv.fs_realpath = function(path)
-    return path
+    return path ~= "C:/gone" and path or nil
   end
   local one, two = stat(big, { nlink = 1 }), stat(big, { nlink = 2 })
-  t.eq("one path", file_id.at_paths("/a", one, "/a", one), true)
-  t.eq("two paths, one link each: two files", file_id.at_paths("/a", one, "/b", one), false)
-  t.eq("two paths, more links: not to be told", file_id.at_paths("/a", one, "/b", two), nil)
-  t.eq("only the case differs: not to be told", file_id.at_paths("/a", one, "/A", one), nil)
-  t.eq("an exact number needs no path", file_id.at_paths("/a", stat(7), "/b", stat(7)), true)
-  uv.fs_realpath = real
+  local function told(path_a, b, path_b)
+    return file_id.same_file(one, b, path_a, path_b)
+  end
+  t.eq("one path", told("C:/a", one, "C:/a"), true)
+  t.eq("two local paths, one link each: two files", told("C:/a", one, "C:/b"), false)
+  t.eq("more links: not to be told", told("C:/a", two, "C:/b"), nil)
+  t.eq("only the case differs: not to be told", told("C:/a", one, "C:/A"), nil)
+  t.eq("a share: not to be told", told("\\\\host\\share\\a", one, "C:/b"), nil)
+  t.eq("a path that does not resolve", told("C:/gone", one, "C:/b"), nil)
+  t.eq("no paths", file_id.same_file(one, one), nil)
+  t.eq("no number", file_id.same_file(stat(0), stat(0), "C:/a", "C:/a"), nil)
+  t.eq("another size is another file", told("C:/a", stat(big, { size = 4 }), "C:/b"), false)
+  t.eq("an exact number needs no path", file_id.same_file(stat(7), stat(7)), true)
+  local link = stat(big, { nlink = 1, type = "link" })
+  t.eq("a link keeps its name", file_id.same_file(link, link, "C:/d/l", "C:/d/m"), false)
+  windows = false
+  t.eq("Linux and WSL have bind mounts: not to be told", told("C:/a", one, "C:/b"), nil)
+  uv.fs_realpath, platform.is_windows = real, real_windows
 end
 
 -- README and readme in a folder that tells them apart
@@ -83,6 +100,14 @@ listed = { "readme" }
 t.eq("one entry, two spellings", case_clash.same_file("/x/README", "/x/readme"), true)
 listed = { "README", "readme" }
 t.eq("two entries that agree in everything", case_clash.same_file("/x/README", "/x/readme"), false)
+uv.fs_scandir = function()
+  return nil
+end
+t.eq(
+  "a folder that cannot be listed: taken for two",
+  case_clash.same_file("/x/README", "/x/readme"),
+  false
+)
 uv.fs_lstat, uv.fs_scandir, uv.fs_scandir_next = real_lstat, real_scandir, real_next
 
 t.finish("file_id_spec")

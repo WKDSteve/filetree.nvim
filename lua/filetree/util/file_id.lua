@@ -22,7 +22,7 @@ local function same_time(a, b)
   return a.sec == b.sec and a.nsec == b.nsec
 end
 
----Above 2^53 this only tells files apart, `true` is no proof; with two paths ask `M.at_paths`.
+---Above 2^53 this only tells files apart, `true` is no proof; with two paths ask `M.same_file`.
 ---There the size and the modification time have to agree as well, and both, read at once, the creation and the
 ---change time. Not after a move: it changes the change time, and on NTFS a file moved to a name that was in use
 ---seconds before gets the creation time of that one.
@@ -38,25 +38,43 @@ function M.same(a, b, at_once)
     and (not at_once or (same_time(a.birthtime, b.birthtime) and same_time(a.ctime, b.ctime)))
 end
 
----Whether two paths, both read just now with `fs_stat` (links followed), are one file. Above 2^53 the paths decide: a
----file with one link has one path. nil when that cannot be told (a path does not resolve, the two differ in case
----only, or one of them has more links): the caller takes its safe side.
----@param path_a string
----@param a table
----@param path_b string
----@param b table
+---Where `path` really leads. A link keeps its own name: only its folder is resolved, never its target.
+---@param path string
+---@param stat table
+---@return string?
+local function resolved(path, stat)
+  local uv = vim.uv or vim.loop
+  if stat.type ~= "link" then return uv.fs_realpath(path) end
+  local dir = uv.fs_realpath(vim.fs.dirname(path))
+  return dir and (dir .. "/" .. vim.fs.basename(path))
+end
+
+---Whether two stats, both read just now, are one file; with the two paths also above 2^53. The call of
+---`lib.nvim.fs.same_file` (to be taken from there later).
+---
+---true: one file. false: two. nil: cannot be told, and the caller takes its safe side. Two different paths mean two
+---files only on Windows, for two paths on drives of this machine, with one link each, that differ in more than case: a
+---share gives a file several names and counts one link, Linux and WSL have bind mounts.
+---@param a table?
+---@param b table?
+---@param path_a string?
+---@param path_b string?
 ---@return boolean?
-function M.at_paths(path_a, a, path_b, b)
+function M.same_file(a, b, path_a, path_b)
+  if not a or not b then return nil end
+  if not a.ino or a.ino == 0 or not b.ino or b.ino == 0 then return nil end
   if not M.same(a, b, true) then return false end
   if M.exact(a.ino) then return true end
-  local uv = vim.uv or vim.loop
-  local real_a, real_b = uv.fs_realpath(path_a), uv.fs_realpath(path_b)
+  if not path_a or not path_b then return nil end
+  local real_a, real_b = resolved(path_a, a), resolved(path_b, b)
   if not real_a or not real_b then return nil end
   if real_a == real_b then return true end
-  -- WSL and macOS keep the case that was asked for
+  local local_windows = require("filetree.util.platform").is_windows()
+    and real_a:match("^%a:[/\\]")
+    and real_b:match("^%a:[/\\]")
+  if not local_windows or a.nlink ~= 1 or b.nlink ~= 1 then return nil end
   if vim.fn.tolower(real_a) == vim.fn.tolower(real_b) then return nil end
-  if a.nlink == 1 and b.nlink == 1 then return false end
-  return nil
+  return false
 end
 
 return M

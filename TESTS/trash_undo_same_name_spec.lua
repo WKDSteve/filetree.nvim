@@ -337,6 +337,8 @@ local function linux(path, since, till)
     dev = before.dev,
     ino = before.ino,
     kind = before.kind,
+    size = before.size,
+    mtime = before.mtime,
     platform = "linux",
     name = vim.fs.basename(path),
     original_path = path,
