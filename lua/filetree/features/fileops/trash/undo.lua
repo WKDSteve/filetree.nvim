@@ -342,7 +342,7 @@ local function comparable(path)
 end
 
 ---What is left of the way back to the entry's item. `missing` are the folders that are gone, outermost first;
----`problem` says why it must not be taken: a part of it is a file now, or a symbolic link that was not on it
+---`problem` says why it must not be taken: a part of it is a file now, or it does not lead to the same folder as
 ---when the item was deleted.
 ---@param entry TrashEntry
 ---@return string? problem
@@ -367,23 +367,29 @@ local function way_back(entry)
   if stat.type ~= "directory" and stat.type ~= "link" then
     return dir .. " is a file now", missing
   end
-  local elsewhere = dir
-    .. " is, or lies behind, a symbolic link that was not there when the item was deleted"
   local real = uv.fs_realpath(dir)
   local target = real and uv.fs_stat(real)
   if not real or not target or target.type ~= "directory" then
     return dir .. " is a symbolic link that leads to no folder now", missing
+  end
+  -- a link that is new on the way, or one that is gone from it (also: a short name, another spelling)
+  local function elsewhere(then_, now)
+    return ("the way back is not the same as at the delete: the folder was %s then and would be %s now. "):format(
+      then_,
+      now
+    ) .. "The item stays in the trash"
   end
   if entry.real_parent then
     local would_be = { (real:gsub("[/\\]+$", "")) }
     for _, folder in ipairs(missing) do
       would_be[#would_be + 1] = vim.fs.basename(folder)
     end
-    if comparable(table.concat(would_be, "/")) ~= comparable(entry.real_parent) then
-      return elsewhere, missing
+    local now = table.concat(would_be, "/")
+    if comparable(now) ~= comparable(entry.real_parent) then
+      return elsewhere(entry.real_parent, now), missing
     end
   elseif stat.type == "link" and #missing > 0 then
-    return elsewhere, missing
+    return elsewhere(vim.fs.dirname(entry.original_path), real), missing
   end
   return nil, missing
 end
@@ -1192,7 +1198,7 @@ end
 
 ---Start the program that brings the entry's item back, on the platform it was deleted on.
 ---@param entry TrashEntry
----@param done fun(ok: boolean, err: string?)
+---@param written fun(ok: boolean, err: string?)
 local function bring_back(entry, written)
   local problem, missing = way_back(entry)
   if problem then return written(false, "Could not restore — " .. problem) end
