@@ -193,6 +193,21 @@ function M._touch(path)
   vim.uv.fs_stat(path)
 end
 
+--- The functions above as they were written. A thread gets one as bytecode, which carries no upvalues: a
+--- function somebody has wrapped since (telemetry counting the calls of every module does) would arrive there
+--- as a wrapper with nothing to call, and the thread would die without an answer.
+local unwrapped = { _list = M._list, _touch = M._touch, _barrier = M._barrier }
+
+---The bytecode of `M[name]`, or of the function as written when the one there now cannot be handed over. A
+---stand-in without upvalues (a spec) is handed over as it is.
+---@param name "_list"|"_touch"|"_barrier"
+---@return string
+local function code_of(name)
+  local fn = M[name]
+  if debug.getinfo(fn, "u").nups > 0 then fn = unwrapped[name] end
+  return string.dump(fn)
+end
+
 --- What a thread runs, in a Lua state of its own. It reads `<path>\0` and writes the answer of `list`
 --- and one more `\0`. Nothing in an answer is empty or holds a `\0`, so two of them are the end.
 ---@param code string  `M._list` as bytecode.
@@ -422,8 +437,8 @@ local function start_shared()
   local started, thread = pcall(
     uv.new_thread,
     serve_shared,
-    string.dump(M._list),
-    string.dump(M._barrier),
+    code_of("_list"),
+    code_of("_barrier"),
     asks.read,
     -- a number holds it: no system gives a process addresses beyond 2^53
     tonumber(ffi.cast("uintptr_t", shared)),
@@ -443,7 +458,7 @@ local function start_piped()
   ---@type FiletreeDirReaderWorker
   local worker = { ask_fd = asks.write, chunks = {}, listen = nil, quiet = nil }
   if not watch(worker, answers.read) then return nil end
-  local ok, thread = pcall(uv.new_thread, serve, string.dump(M._list), asks.read, answers.write)
+  local ok, thread = pcall(uv.new_thread, serve, code_of("_list"), asks.read, answers.write)
   if not ok or not thread then return nil end
   worker.thread = thread
   return worker
@@ -726,7 +741,7 @@ function M.answers(paths, ms)
         shared[number] = 1
         number = number + 1
       end
-    end, string.dump(M._touch), table.concat(names, "\0", first, last), first, address)
+    end, code_of("_touch"), table.concat(names, "\0", first, last), first, address)
     if ok and thread then kept[#kept + 1] = thread end
     return ok and thread ~= nil
   end
