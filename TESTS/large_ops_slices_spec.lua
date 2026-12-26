@@ -168,6 +168,9 @@ handle.await(function(result)
   answered = result
 end)
 t.eq("many searches are not all planned and started at once", started < 120, true)
+local before_quit = started
+pcall(vim.api.nvim_exec_autocmds, "VimLeavePre", { group = "filetree_slices" })
+t.eq("at quit the rest is not planned or started: nobody needs it", started, before_quit)
 wait_for(function()
   local cb = table.remove(open, 1)
   if cb then cb({}) end
