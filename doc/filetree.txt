@@ -51,21 +51,23 @@ turn one off. A short, deliberately-argued list stays off until you ask for it
   Minimal setup — the full feature set, nothing to wire up: >lua
     require("filetree").setup({ adapter = "neotree" })
 <
-Supported backends: neo-tree.nvim, nvim-tree.lua
+Supported backends: neo-tree.nvim, nvim-tree.lua, netrw, oil.nvim, mini.files
+and filetree's own tree (|filetree-adapters|).
 
 ==============================================================================
 2. REQUIREMENTS                                        *filetree-requirements*
 
   • Neovim >= 0.11 — vim.system() and vim.uv are used unguarded, and lib.nvim
     itself requires 0.10.
-  • lib.nvim (WKDSteve/lib.nvim) — shared helpers. REQUIRED for the
-    :Filetree/:Ft command layer (lib.nvim.bindings.usercmd.composer); most other
-    integrations still have local fallbacks if it's absent, but the
-    commands themselves won't register without it.
-  • One of: neo-tree.nvim, nvim-tree.lua
+  • lib.nvim (WKDSteve/lib.nvim) — shared helpers. REQUIRED: setup() throws
+    without it.
+  • ui.nvim (WKDSteve/ui.nvim) — REQUIRED: dialogs, marks, filter, live
+    search, cheatsheet and more; setup() throws without it.
+  • A tree: neo-tree.nvim, nvim-tree.lua, netrw, oil.nvim, mini.files or the
+    own tree (`adapter = "native"`, nothing to install).
   • pickers.nvim (optional) — `f` / `gr` run through it when installed
-    (|filetree-pickers-integration|); otherwise telescope, fzf-lua, mini.pick or
-    a built-in fallback.
+    (|filetree-pickers-integration|); otherwise telescope, fzf-lua, mini.pick
+    (`f` only) or a built-in fallback.
   • ripgrep (optional, recommended) — pre-filters the reference scan
     (|filetree-refs|). Without it the scan falls back to a capped
     directory walk: slower, same result.
@@ -103,7 +105,8 @@ or `enabled = true` to turn on one of the opt-in few (|filetree-default-disabled
 Representative options with their defaults (the `enabled` line is shown only to
 make the default state explicit — you can drop it): >lua
   require("filetree").setup({
-    -- "auto" picks the first available adapter (neotree → nvimtree)
+    -- "auto" picks the first available adapter (neotree → nvimtree → netrw
+    -- → oil → mini_files); "native" only when named
     adapter = "auto",
 
     -- Confirmation prompts for destructive/bulk actions (paste, delete,
@@ -236,6 +239,9 @@ tree is the active context. Opt out per group via `config.menu`: >
         paths     = true, -- copy path / markdown link
         search    = true, -- find files / grep in dir
         info      = true, -- node info + Inspect (`:Inspect`)
+        marks     = true, -- marks
+        actions   = true, -- own tree only: its actions for the node
+        window    = true, -- close / dock the tree window
       },
     })
 <
@@ -254,8 +260,8 @@ all three hold, and each is an opt-out: >lua
 <
 pickers.nvim installed (and new enough to ship `pickers.integrations.filetree`),
 `integrations.pickers` not `false` here, `filetree.enabled` not `false` there. If
-any fails, `f` / `gr` fall back silently to telescope / fzf-lua / mini.pick / the
-built-in backend; `tf` / `tg` say "pickers.nvim not available", since they asked
+any fails, `f` / `gr` fall back silently to telescope / fzf-lua / mini.pick
+(`f` only) / the built-in backend; `tf` / `tg` say "pickers.nvim not available", since they asked
 for it. |filetree-health| reports which condition holds.
 
 ------------------------------------------------------------------------------
@@ -788,9 +794,9 @@ Config:
                              alone then. false: never re-root.
 
 Commands: >
-  :FiletreeAutoRevealPause [ms]   Pause for N ms (default 2000).
-  :FiletreeAutoRevealResume       Resume immediately.
-  :FiletreeRevealCurrent          Force reveal now.
+  :Filetree reveal pause [ms]     Pause for N ms (default 2000).
+  :Filetree reveal resume         Resume immediately.
+  :Filetree reveal                Reveal the current file now.
 <
 
 ------------------------------------------------------------------------------
@@ -802,7 +808,7 @@ stdpath("data")/filetree/templates/) is a template; its filename is the name
 shown in the picker. Templates shipped with filetree.nvim itself (several per
 common language — module/class/test variants for Lua, TypeScript, JavaScript,
 Python, Go, Rust, C#, C, C++, Zig, plus JSON, Markdown, YAML, TOML, shell,
-PowerShell, HTML and CSS; see docs/features.md for the full table) are merged
+PowerShell, HTML and CSS; see docs/FEATURES/FILEOPS.md) are merged
 in underneath — a same-named file in your own template directory shadows a
 built-in one entirely.
 
@@ -3317,8 +3323,13 @@ Module: lua/filetree/features/ui/window_style/
 
   "neotree"   neo-tree.nvim (requires: folke/neo-tree.nvim)
   "nvimtree"  nvim-tree.lua (requires: nvim-tree/nvim-tree.lua)
+  "netrw"     Neovim's netrw (always available).
+  "oil"       oil.nvim (requires: stevearc/oil.nvim)
+  "mini_files"
+              mini.files (requires: echasnovski/mini.files)
   "native"    The own tree (built in), see docs/FEATURES/BACKENDS.md.
-  "auto"      Try neotree first, then nvimtree.
+  "auto"      The first available of neotree, nvimtree, netrw, oil,
+              mini_files. netrw is always there, so name oil and mini_files.
 
 The helper process of the own tree                    *filetree-native-helper*
 
