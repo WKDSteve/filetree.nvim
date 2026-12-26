@@ -471,6 +471,31 @@ else
   vim.uv.fs_rename = rename_of
   mounted({})
   t.eq("... unmounted, U again: restored", { press(), what(NOTE) }, { true, "file: OLD" })
+  -- mode = "permanent": what lies there would be deleted into the mount, so nothing is started
+  mode = "permanent"
+  for _, case in ipairs({
+    { "a mount below it", "/inner", "mounted below it" },
+    { "a mount point", "", "it is a mount point" },
+  }) do
+    local name, below, says = case[1], case[2], case[3]
+    taken(kinds[2])
+    mounted({ NOTE .. below })
+    t.eq("for good, " .. name .. ": not restored", { press(), what(NOTE) }, {
+      false,
+      "folder: inner",
+    })
+    t.eq("... what is in it stays, and it is said", { t.cat("q/note.md/inner"), t.heard(says) }, {
+      "NEW",
+      true,
+    })
+    t.eq("... the deleted one is in the trash, the next to undo", {
+      t.cat("data/Trash/files/note.md"),
+      #undo.history(),
+    }, { "OLD", 1 })
+    mounted({})
+    t.eq("... unmounted, U again: restored", { press(), what(NOTE) }, { true, "file: OLD" })
+  end
+  mode = nil
   xdg.MOUNTINFO = real_list
 end
 

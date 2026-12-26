@@ -533,6 +533,65 @@ do
   res = send({ root .. "/pre" })
   t.eq("a mount beside it does not hold it", { res[1].ok, kind(root .. "/pre") }, { true, nil })
 
+  -- ── mode = "permanent" ──
+  empty_trash()
+  trash.setup({ enabled = true, confirm = false, mode = "permanent" }, t.adapter)
+  local function for_good(paths)
+    t.said = {}
+    trash.delete_current({ paths = paths })
+    vim.wait(1000, function()
+      return t.heard("Permanently deleted")
+    end, 5)
+  end
+  local function kept(name, path, file, says)
+    for_good({ path })
+    t.eq(
+      "for good, " .. name .. ": all stays, and it is said",
+      { kind(path) ~= nil, read(file), t.heard("Not deleted, " .. says) },
+      { true, "D", true }
+    )
+  end
+
+  write(root .. "/p/point/data", "D")
+  mounted({ root .. "/p/point" })
+  kept("a mount point", root .. "/p/point", root .. "/p/point/data", "it is a mount point")
+  write(root .. "/p/bound", "D")
+  mounted({ root .. "/p/bound" })
+  kept("a file that is one", root .. "/p/bound", root .. "/p/bound", "it is a mount point")
+  write(root .. "/p/outer/own", "D")
+  write(root .. "/p/outer/in/data", "D")
+  mounted({ root .. "/p/outer/in" })
+  kept("a mount below", root .. "/p/outer", root .. "/p/outer/own", "a file system is mounted")
+  t.eq("... the mounted data too", read(root .. "/p/outer/in/data"), "D")
+  assert(uv.fs_symlink(root .. "/p/outer", root .. "/p/alias"))
+  kept("by a link with a slash", root .. "/p/alias/", root .. "/p/outer/own", "a file system is")
+  for_good({ root .. "/p/outer/in", root .. "/p/outer" })
+  t.eq(
+    "for good, the mount and its folder at once: both stay",
+    { read(root .. "/p/outer/in/data"), t.heard("Permanently deleted 0/2") },
+    { "D", true }
+  )
+
+  write(root .. "/p/target/data", "D")
+  assert(uv.fs_symlink(root .. "/p/target", root .. "/p/to-point"))
+  mounted({ root .. "/p/target" })
+  for_good({ root .. "/p/to-point" })
+  t.eq(
+    "for good, a link to a mount point: only the link",
+    { kind(root .. "/p/to-point"), read(root .. "/p/target/data") },
+    { nil, "D" }
+  )
+  for_good({ root .. "/p/alias" })
+  t.eq(
+    "... a link to a folder with a mount too",
+    { kind(root .. "/p/alias"), read(root .. "/p/outer/in/data") },
+    { nil, "D" }
+  )
+  mounted({ root .. "/p/elsewhere" })
+  for_good({ root .. "/p/outer" })
+  t.eq("for good, nothing mounted there: deleted", kind(root .. "/p/outer"), nil)
+  trash.setup({ enabled = true, confirm = false, mode = "trash" }, t.adapter)
+
   -- no list: as before
   xdg.MOUNTINFO = t.work .. "/no such list"
   write(root .. "/unlisted/data", "D")

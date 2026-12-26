@@ -215,16 +215,18 @@ local function mount_points()
   return points
 end
 
----Why `path` must not go to the trash for what is mounted (`put`, and `recycle` for what `U` replaces): a rename takes a mount below a folder along, and emptying
----the trash then removes what is on the mounted file system.
----@param path string  Absolute, without a trailing slash.
+---Why `path` must stay for what is mounted: a rename takes a mount below a folder along, and emptying the trash then
+---removes what is on the mounted file system; a delete for good goes into it at once. Asked by `put`, by `recycle` for
+---what `U` replaces, and before anything is deleted for good.
+---@param path string  Absolute.
 ---@return string? why
 function M.mounted(path)
-  -- a link is moved itself, whatever it points at
+  -- a link is moved or removed itself, whatever it points at
   local stat = uv.fs_lstat(path)
   if not stat or stat.type == "link" then return nil end
   -- the list has real paths
-  local item = resolved(path, true)
+  -- with a slash at the end a link is followed, by a delete as well
+  local item = path:find("./$") and uv.fs_realpath(path) or resolved(path, true)
   for _, point in ipairs(mount_points()) do
     if point == item then return "it is a mount point" end
     if vim.startswith(point, item .. "/") then

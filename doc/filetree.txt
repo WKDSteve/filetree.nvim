@@ -1703,6 +1703,11 @@ symlink, or lies on a drive without a Recycle Bin (a network drive, many USB
 sticks). Only `mode = "permanent"` deletes it for good, once the item is back.
 The question says what will happen.
 
+On Linux nothing is deleted for good that is a mount point or has something
+mounted below it (`/proc/self/mountinfo`): the delete would go on into that
+file system. That holds for `d` and for what `U` replaces; a link to a mount
+point is removed, it is only the link.
+
 Set `features.trash.mode` to `"permanent"` to skip the OS trash and delete for
 good instead — no shell, same libuv/Vim-builtin primitive the "Overwrite"
 paste resolution uses. Opt-in on purpose: a permanent delete has no
