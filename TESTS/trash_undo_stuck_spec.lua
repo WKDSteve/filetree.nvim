@@ -225,4 +225,19 @@ for i = 1, 1500 do
 end
 t.eq("many that cannot come back are passed one by one", press(), { true, "many/first" })
 
+-- an emptied trash: one notice, not one for every delete
+forget_all()
+forget_all()
+trash("z/first")
+for i = 1, 30 do
+  undo.record(t.path("z/gone" .. i), nil)
+  undo.last().platform = "linux"
+end
+press()
+t.eq("thirty that cannot come back: said once, then what did", #t.said, 2)
+t.eq("... how many", t.heard("30 deletes could not be brought back"), true)
+t.eq("... which, and not all of them", t.heard("and 25 more"), true)
+press()
+t.eq("nothing else left: one notice", #t.said, 1)
+
 t.finish("trash_undo_stuck_spec")
