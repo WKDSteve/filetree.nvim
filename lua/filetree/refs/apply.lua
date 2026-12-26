@@ -26,16 +26,16 @@ local scan = require("filetree.refs.scan")
 -- file — buffer patch or readfile/writefile per file. Over a large project
 -- that is a multi-second freeze with no feedback. No-op without lib.nvim.
 local progress = require("filetree.util.progress")
+local slices = require("filetree.util.slices")
 local notify = require("filetree.util.notify").create("[filetree.refs]")
 -- Through a temp file and a rename: a crash or a full disk leaves the old file, not half of it.
 local write_atomic = require("lib.nvim.fs.write.atomic")
 
 local M = {}
 
---- Files rewritten per event-loop tick in the async path. A file here costs a
---- `readfile`/`writefile` pair (or a buffer round-trip), so this is smaller
---- than a pure-scan chunk. A set this size or smaller is applied synchronously
---- (no scheduling, no indicator) to keep a small rename's timing unchanged.
+--- A set this size or smaller is applied synchronously (no pause, no indicator)
+--- to keep a small rename's timing unchanged; a larger one in pieces (see
+--- `filetree.util.slices`). Also how often the indicator is brought up to date.
 local APPLY_CHUNK_SIZE = 8
 
 ---@class FiletreeRefsUndoToken
@@ -287,7 +287,7 @@ end
 ---`U` reverts the `REF!` markers belonging to exactly the delete it restores.
 ---It is `nil` when nothing was applied or `opts.undo == false`.
 ---@param refs FiletreeRef[]
----@param opts? { label?: string, undo?: boolean }
+---@param opts? { label?: string, undo?: boolean, since?: integer }  `since`: see `filetree.util.slices`
 ---@param on_done? fun(applied: integer, files_changed: integer, undo_id: integer?)
 ---@return integer applied, integer files_changed, integer? undo_id
 function M.run(refs, opts, on_done)
@@ -331,35 +331,24 @@ function M.run(refs, opts, on_done)
 
   local h = progress.create({ title = "[filetree.refs]" })
   local total = #files
-  local i = 0
 
-  local function step()
-    if h and h.cancelled then
+  slices.run(APPLY_CHUNK_SIZE, function(tick)
+    for i, file in ipairs(files) do
+      tick()
       -- Already-written files stay written; report what landed so far.
-      finalize()
-      on_done(applied, files_changed, undo_id)
-      return
+      if h and h.cancelled then
+        finalize()
+        return on_done(applied, files_changed, undo_id)
+      end
+      tally(file, apply_file(file, by_file[file]))
+      if h and i % APPLY_CHUNK_SIZE == 0 then
+        h:update({ text = "updating references…", current = i, total = total })
+      end
     end
-
-    local last = math.min(i + APPLY_CHUNK_SIZE, total)
-    for j = i + 1, last do
-      tally(files[j], apply_file(files[j], by_file[files[j]]))
-    end
-    i = last
-
-    if h then h:update({ text = "updating references…", current = i, total = total }) end
-
-    if i < total then
-      vim.schedule(step)
-      return
-    end
-
     if h then h:finish(string.format("%d reference(s) in %d file(s)", applied, files_changed)) end
     finalize()
     on_done(applied, files_changed, undo_id)
-  end
-
-  step()
+  end, { since = opts.since })
   return applied, files_changed, undo_id -- best-effort snapshot; async callers use on_done
 end
 
@@ -477,32 +466,22 @@ local function restore_token(token, on_done)
 
   local h = progress.create({ title = "[filetree.refs]" })
   local total = #token.entries
-  local i = 0
 
-  local function step()
-    if h and h.cancelled then
-      on_done(restored, files_changed, token.label, total_lines - restored)
-      return
+  slices.run(APPLY_CHUNK_SIZE, function(tick)
+    for i, entry in ipairs(token.entries) do
+      tick()
+      if h and h.cancelled then
+        return on_done(restored, files_changed, token.label, total_lines - restored)
+      end
+      tally(undo_file(entry))
+      if h and i % APPLY_CHUNK_SIZE == 0 then
+        h:update({ text = "restoring references…", current = i, total = total })
+      end
     end
-
-    local last = math.min(i + APPLY_CHUNK_SIZE, total)
-    for j = i + 1, last do
-      tally(undo_file(token.entries[j]))
-    end
-    i = last
-
-    if h then h:update({ text = "restoring references…", current = i, total = total }) end
-
-    if i < total then
-      vim.schedule(step)
-      return
-    end
-
     if h then h:finish(string.format("%d line(s) in %d file(s)", restored, files_changed)) end
     on_done(restored, files_changed, token.label, total_lines - restored)
-  end
+  end)
 
-  step()
   return restored, files_changed, token.label, total_lines - restored
 end
 

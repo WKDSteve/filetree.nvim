@@ -136,7 +136,7 @@ end
 ---@param opts { label?: string }
 ---@param done fun(applied: integer)
 local function do_apply(refs, opts, done)
-  apply.run(refs, { label = opts.label }, function(applied, files_changed)
+  apply.run(refs, { label = opts.label, since = opts.since }, function(applied, files_changed)
     if applied > 0 then
       notify.info(
         string.format(
@@ -157,7 +157,7 @@ end
 
 ---Ask what to do with `refs`, then do it.
 ---@param refs FiletreeRef[]
----@param opts { mode: "ask"|"auto"|"off", picker?: string, title?: string, label?: string, warning?: string }
+---@param opts { mode: "ask"|"auto"|"off", picker?: string, title?: string, label?: string, warning?: string, since?: integer }
 ---  `warning`: why `refs` may not be all; it is asked about then, under `auto` too, with Cancel as default
 ---@param done? fun(applied: integer)
 function M.apply_with_confirmation(refs, opts, done)

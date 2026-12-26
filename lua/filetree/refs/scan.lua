@@ -25,6 +25,7 @@ local notify = require("filetree.util.notify").create("[filetree.refs]")
 -- fallback walk below reads every extension-matching one. No-op without
 -- lib.nvim.
 local progress = require("filetree.util.progress")
+local slices = require("filetree.util.slices")
 
 local M = {}
 
@@ -755,7 +756,8 @@ local function candidates_walk(root, needles, exts, cfg, cb, rg_failed, session)
     if h then h:update({ text = "scanning references…", current = i, total = total }) end
 
     if i < total then
-      vim.schedule(step)
+      -- from a timer: what `vim.schedule` queues runs before the editor looks at the keyboard again
+      vim.defer_fn(step, 0)
       return
     end
 
@@ -808,6 +810,10 @@ end
 
 -- ── Plan execution ────────────────────────────────────────────────────────────
 
+---What a search reads is taken in pieces of the files and of this many lines of one (see
+---`filetree.util.slices`; several searches answered in one go share a piece's time).
+local LINES_PER_UNIT = 50
+
 ---Run one provider plan for one moved path and deliver the refs it found.
 ---@param plan FiletreeRefPlan
 ---@param ctx FiletreeRefCtx
@@ -821,22 +827,29 @@ function M.run_plan(plan, ctx, cb, session)
     ctx.cfg,
     function(files, incomplete, timed_out)
       local refs, unreadable = {}, {}
-      for _, file in ipairs(files) do
-        local lines = M.lines_of(file)
-        -- A candidate the search named but nobody can read may hold references: the count is then
-        -- only a lower bound, and the caller must be able to say so. A dangling symlink, or a file
-        -- deleted since the search, holds none: not unreadable.
-        if not lines and not M.is_gone(file) then unreadable[#unreadable + 1] = file end
-        if lines then
-          for i, text in ipairs(lines) do
-            local found = plan.extract(file, i, text)
-            for _, r in ipairs(found or {}) do
-              refs[#refs + 1] = r
+      -- many candidates (a file that a thousand others link to) are read in pieces
+      slices.run(1, function(tick)
+        for _, file in ipairs(files) do
+          tick()
+          local lines = M.lines_of(file)
+          -- A candidate the search named but nobody can read may hold references: the count is then
+          -- only a lower bound, and the caller must be able to say so. A dangling symlink, or a file
+          -- deleted since the search, holds none: not unreadable.
+          if not lines and not M.is_gone(file) then unreadable[#unreadable + 1] = file end
+          if lines then
+            for i, text in ipairs(lines) do
+              -- one file that links to a thousand others is work of its own
+              if i % LINES_PER_UNIT == 0 then tick() end
+              local found = plan.extract(file, i, text)
+              for _, r in ipairs(found or {}) do
+                refs[#refs + 1] = r
+              end
             end
           end
         end
-      end
-      cb(refs, incomplete, unreadable, timed_out)
+        tick() -- what is done with the answer starts on a fresh piece
+        cb(refs, incomplete, unreadable, timed_out)
+      end, { shared = true, drain = false })
     end,
     session
   )

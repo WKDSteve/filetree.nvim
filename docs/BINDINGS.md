@@ -136,6 +136,7 @@ Integrations and process cleanup:
 | `filetree_replacer_done` | User `ReplacerDone` | Read the trees again after a replacer.nvim run |
 | `FiletreeContextMenuHlFallback` | CursorMoved | Highlight fallback of the context menu |
 | `FiletreeTrashGuard` | VimLeavePre | Wait for the Recycle Bin before Neovim exits |
+| `filetree_slices` | VimLeavePre | Finish a paste or a reference update that is still under way |
 | `filetree.grep_in_dir`, `filetree.refs.scan.rg`, `filetree.live_procs`, `filetree.helper.build` | VimLeavePre | Stop external processes that are still running |
 
 The own tree (`adapter = "native"`) creates its groups with the plain

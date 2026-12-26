@@ -298,7 +298,8 @@ function M.collect(moves, opts, cb)
       if h then h:update({ text = "scanning own links…", current = i, total = total }) end
 
       if i < total then
-        vim.schedule(step)
+        -- from a timer: what `vim.schedule` queues runs before the editor looks at the keyboard again
+        vim.defer_fn(step, 0)
         return
       end
 
