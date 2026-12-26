@@ -44,6 +44,10 @@ local function trash(rel, tag)
   undo.last().platform = "linux"
   items[rel] = item
 end
+local function write_item(file)
+  local fd = assert(uv.fs_open(file, "w", 420))
+  assert(uv.fs_close(fd))
+end
 ---Press `U`: whether something came back.
 local function press()
   t.said, asked = {}, 0
@@ -162,6 +166,30 @@ t.eq("... said with both folders", {
 }, { true, true, true, true })
 t.eq("... as it does", uv.fs_lstat(items["gonelink/sub/f"].file) ~= nil, true)
 clear()
+
+-- an item directly in the root: nothing is written there, the rename is only noted
+do
+  local root = t.work:match("^%a:/") or "/"
+  local path = root .. "filetree-spec-root-item"
+  local item = assert(xdg.reserve(path))
+  write_item(item.file)
+  trash("rootcase/older")
+  t.eq("an older delete and one directly in the root", uv.fs_lstat(path), nil)
+  local older = undo.history()[1].original_path
+  undo.record(path, undo.before(path))
+  undo.last().platform = "linux"
+  local rename, moved = uv.fs_rename, {}
+  uv.fs_rename = function(from, to)
+    moved[#moved + 1] = to
+    if to == path then return true end
+    return rename(from, to)
+  end
+  local ok = press()
+  uv.fs_rename = rename
+  t.eq("... it comes back, not the older one", { ok, moved }, { true, { path } })
+  t.eq("... which stays", undo.history()[1].original_path, older)
+  clear()
+end
 
 t.put("real/keep", { "" })
 assert(link("real", "was"))

@@ -334,10 +334,11 @@ end
 
 -- ── The folder it goes back to ───────────────────────────────────────────────
 
+---`path` as two spellings of one folder are compared: without a separator at its end, which leaves the root "".
 ---@param path string
 ---@return string
 local function comparable(path)
-  path = vim.fs.normalize(path, { expand_env = false })
+  path = vim.fs.normalize(path, { expand_env = false }):gsub("/+$", "")
   return vim.fn.has("win32") == 1 and path:lower() or path
 end
 
