@@ -71,6 +71,7 @@ M.FALLBACK = {
   on_render = "marks are drawn on the events of the buffer only",
   get_state = "for the native way of the filter and the own tree; the filter dims instead",
   install_reveal_guard = "guards a reveal of neo-tree; the others have none to guard",
+  hidden_at_cursor = "only the own tree shows entries a sparse checkout leaves out",
   get_view = "views are of the own tree; a caller asks for the function first",
   show_view = "as get_view",
   get_open_nodes = "as get_view",
