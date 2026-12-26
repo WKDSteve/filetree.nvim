@@ -284,15 +284,16 @@ end
 ---@param src string
 ---@param dst string
 ---@param replacing boolean  `dst` exists and is to be replaced (see `conflict.replace`)
+---@param cleared Filetree.Conflict.Cleared?  of `conflict.precheck`
 ---@return integer rc
 ---@return string? err
-local function do_copy(src, dst, replacing)
+local function do_copy(src, dst, replacing, cleared)
   hooks.emit("before_copy", { src = src, dst = dst })
   local rc, err
   if replacing then
     local ok, why = conflict.replace(dst, function()
       return copy_tree.copy(src, dst)
-    end, src)
+    end, src, cleared)
     rc, err = ok and 0 or 1, why
   else
     rc, err = do_copy_impl(src, dst)
@@ -306,13 +307,14 @@ end
 ---@param src string
 ---@param dst string
 ---@param replacing boolean  `dst` exists and is to be replaced (see `conflict.replace`)
+---@param cleared Filetree.Conflict.Cleared?  of `conflict.precheck`
 ---@return integer rc    0 on success, 1 on failure
 ---@return string? dst   the destination path actually used, when rc == 0
 ---@return string? err   the libuv-style failure reason, when rc == 1 (e.g. a
 ---  Windows sharing lock that outlasted `mutate.move`'s own retries — a
 ---  file-explorer window, an indexer or an AV scan still holding the source
 ---  open — see the "silent no-op" bug this return value fixes below)
-local function do_move(src, dst, replacing)
+local function do_move(src, dst, replacing, cleared)
   -- Windows sharing-lock retry and the cross-drive EXDEV fallback both live in
   -- util.mutate, shared with rename_batch/move/smart_rename.
   hooks.emit("before_move", { src = src, dst = dst })
@@ -321,7 +323,7 @@ local function do_move(src, dst, replacing)
   end
   local ok, err
   if replacing then
-    ok, err = conflict.replace(dst, move, src)
+    ok, err = conflict.replace(dst, move, src, cleared)
   else
     ok, err = move()
   end
@@ -394,7 +396,9 @@ local function do_paste_impl(dst_dir, conflict_mode, overrides, asked)
   local refs_handle = _cut_prefetch
     or require("filetree.refs.settled").prefetch(cut_paths, { op = "move" })
 
-  refs_handle.await(function(scan_result)
+  ---@param scan_result FiletreeRefScanResult
+  ---@param cleared Filetree.Conflict.Cleared  what was found out about the targets to be replaced
+  local function transfer(scan_result, cleared)
     local prog = progress.create({ title = "[filetree.copy_move]" })
     local errors = 0
     local done = 0
@@ -488,7 +492,7 @@ local function do_paste_impl(dst_dir, conflict_mode, overrides, asked)
 
       if dst then
         if e.op == "copy" then
-          local rc, err = do_copy(e.path, dst, replacing)
+          local rc, err = do_copy(e.path, dst, replacing, cleared)
           if rc ~= 0 then
             notify_transfer_failure(e.path, dst, err)
             errors = errors + 1
@@ -499,7 +503,7 @@ local function do_paste_impl(dst_dir, conflict_mode, overrides, asked)
           end
         else
           local open = buffer.plan_relocate(e.path, dst)
-          local rc, moved_dst, err = do_move(e.path, dst, replacing)
+          local rc, moved_dst, err = do_move(e.path, dst, replacing, cleared)
           if rc ~= 0 or not moved_dst then
             notify_transfer_failure(e.path, dst, err)
             errors = errors + 1
@@ -574,6 +578,28 @@ local function do_paste_impl(dst_dir, conflict_mode, overrides, asked)
         title = "Links inside the copied item(s)",
       }, after_refs_handled)
     end
+  end
+
+  refs_handle.await(function(scan_result)
+    -- "Overwrite" deletes what is there: whether something is mounted in it is asked first, so that a large folder
+    -- does not hold the editor. Each target is looked at again where it is replaced.
+    local targets = {}
+    if conflict_mode == "Overwrite" then
+      for _, e in ipairs(items) do
+        local to = overrides[e.path]
+        if to ~= SKIP then
+          to = type(to) == "string" and to or dst_dir .. "/" .. vim.fn.fnamemodify(e.path, ":t")
+          if
+            ftpath.slashify(to) ~= ftpath.slashify(e.path) and not case_clash.is_alias(e.path, to)
+          then
+            targets[#targets + 1] = to
+          end
+        end
+      end
+    end
+    conflict.precheck(targets, function(cleared)
+      transfer(scan_result, cleared)
+    end)
   end)
 end
 

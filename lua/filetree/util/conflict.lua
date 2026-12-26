@@ -8,6 +8,7 @@
 ---   conflict.replace_async(p, write, done)              -- the same, `write` answers by callback
 ---   conflict.landed()                                   -- what one batch wrote itself
 ---   conflict.remove_existing(p)                         -- delete for good
+---   conflict.precheck({ p }, function(cleared) end)     -- ahead of `replace`, without holding the editor
 ---   conflict.unchanged(p, conflict.identity(p))         -- still what a question was about?
 ---   conflict.unique_name(dir, "a.txt", claimed, false)  -- for "Keep both"
 
@@ -67,12 +68,75 @@ function M.remove_existing(path)
   return vim.fn.delete(path) == 0
 end
 
+---What `M.precheck` found out, for the calls made while its callback runs.
+---@class Filetree.Conflict.Cleared
+---@field live boolean
+---@field found table<string, { why: string?, id: table?, stale: boolean? }>
+
+---The check of `mounted` for `paths` without holding the editor, ahead of a `M.replace` or `M.replace_async` of
+---them: `done` gets what was found and is to do the replacing before it returns, what it hands on is void after that.
+---Called once, before this returns where no large folder is among `paths`.
+---@param paths string[]  What is about to be replaced.
+---@param done fun(cleared: Filetree.Conflict.Cleared)
+function M.precheck(paths, done)
+  local xdg = require("filetree.features.fileops.trash.xdg")
+  local cleared = { live = true, found = {} }
+  local i, unlisten = 0, nil
+  -- a loop, not a chain of calls: thousands of targets are answered at once, one after the other
+  local function step()
+    while true do
+      i = i + 1
+      local path = paths[i]
+      if not path then break end
+      if M.exists(path) then
+        local id = M.identity(path)
+        -- one folder can take long after another was looked at: what the editor changes there meanwhile counts
+        unlisten = unlisten
+          or xdg.listen(function(changed)
+            for target, found in pairs(cleared.found) do
+              if xdg.overlap(target, changed) then found.stale = true end
+            end
+          end)
+        local answered, waiting = false, false
+        xdg.mounted_async(path, function(why)
+          cleared.found[path] = { why = why, id = id }
+          answered = true
+          if waiting then step() end
+        end)
+        if not answered then
+          waiting = true
+          return
+        end
+      end
+    end
+    if unlisten then unlisten() end
+    done(cleared)
+    cleared.live = false
+  end
+  step()
+end
+
+---Why `path` must not be deleted: what `M.precheck` found, as long as that still holds; else it is asked now.
+---@param path string
+---@param cleared Filetree.Conflict.Cleared?
+---@return string?
+function M.refusal(path, cleared)
+  local found = cleared and cleared.live and cleared.found[path]
+  if found then
+    if found.why then return found.why end
+    if found.stale then return "something in it changed while it was checked" end
+    if M.unchanged(path, found.id) then return nil end
+  end
+  return require("filetree.features.fileops.trash.xdg").mounted(path)
+end
+
 ---Why what lies at `dst` must not be replaced: the old entry is deleted recursively in the end, which goes on into
 ---a mounted file system. The check of the trash (`xdg.mounted`); a link is only a link.
 ---@param dst string
+---@param cleared Filetree.Conflict.Cleared?
 ---@return string? err
-local function mounted(dst)
-  local why = require("filetree.features.fileops.trash.xdg").mounted(dst)
+local function mounted(dst, cleared)
+  local why = M.refusal(dst, cleared)
   if why then return "what is there is not replaced, " .. why end
 end
 
@@ -85,10 +149,11 @@ end
 ---@param dst string  exists (`M.exists`)
 ---@param write fun(): boolean?, string?  copy or move onto `dst`; may raise
 ---@param src string  what `write` copies or moves
+---@param cleared Filetree.Conflict.Cleared?  of `M.precheck`
 ---@return boolean ok
 ---@return string? err
-function M.replace(dst, write, src)
-  local refused = mounted(dst)
+function M.replace(dst, write, src, cleared)
+  local refused = mounted(dst, cleared)
   if refused then return false, refused end
   local aside = ("%s.replaced-%d-%d"):format(dst, vim.uv.os_getpid(), vim.uv.hrtime())
   local resumes = {}
@@ -138,9 +203,10 @@ end
 ---@param dst string
 ---@param write fun(cb: fun(ok: boolean, err: string?))  puts something at `dst`; may raise before it answers
 ---@param done fun(ok: boolean, err: string?)  called once
-function M.replace_async(dst, write, done)
+---@param cleared Filetree.Conflict.Cleared?  of `M.precheck`
+function M.replace_async(dst, write, done, cleared)
   if not M.exists(dst) then return write(done) end
-  local refused = mounted(dst)
+  local refused = mounted(dst, cleared)
   if refused then return done(false, refused) end
   local aside = ("%s.replaced-%d-%d"):format(dst, vim.uv.os_getpid(), vim.uv.hrtime())
   local resumes = {}

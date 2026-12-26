@@ -253,29 +253,12 @@ local function shown(path)
   return (path:gsub("%c", "?"))
 end
 
----The same question where there is no list of mounts (macOS, Windows): every folder in the tree of `path` has to lie on
----the device of the folder that holds `path`. A Windows volume mounted into a folder looks like a folder, and only its
----device tells. A part that cannot be looked at is a refusal. Links are not followed: a delete removes them themselves.
----@param path string  Absolute, not a link.
----@return string? why
-local function other_device(path)
-  local stat = uv.fs_lstat(path)
-  local parent = uv.fs_stat(vim.fs.dirname(path))
-  if not stat or not parent then return "it cannot be looked at" end
-  if stat.dev ~= parent.dev then return "it is a mount point" end
-  if stat.type ~= "directory" then return nil end
-  local windows = require("filetree.util.platform").is_windows()
-  local why = require("filetree.features.fileops.trash.device_walk").walk(path, stat.dev, windows)
-  -- the walk hands a path on as it is
-  return why and shown(why)
-end
-
----Why `path` must stay for what is mounted: a rename takes a mount below a folder along, and emptying the trash then
----removes what is on the mounted file system; a delete for good goes into it at once. Asked by `put`, by `recycle` for
----what `U` replaces, and before anything is deleted for good.
+---What can be told about `path` without going through its tree: a reason to keep it, or, for a folder without a
+---list of mounts to read, that the tree has to be walked.
 ---@param path string  Absolute.
 ---@return string? why
-function M.mounted(path)
+---@return { item: string, dev: integer }? walk
+local function mounted_at(path)
   -- a link is moved or removed itself, whatever it points at
   local stat = uv.fs_lstat(path)
   if not stat or stat.type == "link" then return nil end
@@ -283,12 +266,170 @@ function M.mounted(path)
   -- with a slash at the end a link is followed, by a delete as well
   local item = path:find("./$") and uv.fs_realpath(path) or resolved(path, true)
   local points = mount_points()
-  if not points then return other_device(item) end
-  for _, point in ipairs(points) do
-    if point == item then return "it is a mount point" end
-    if vim.startswith(point, item .. "/") then
-      return "a file system is mounted below it (" .. shown(point) .. ")"
+  if points then
+    for _, point in ipairs(points) do
+      if point == item then return "it is a mount point" end
+      if vim.startswith(point, item .. "/") then
+        return "a file system is mounted below it (" .. shown(point) .. ")"
+      end
     end
+    return nil
+  end
+  -- Without a list (macOS, Windows) every folder in the tree of `item` has to lie on the device of the folder that
+  -- holds it. A Windows volume mounted into a folder looks like a folder, and only its device tells. A part that
+  -- cannot be looked at is a refusal. Links are not followed: a delete removes them themselves.
+  local found = uv.fs_lstat(item)
+  local parent = uv.fs_stat(vim.fs.dirname(item))
+  if not found or not parent then return "it cannot be looked at" end
+  if found.dev ~= parent.dev then return "it is a mount point" end
+  if found.type ~= "directory" then return nil end
+  return nil, { item = item, dev = found.dev }
+end
+
+---Why `path` must stay for what is mounted: a rename takes a mount below a folder along, and emptying the trash then
+---removes what is on the mounted file system; a delete for good goes into it at once. Asked by `put`, by `recycle` for
+---what `U` replaces, and before anything is deleted for good. Holds the editor until it is answered: where the caller
+---can wait, `mounted_async` is the one to take.
+---@param path string  Absolute.
+---@return string? why
+function M.mounted(path)
+  local why, tree = mounted_at(path)
+  if not tree then return why end
+  local windows = require("filetree.util.platform").is_windows()
+  why = require("filetree.features.fileops.trash.device_walk").walk(tree.item, tree.dev, windows)
+  -- the walk hands a path on as it is
+  return why and shown(why)
+end
+
+---Checks that are running: the folder of each, and the call that ends it.
+---@type table<string, fun(why: string)>
+local checking = {}
+---Told of every change the editor makes, for results that are not used yet (`M.listen`).
+---@type table<fun(path: string), true>
+local listeners = {}
+local watching = false
+local closing = false
+
+---Whether one of `a` and `b` is the other or lies in it.
+---@param a string
+---@param b string
+---@return boolean
+function M.overlap(a, b)
+  local x, y = vim.fs.normalize(a):gsub("/$", "") .. "/", vim.fs.normalize(b):gsub("/$", "") .. "/"
+  if require("filetree.util.platform").is_windows() then
+    x, y = x:lower(), y:lower()
+  end
+  return vim.startswith(x, y) or vim.startswith(y, x)
+end
+
+---End the checks that are running and whose folder `touched` overlaps; without it all of them.
+---@param why string
+---@param touched? string
+local function cancel(why, touched)
+  local stops = {}
+  for item, stop in pairs(checking) do
+    if not touched or M.overlap(item, touched) then stops[#stops + 1] = stop end
+  end
+  for _, stop in ipairs(stops) do
+    stop(why)
+  end
+end
+
+---A check can take long, and the editor goes on meanwhile: what it writes or moves into a folder that was looked at
+---already would be deleted with it.
+local function watch()
+  if watching then return end
+  watching = true
+  local group = vim.api.nvim_create_augroup("FiletreeMountCheck", { clear = true })
+  ---@param path string?
+  local function changed(path)
+    if not path then return end
+    for listener in pairs(listeners) do
+      listener(path)
+    end
+    cancel("something in it changed while it was checked", path)
+  end
+  vim.api.nvim_create_autocmd("BufWritePost", {
+    group = group,
+    callback = function(ev)
+      changed(vim.fn.fnamemodify(ev.match, ":p"))
+    end,
+  })
+  vim.api.nvim_create_autocmd("User", {
+    group = group,
+    pattern = "FiletreeChanged",
+    callback = function(ev)
+      local data = ev.data or {}
+      changed(data.from)
+      changed(data.to)
+    end,
+  })
+  vim.api.nvim_create_autocmd("VimLeavePre", {
+    group = group,
+    callback = function()
+      closing = true
+      cancel("Neovim is closing")
+    end,
+  })
+end
+
+---Have `fn` told of every file the editor writes, moves, copies or deletes from now on.
+---@param fn fun(path: string)
+---@return fun() unlisten
+function M.listen(fn)
+  watch()
+  listeners[fn] = true
+  return function()
+    listeners[fn] = nil
+  end
+end
+
+---End every check that is running: nothing they were asked for is done.
+function M.cancel_checks()
+  cancel("the check was called off")
+end
+
+---`M.mounted` that does not hold the editor. `done` is called exactly once, before this returns where the answer is
+---known at once (a list of mounts, a file, a small tree). nil only when the whole tree was looked at and `path` is
+---still what it was when the check began; everything else is a reason.
+---@param path string  Absolute.
+---@param done fun(why: string?)
+function M.mounted_async(path, done)
+  local conflict = require("filetree.util.conflict")
+  local before = conflict.identity(path)
+  local why, tree = mounted_at(path)
+  if not tree then return done(why) end
+  if closing then return done("Neovim is closing") end
+  for item in pairs(checking) do
+    if M.overlap(item, tree.item) then return done("it is being checked already") end
+  end
+  local times = uv.fs_lstat(tree.item)
+  watch()
+  local answered = false
+  local stop = require("filetree.features.fileops.trash.device_walk").walk_async(
+    tree.item,
+    tree.dev,
+    require("filetree.util.platform").is_windows(),
+    function(found)
+      answered = true
+      checking[tree.item] = nil
+      if not found then
+        -- what was added to or taken from the folder itself shows in its times
+        local now = uv.fs_lstat(tree.item)
+        local same = now and times and vim.deep_equal(now.mtime, times.mtime)
+        if not same or not conflict.unchanged(path, before) then
+          found = "it changed while it was checked"
+        end
+      end
+      done(found and shown(found))
+    end
+  )
+  -- not answered in the first slice: the editor goes on, so say what it is waiting for
+  if not answered then
+    checking[tree.item] = stop
+    require("filetree.util.notify")
+      .create("[filetree]")
+      .info("Checking for mounted volumes first: " .. shown(path))
   end
 end
 

@@ -462,19 +462,25 @@ local function do_trash_impl(path, cb, require_symlink, still_ok, tag)
       cb(false)
       return
     end
-    local mounted = require("filetree.features.fileops.trash.xdg").mounted(path)
-    if mounted then
-      notify.error(("Not deleted, %s: %s"):format(mounted, path))
-      cb(false)
-      return
-    end
-    if not conflict.remove_existing(path) then
-      notify.error("Delete failed: " .. path)
-      cb(false)
-      return
-    end
-    buffer.close_for_path(path)
-    cb(true)
+    require("filetree.features.fileops.trash.xdg").mounted_async(path, function(mounted)
+      if mounted then
+        notify.error(("Not deleted, %s: %s"):format(mounted, path))
+        cb(false)
+        return
+      end
+      -- the check of a large folder takes a while: asked again right before it goes
+      if not symlink_still_ok(path, require_symlink) or (still_ok and not still_ok()) then
+        cb(false)
+        return
+      end
+      if not conflict.remove_existing(path) then
+        notify.error("Delete failed: " .. path)
+        cb(false)
+        return
+      end
+      buffer.close_for_path(path)
+      cb(true)
+    end)
     return
   end
 
@@ -1147,20 +1153,26 @@ local function run_all(paths, require_symlink, checks)
   -- indicator would no longer describe one identifiable file.
   local i = 0
   local function step()
-    i = i + 1
-    if i > #paths then
-      if prog then prog:finish(summary_line(ok_count, #paths, gone_count)) end
-      finalize(ok_count, #paths, 0, gone_count)
-      return
+    -- a loop while the answers come at once: thousands of marks must not be a chain of calls
+    while i < #paths do
+      i = i + 1
+      if prog then
+        prog:update({ text = vim.fn.fnamemodify(paths[i], ":t"), current = i - 1, total = #paths })
+      end
+      local answered, waiting = false, false
+      do_trash(paths[i], function(ok, gone)
+        if ok then ok_count = ok_count + 1 end
+        if gone then gone_count = gone_count + 1 end
+        answered = true
+        if waiting then step() end
+      end, require_symlink, checks and checks[paths[i]])
+      if not answered then
+        waiting = true
+        return
+      end
     end
-    if prog then
-      prog:update({ text = vim.fn.fnamemodify(paths[i], ":t"), current = i - 1, total = #paths })
-    end
-    do_trash(paths[i], function(ok, gone)
-      if ok then ok_count = ok_count + 1 end
-      if gone then gone_count = gone_count + 1 end
-      step()
-    end, require_symlink, checks and checks[paths[i]])
+    if prog then prog:finish(summary_line(ok_count, #paths, gone_count)) end
+    finalize(ok_count, #paths, 0, gone_count)
   end
   step()
 end
@@ -1390,6 +1402,7 @@ function M.setup(config, adapter)
 end
 
 function M.teardown()
+  require("filetree.features.fileops.trash.xdg").cancel_checks()
   _adapter = nil
   _cfg.enabled = false
 end

@@ -1,7 +1,10 @@
 ---@module 'filetree.features.fileops.trash.device_walk'
 --- Does every folder of a tree lie on one device? Asked before a delete for good where there is no list of mounts
---- (Windows, macOS), and it has to be answered before anything is touched: so it stays synchronous, and a large tree
+--- (Windows, macOS), and it has to be answered before anything is touched: so `walk` is synchronous, and a large tree
 --- is split over threads that are joined at once, without the event loop (20,000 folders: 2 s in one, 0.5 s in four).
+---
+--- `walk_async` asks the same without holding the editor: a slice of folders at a time on the main loop, the answer by
+--- callback. Where the caller can wait for an answer it is the one to take.
 ---
 --- Whatever is not clearly "nothing found" is a refusal: a folder that cannot be listed or looked at, a thread that
 --- does not start, ends early or says something else than it should.
@@ -13,6 +16,11 @@ local M = {}
 --- Folders looked at here before threads are worth their start.
 M.LIMIT = 500
 M.THREADS = 4
+--- `walk_async`: a slice ends after this many folders or this many milliseconds, then the editor has its turn.
+M.SLICE_FOLDERS = 500
+M.SLICE_MS = 20
+--- `walk_async`: the longest a whole check may take before it counts as unanswered.
+M.TIMEOUT_MS = 120000
 --- For specs: a chunk run in every thread before the walk, given the thread's `uv`, to stand in for the file system.
 M.prelude = ""
 
@@ -174,6 +182,52 @@ function M.walk(root, dev, windows)
     if why then return why end
     at = at + 1
   end
+end
+
+---`M.walk` in slices on the main loop. A tree of one slice is answered before this returns, a larger one later.
+---`done` is called exactly once: with nil only when every folder was looked at and lies on `dev`; a failure, the
+---time limit and `cancel` give a reason.
+---@param root string  Absolute.
+---@param dev integer
+---@param windows boolean
+---@param done fun(why: string?)
+---@return fun(why: string) cancel  Ends a check that is still running; nothing happens after the answer.
+function M.walk_async(root, dev, windows, done)
+  local folders, at = { root }, 1
+  local started = uv.hrtime()
+  local answered = false
+  local function answer(why)
+    if answered then return end
+    answered = true
+    done(why)
+  end
+
+  local step
+  local function slice()
+    local from, count = uv.hrtime(), 0
+    while at <= #folders do
+      if count >= M.SLICE_FOLDERS or (uv.hrtime() - from) / 1e6 >= M.SLICE_MS then return false end
+      local why = look(uv, folders[at], dev, windows, folders)
+      if why then return true, why end
+      folders[at] = false -- not needed any more
+      at, count = at + 1, count + 1
+    end
+    return true
+  end
+  step = function()
+    if answered then return end
+    if (uv.hrtime() - started) / 1e6 >= M.TIMEOUT_MS then
+      return answer("it cannot be checked (the check took too long)")
+    end
+    local ran, over, why = pcall(slice)
+    if not ran then return answer("it cannot be checked (" .. tostring(over) .. ")") end
+    if over then return answer(why) end
+    -- a timer, not `vim.schedule` alone: keys that wait are read in between
+    local waits = pcall(vim.defer_fn, step, 1)
+    if not waits then answer("it cannot be checked (no timer)") end
+  end
+  step()
+  return answer
 end
 
 return M
