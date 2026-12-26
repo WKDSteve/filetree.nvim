@@ -479,6 +479,9 @@ function M.setup(config, adapter)
   if _debounce then _debounce.cancel() end
   _debounce = lib_debounce.new(do_reveal, _cfg.debounce_ms)
 
+  -- `autocmds = { auto_reveal = false }`: nothing happens by itself, `:Filetree reveal` still does
+  if config.autocmds_enabled == false then return end
+
   bufevents.register("auto_reveal", "BufEnter:editor", {
     desc = "[filetree] Reveal the entered file in the tree",
     priority = bufevents.PRIORITY.REVEAL,

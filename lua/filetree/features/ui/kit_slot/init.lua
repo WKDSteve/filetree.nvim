@@ -87,6 +87,7 @@ function M.setup(config, adapter)
   local name = config.name or DEFAULT_NAME
 
   M.teardown()
+  if config.autocmds_enabled == false then return end
   _augroup = au.group("filetree_kit_slot", true)
 
   au.acmd({ "BufWinEnter", "WinEnter" }, {

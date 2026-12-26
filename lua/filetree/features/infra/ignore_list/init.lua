@@ -162,7 +162,7 @@ local _ns = vim.api.nvim_create_namespace("filetree_ignore_list")
 ---@type Filetree.Decorate.Nodes|nil
 local _decor = nil
 
-local function apply_dim(names)
+local function apply_dim(names, follows)
   local set = {}
   for _, n in ipairs(names) do
     set[n:lower()] = true
@@ -186,12 +186,14 @@ local function apply_dim(names)
   -- The `:tree` scope is the same question asked from Lua, and the ~30 us it
   -- costs on a TextChanged that is not in the tree is not a number anyone
   -- perceives -- see `filetree.util.bufevents`.
-  bufevents.register("ignore_list", { "BufEnter:tree", "TextChanged:tree" }, {
-    desc = "[filetree] Dim ignored entries in the tree",
-    load = function(ctx)
-      render(ctx.buf)
-    end,
-  })
+  if follows then
+    bufevents.register("ignore_list", { "BufEnter:tree", "TextChanged:tree" }, {
+      desc = "[filetree] Dim ignored entries in the tree",
+      load = function(ctx)
+        render(ctx.buf)
+      end,
+    })
+  end
 end
 
 -- ── Setup ─────────────────────────────────────────────────────────────────────
@@ -228,7 +230,7 @@ function M.setup(config, adapter)
       end
     )
   else
-    apply_dim(names)
+    apply_dim(names, config.autocmds_enabled ~= false)
   end
 end
 

@@ -1098,7 +1098,7 @@ function M.setup(config, adapter)
       end
       if bufutil.is_tree_buffer(ev.buf) then
         if _cfg.mode == "float" then
-          close_preview()
+          if _cfg.autocmds_enabled ~= false then close_preview() end
         elseif _buf_active then
           buf_stop(false)
         end
@@ -1110,23 +1110,25 @@ function M.setup(config, adapter)
   -- fast scrolling through the tree doesn't run a bufadd+bufload+treesitter (or a
   -- full float rebuild) on every single line. The node is re-read when the timer
   -- fires, so the update always reflects the cursor's final resting line.
-  au.acmd("CursorMoved", {
-    group = _augroup,
-    pattern = "*",
-    desc = "[filetree] Follow the tree node under the cursor with the preview (debounced)",
-    callback = function()
-      if not require("filetree.util.buffer").is_tree_buffer() then return end
+  if _cfg.autocmds_enabled ~= false then
+    au.acmd("CursorMoved", {
+      group = _augroup,
+      pattern = "*",
+      desc = "[filetree] Follow the tree node under the cursor with the preview (debounced)",
+      callback = function()
+        if not require("filetree.util.buffer").is_tree_buffer() then return end
 
-      -- Nothing to update unless a preview is actually active.
-      if _cfg.mode == "float" then
-        if not (_win and vim.api.nvim_win_is_valid(_win)) then return end
-      elseif not _buf_active then
-        return
-      end
+        -- Nothing to update unless a preview is actually active.
+        if _cfg.mode == "float" then
+          if not (_win and vim.api.nvim_win_is_valid(_win)) then return end
+        elseif not _buf_active then
+          return
+        end
 
-      if _cm_debounce then _cm_debounce.call() end
-    end,
-  })
+        if _cm_debounce then _cm_debounce.call() end
+      end,
+    })
+  end
 end
 
 function M.teardown()

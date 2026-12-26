@@ -31,10 +31,11 @@ M.SCHEMA = {}
 ---@type integer?
 local _augroup = nil
 
----@param _config FiletreeBrokenLinkNotifyConfig
-function M.setup(_config)
+---@param config FiletreeBrokenLinkNotifyConfig
+function M.setup(config)
   au.del_group(_augroup)
   _augroup = au.group("filetree_broken_link_notify", true)
+  if config and config.autocmds_enabled == false then return end
 
   au.acmd("BufNewFile", {
     group = _augroup,

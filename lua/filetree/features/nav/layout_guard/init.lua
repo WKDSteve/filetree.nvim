@@ -67,6 +67,7 @@ function M.setup(config, adapter)
 
   au.del_group(_augroup)
   _augroup = au.group("filetree_layout_guard", true)
+  if config.autocmds_enabled == false then return end
 
   au.acmd({ "BufDelete", "BufWipeout", "WinClosed" }, {
     group = _augroup,

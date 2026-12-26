@@ -129,6 +129,8 @@ function M.setup(config, adapter)
   if _augroup then au.del_group(_augroup) end
   _augroup = au.group("filetree_auto_resize", true)
 
+  if _cfg.autocmds_enabled == false then return end
+
   au.acmd("VimResized", {
     group = _augroup,
     desc = "[filetree] Re-apply the tree width breakpoint after a terminal resize",

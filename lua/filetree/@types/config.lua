@@ -44,7 +44,7 @@
 ---@field keymaps           table<string,string|false>?      Global keymap remap: { ["<old>"] = "<new>" } or { ["<key>"] = false } to disable.
 ---@field adapter_keymaps   table<string,string|false>?      Override the adapter's own native keymaps: false -> <Nop>, string -> remap target. Applied after the adapter sets its keymaps. Example: { ["i"] = false } noops neotree's built-in `i` (toggle-info).
 ---@field command           FiletreeCommandConfig|string|nil User command name (string) or config table. Default: "Filetree" + "Ft" alias.
----@field autocmds          table<string,false>?             Disable per-feature autocmds: { auto_reveal = false }. Sets feature.autocmds_enabled = false.
+---@field autocmds          table<string,false>?             Switch off the autocommands of a feature, which stays enabled: { auto_reveal = false }. Sets feature.autocmds_enabled = false unless the feature sets it itself. Names: docs/BINDINGS/AUTOCMDS.md.
 ---@field ignore_list       boolean|string[]                 true (default) = hide common dirs (.git, node_modules...); false = show all; string[] = custom list.
 ---@field menu              FiletreeMenuConfig               context-menu entries (group-level opt-out; entries provided by filetree.integrations.menu).
 ---@field integrations      FiletreeIntegrationsConfig       Sister-plugin integrations (all opt-out, all soft).
@@ -79,7 +79,7 @@
 ---@field keymaps           table<string,string|false>?      Global keymap remap: { ["<old>"] = "<new>" } or { ["<key>"] = false } to disable.
 ---@field adapter_keymaps   table<string,string|false>?      Override the adapter's own native keymaps: false → <Nop>, string → remap target. Applied after the adapter sets its keymaps. Example: { ["i"] = false } noops neotree's built-in `i` (toggle-info).
 ---@field command           FiletreeCommandConfig|string|nil User command name (string) or config table. Default: "Filetree" + "Ft" alias.
----@field autocmds          table<string,false>?             Disable per-feature autocmds: { auto_reveal = false }. Sets feature.autocmds_enabled = false.
+---@field autocmds          table<string,false>?             Switch off the autocommands of a feature, which stays enabled: { auto_reveal = false }. Sets feature.autocmds_enabled = false unless the feature sets it itself. Names: docs/BINDINGS/AUTOCMDS.md.
 ---@field ignore_list       boolean|string[]|nil             true (default) = hide common dirs (.git, node_modules…); false = show all; string[] = custom list.
 ---@field menu              FiletreeMenuConfig?              context-menu entries (group-level opt-out; entries provided by filetree.integrations.menu).
 ---@field integrations?    FiletreeIntegrationsConfig       Sister-plugin integrations (all opt-out, all soft).

@@ -532,12 +532,14 @@ function M.setup(config, adapter)
   end
 
   -- Redraw marks whenever the tree buffer is entered/refreshed
-  bufevents.register("marks", { "BufEnter:*", "BufWritePost:*" }, {
-    desc = "[filetree] Re-draw node marks in the tree",
-    load = function()
-      vim.defer_fn(redraw, 50)
-    end,
-  })
+  if _cfg.autocmds_enabled ~= false then
+    bufevents.register("marks", { "BufEnter:*", "BufWritePost:*" }, {
+      desc = "[filetree] Re-draw node marks in the tree",
+      load = function()
+        vim.defer_fn(redraw, 50)
+      end,
+    })
+  end
 
   -- ...and whenever the adapter re-renders the tree on ITS OWN schedule (a
   -- git-status fetch landing, a filesystem-watcher event, ...). Without this,

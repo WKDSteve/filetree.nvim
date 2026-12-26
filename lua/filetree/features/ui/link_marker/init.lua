@@ -201,12 +201,15 @@ function M.setup(config, adapter)
   if _augroup then au.del_group(_augroup) end
   _augroup = au.group("filetree_link_marker", true)
 
-  bufevents.register("link_marker", "BufEnter:tree", {
-    desc = "[filetree] Re-draw the tree's symlink markers",
-    load = function()
-      vim.defer_fn(M._render, 50)
-    end,
-  })
+  local follows = config.autocmds_enabled ~= false
+  if follows then
+    bufevents.register("link_marker", "BufEnter:tree", {
+      desc = "[filetree] Re-draw the tree's symlink markers",
+      load = function()
+        vim.defer_fn(M._render, 50)
+      end,
+    })
+  end
 
   -- ...and whenever the adapter re-renders the tree on ITS OWN schedule (a
   -- git-status fetch landing, a filesystem-watcher event, `follow_current_file`,
@@ -236,6 +239,7 @@ function M.setup(config, adapter)
   -- and navigation in between BufEnters.
   tree_attach.on_attach(function(buf)
     if _render_debounce then _render_debounce.call() end
+    if not follows then return end
     au.acmd("CursorMoved", {
       group = _augroup,
       buffer = buf,

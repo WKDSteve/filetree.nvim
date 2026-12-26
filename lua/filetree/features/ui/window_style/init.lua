@@ -121,7 +121,9 @@ function M.setup(config, adapter)
   if _augroup then au.del_group(_augroup) end
   _augroup = au.group("filetree_window_style", true)
 
-  if _cfg.statusline then
+  local follows = _cfg.autocmds_enabled ~= false
+
+  if _cfg.statusline and follows then
     tree_attach.on_attach(function()
       apply_statusline()
     end)
@@ -138,13 +140,15 @@ function M.setup(config, adapter)
   end
 
   if _cfg.highlights_isolate then
-    au.acmd("ColorScheme", {
-      group = _augroup,
-      desc = "[filetree] Re-isolate the tree window's highlights after a colorscheme change",
-      callback = function()
-        vim.schedule(isolate_highlights)
-      end,
-    })
+    if follows then
+      au.acmd("ColorScheme", {
+        group = _augroup,
+        desc = "[filetree] Re-isolate the tree window's highlights after a colorscheme change",
+        callback = function()
+          vim.schedule(isolate_highlights)
+        end,
+      })
+    end
     vim.schedule(isolate_highlights)
   end
 end

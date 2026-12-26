@@ -260,6 +260,7 @@ function M.setup(config, adapter)
   _adapter = adapter
 
   _augroup = au.group("filetree_sidebar_guard", true)
+  if config.autocmds_enabled == false then return end
 
   -- Pin the sidebar whenever a tree buffer lands in a window: the first open, a
   -- re-open, and (harmlessly, after the fact) a source switch. Gated on the

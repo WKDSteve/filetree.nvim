@@ -139,6 +139,7 @@ function M.setup(config, adapter)
 
   au.del_group(_augroup)
   _augroup = au.group("filetree_no_name_guard", true)
+  if config.autocmds_enabled == false then return end
 
   au.acmd("BufWinEnter", {
     group = _augroup,

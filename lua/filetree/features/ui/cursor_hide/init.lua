@@ -102,6 +102,7 @@ function M.setup(config, adapter)
   _augroup = au.group("filetree_cursor_hide", true)
   _prev_cursorline = {}
   _hidden_wins = {}
+  if config.autocmds_enabled == false then return end
 
   -- `wh` (module-level `lib.nvim.ui.winhighlight`, required above) rather
   -- than string concatenation and a gsub. It is the same merge-and-strip

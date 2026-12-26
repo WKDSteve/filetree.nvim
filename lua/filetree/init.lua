@@ -97,6 +97,8 @@ function M.setup(user_config)
   for _, issue in ipairs(config_mod.issues()) do
     notify.warn(issue)
   end
+  local unknown = config_mod.unknown_names()
+  if unknown then notify.warn(unknown) end
 
   -- Resolve adapter. An explicitly requested but unresolvable adapter name
   -- degrades to "auto" (the documented default) instead of aborting setup;

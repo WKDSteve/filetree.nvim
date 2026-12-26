@@ -190,29 +190,31 @@ function M.setup(config, adapter)
   _adapter = adapter
 
   _augroup = au.group("filetree_close_on_open", true)
-  au.acmd("WinLeave", {
-    group = _augroup,
-    desc = "[filetree] Remember that the tree window was just left",
-    callback = function()
-      local buf = vim.api.nvim_get_current_buf()
-      if ftbuf.is_tree_buffer(buf) then
-        _left = { win = vim.api.nvim_get_current_win(), at = now_ms() }
-        -- The key that made the tree open the file was handled before this
-        -- WinLeave; the next one is the user doing something else.
-        vim.on_key(function(key)
-          if key ~= nil and key ~= "" then
-            _left = nil
-            vim.on_key(nil, _left_ns)
-          end
-        end, _left_ns)
-      end
-    end,
-  })
-  au.acmd("BufWinEnter", {
-    group = _augroup,
-    desc = "[filetree] Close the tree after a file was opened from it",
-    callback = on_buf_win_enter,
-  })
+  if _cfg.autocmds_enabled ~= false then
+    au.acmd("WinLeave", {
+      group = _augroup,
+      desc = "[filetree] Remember that the tree window was just left",
+      callback = function()
+        local buf = vim.api.nvim_get_current_buf()
+        if ftbuf.is_tree_buffer(buf) then
+          _left = { win = vim.api.nvim_get_current_win(), at = now_ms() }
+          -- The key that made the tree open the file was handled before this
+          -- WinLeave; the next one is the user doing something else.
+          vim.on_key(function(key)
+            if key ~= nil and key ~= "" then
+              _left = nil
+              vim.on_key(nil, _left_ns)
+            end
+          end, _left_ns)
+        end
+      end,
+    })
+    au.acmd("BufWinEnter", {
+      group = _augroup,
+      desc = "[filetree] Close the tree after a file was opened from it",
+      callback = on_buf_win_enter,
+    })
+  end
 
   bind.bind("close_on_open", _cfg, {
     {

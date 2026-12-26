@@ -181,6 +181,8 @@ function M.setup(config, adapter)
   if _augroup then au.del_group(_augroup) end
   _augroup = au.group("filetree_file_watcher", true)
 
+  if _cfg.autocmds_enabled == false then return end
+
   -- Start watching when the tree opens, re-watch when DirChanged
   tree_attach.on_attach(function()
     local root = vim.fn.getcwd()

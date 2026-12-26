@@ -156,10 +156,12 @@ function M.setup(config, adapter)
   if _augroup then au.del_group(_augroup) end
   _augroup = au.group("filetree_current_hl", true)
 
-  bufevents.register("current_hl", { "BufEnter:*", "WinEnter:*", "BufWritePost:*" }, {
-    desc = "[filetree] Highlight the current file's line in the tree",
-    load = debounced_apply,
-  })
+  if config.autocmds_enabled ~= false then
+    bufevents.register("current_hl", { "BufEnter:*", "WinEnter:*", "BufWritePost:*" }, {
+      desc = "[filetree] Highlight the current file's line in the tree",
+      load = debounced_apply,
+    })
+  end
 
   -- Re-apply after colorscheme changes
   au.acmd("ColorScheme", {

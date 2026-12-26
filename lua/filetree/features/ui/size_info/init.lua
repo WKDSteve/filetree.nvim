@@ -476,35 +476,37 @@ function M.setup(config, adapter)
   if _augroup then au.del_group(_augroup) end
   _augroup = au.group("filetree_size_info", true)
 
-  bufevents.register("size_info", { "BufEnter:tree", "BufWritePost:*" }, {
-    desc = "[filetree] Re-draw the tree's size column; on a write, invalidate that file's cached size first",
-    load = function(evt)
-      if evt.key:find("BufWritePost", 1, true) == 1 then
-        local path = vim.api.nvim_buf_get_name(evt.buf)
-        if path ~= "" then cache_invalidate(path) end
-      end
-      M._render()
-    end,
-  })
+  if _cfg.autocmds_enabled ~= false then
+    bufevents.register("size_info", { "BufEnter:tree", "BufWritePost:*" }, {
+      desc = "[filetree] Re-draw the tree's size column; on a write, invalidate that file's cached size first",
+      load = function(evt)
+        if evt.key:find("BufWritePost", 1, true) == 1 then
+          local path = vim.api.nvim_buf_get_name(evt.buf)
+          if path ~= "" then cache_invalidate(path) end
+        end
+        M._render()
+      end,
+    })
 
-  au.acmd("CursorHold", {
-    group = _augroup,
-    pattern = "*",
-    desc = "[filetree] Refresh the tree's size column while the cursor rests",
-    callback = function()
-      if bufutil.is_tree_buffer() then M._render() end
-    end,
-  })
+    au.acmd("CursorHold", {
+      group = _augroup,
+      pattern = "*",
+      desc = "[filetree] Refresh the tree's size column while the cursor rests",
+      callback = function()
+        if bufutil.is_tree_buffer() then M._render() end
+      end,
+    })
 
-  -- a cursor on the move holds back the next folder process (see "The queue" above)
-  au.acmd({ "CursorMoved", "WinScrolled" }, {
-    group = _augroup,
-    pattern = "*",
-    desc = "[filetree] Hold back the next folder-size process while the cursor moves in the tree",
-    callback = function()
-      if M._queue_state().queued > 0 and bufutil.is_tree_buffer() then M._activity() end
-    end,
-  })
+    -- a cursor on the move holds back the next folder process (see "The queue" above)
+    au.acmd({ "CursorMoved", "WinScrolled" }, {
+      group = _augroup,
+      pattern = "*",
+      desc = "[filetree] Hold back the next folder-size process while the cursor moves in the tree",
+      callback = function()
+        if M._queue_state().queued > 0 and bufutil.is_tree_buffer() then M._activity() end
+      end,
+    })
+  end
 
   M._render()
 end
