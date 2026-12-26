@@ -28,7 +28,9 @@ t.eq("another device", file_id.same(stat(big), stat(big, { dev = 2 })), false)
 t.eq("large and all alike", file_id.same(stat(big), stat(big), true), true)
 t.eq("large, another size", file_id.same(stat(big), stat(big, { size = 4 })), false)
 t.eq("large, written later", file_id.same(stat(big), stat(big, { mtime = later })), false)
-t.eq("large, made later", file_id.same(stat(big), stat(big, { birthtime = later })), false)
+t.eq("large, made later", file_id.same(stat(big), stat(big, { birthtime = later }), true), false)
+-- NTFS hands the creation time of an earlier file of that name to one that is moved there
+t.eq("... which a move does, too", file_id.same(stat(big), stat(big, { birthtime = later })), true)
 t.eq("large, changed later", file_id.same(stat(big), stat(big, { ctime = later }), true), false)
 t.eq("... which a rename does, too", file_id.same(stat(big), stat(big, { ctime = later })), true)
 

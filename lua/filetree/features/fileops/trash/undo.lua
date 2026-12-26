@@ -52,7 +52,6 @@ end
 ---@field kind          string?  "file"|"directory"|"link", before the delete.
 ---@field size          integer? Its size then.
 ---@field mtime         { sec: integer, nsec: integer }?  When it was written last: a move to a trash keeps that.
----@field birthtime     { sec: integer, nsec: integer }?  When it was made (`filetree.util.file_id`).
 ---@field real_parent   string?  Its folder with every link resolved, before the delete.
 ---@field made_folder   string?  The folder the last restore had to make again for it.
 ---@field refs_undo_id  integer? Undo token of the `REF!` rewrite this delete triggered (see `M.attach_refs`).
@@ -87,7 +86,6 @@ local _pending = {}
 ---@field kind string?
 ---@field size integer?
 ---@field mtime { sec: integer, nsec: integer }?
----@field birthtime { sec: integer, nsec: integer }?
 
 local _last_group = 0
 ---Per group, what of it was deleted for good: there is no entry for that, the restore of the rest names it.
@@ -134,7 +132,6 @@ function M.before(path)
     kind = stat and stat.type,
     size = stat and stat.size,
     mtime = stat and stat.mtime,
-    birthtime = stat and stat.birthtime,
   }
 end
 
@@ -155,7 +152,6 @@ local function new_entry(original_path, before)
     kind = before and before.kind,
     size = before and before.size,
     mtime = before and before.mtime,
-    birthtime = before and before.birthtime,
   }
 end
 
