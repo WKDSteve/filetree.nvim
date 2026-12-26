@@ -392,6 +392,33 @@ local function changed(name, change, left)
   t.eq("... it is said why", t.heard("not what the question was about"), true)
 end
 local x = t.path("f/x")
+-- the change time moves with the number of links (NTFS does that): `identity` is read once the second link of the
+-- delete is gone, and two names of one file do not take each other for something else
+do
+  local real, dir = vim.uv.fs_lstat, t.path("h")
+  vim.uv.fs_lstat = function(path, ...)
+    local s = real(path, ...)
+    if s and s.type == "file" and path:sub(1, #dir) == dir then
+      s.ctime = { sec = s.nlink, nsec = 0 }
+    end
+    return s
+  end
+  t.put("h/one", { "1" })
+  t.eq(
+    "the second link is gone before the file is looked at",
+    delete({ "h/one" }),
+    { asked = 1, left = {}, undo = 0 }
+  )
+  t.put("h/a", { "H" })
+  assert(vim.uv.fs_link(t.path("h/a"), t.path("h/b")))
+  t.eq(
+    "two names of one file: both go",
+    delete({ "h/a", "h/b" }),
+    { asked = 1, left = {}, undo = 0 }
+  )
+  vim.uv.fs_lstat = real
+end
+
 -- two files whose numbers above 2^53 read as one, the second with the size, the mtime and (as NTFS does for a name
 -- used again) the creation time of the first: only the change time tells them apart
 do
@@ -546,12 +573,21 @@ do
   end
   local held = { { path = "/p", guard = "/p.keep", nlink = 2, ino = 2 ^ 60, dev = 1, sure = true } }
   local out = guard.settle(held, { { ok = true } })
-  vim.uv.fs_lstat, vim.uv.fs_unlink = real_lstat, real_unlink
   t.eq(
     "a stranger under the number: the last link stays",
     { removed, out[1].ok, out[1].path },
     { {}, false, "/p.keep" }
   )
+  -- old attributes of the held file (WSL, the network): other times, and a count that still says two
+  seen["/p"], seen["/p.keep"] = stat(1, 1), stat(1, 2)
+  seen["/p.keep"].nlink, held[1].sure = 2, false
+  out = guard.settle(held, { { ok = true } })
+  t.eq(
+    "old attributes under the number: the last link stays",
+    { removed, out[1].ok, out[1].path },
+    { {}, false, "/p.keep" }
+  )
+  vim.uv.fs_lstat, vim.uv.fs_unlink = real_lstat, real_unlink
 end
 t.put("g/x", { "X" })
 t.eq("both say it is in the bin", delete({ "g/x" }), { asked = 0, left = {}, undo = 1 })
