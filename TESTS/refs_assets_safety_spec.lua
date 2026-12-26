@@ -752,9 +752,9 @@ do
   t.put("o-ino/other/n.png", { "another picture" })
   t.put("o-ino/doc.md", { "![a](<assets/n.png>)" })
   t.put("o-ino/o.md", { '<img src="other/n%2epng">' })
-  local r = classify("o-ino/doc.md")
+  local found = classify("o-ino/doc.md")
   uv.fs_stat = real
-  t.eq("another file under the same number: offered", offered_and_kept(r), { { "n.png" }, {} })
+  t.eq("another file under the same number: offered", offered_and_kept(found), { { "n.png" }, {} })
 end
 t.eq(
   "an escaped link to the asset: linked",
