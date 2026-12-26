@@ -175,44 +175,72 @@ function M.find_named_buffer(exclude, root)
   return nil
 end
 
+---What `find_by_path` answers, for many paths at once: the buffers and their names are read once and
+---not once per path (an edit of a language server can name a thousand files with a buffer each). For
+---one pass: a buffer made or renamed afterwards is not seen.
+---@return fun(target: string): integer
+function M.finder()
+  local platform = require("filetree.util.platform")
+  local function key(p)
+    p = path.slashify(p)
+    return platform.is_windows() and vim.fn.tolower(p) or p
+  end
+  local function parts(p)
+    local dir, base = path.slashify(p):match("^(.*)/([^/]+)$")
+    return dir, base
+  end
+  local resolved_dirs = {} ---@type table<string, string>
+  local function resolved(dir)
+    local out = resolved_dirs[dir]
+    if not out then
+      out = key(vim.uv.fs_realpath(dir ~= "" and dir or "/") or dir)
+      resolved_dirs[dir] = out
+    end
+    return out
+  end
+
+  local by_key = {} ---@type table<string, integer>
+  ---@type table<string, { buf: integer, name: string, dir: string, base: string }[]>
+  local by_base = {}
+  for _, bufnr in ipairs(vim.api.nvim_list_bufs()) do
+    local name = vim.api.nvim_buf_get_name(bufnr)
+    local k = key(name)
+    by_key[k] = by_key[k] or bufnr
+    local dir, base = parts(name)
+    if dir then
+      local folded = vim.fn.tolower(base)
+      by_base[folded] = by_base[folded] or {}
+      table.insert(by_base[folded], { buf = bufnr, name = name, dir = dir, base = base })
+    end
+  end
+
+  return function(target)
+    local exact = by_key[key(target)]
+    if exact then return exact end
+    -- The same file by another way: through a linked folder (`/var` is a link on macOS, and Neovim
+    -- resolves it in a buffer's name) or, where the filesystem folds case, in another spelling. The
+    -- folder is resolved and not the file, which may be deleted by now.
+    local dir, base = parts(target)
+    if not dir then return -1 end
+    local others = by_base[vim.fn.tolower(base)]
+    if not others then return -1 end
+    local real_dir = resolved(dir)
+    local case_clash = require("filetree.util.case_clash")
+    for _, other in ipairs(others) do
+      if key(other.base) == key(base) and resolved(other.dir) == real_dir then return other.buf end
+      if case_clash.same_file(other.name, target) then return other.buf end
+    end
+    return -1
+  end
+end
+
 ---The buffer whose file is exactly `target`, or -1. Not `vim.fn.bufnr(path)`: that reads its argument
 ---as a pattern and also answers with the one buffer whose name merely contains it -- `notes.md.bak`
 ---for `notes.md`, any open file for the folder it lies in.
 ---@param target string  absolute path
 ---@return integer
 function M.find_by_path(target)
-  local platform = require("filetree.util.platform")
-  local function key(p)
-    p = path.slashify(p)
-    return platform.is_windows() and vim.fn.tolower(p) or p
-  end
-  local want = key(target)
-  for _, bufnr in ipairs(vim.api.nvim_list_bufs()) do
-    if key(vim.api.nvim_buf_get_name(bufnr)) == want then return bufnr end
-  end
-  -- The same file by another way: through a linked folder (`/var` is a link on macOS, and Neovim resolves
-  -- it in a buffer's name) or, where the filesystem folds case, in another spelling. The folder is
-  -- resolved and not the file, which may be deleted by now.
-  local case_clash = require("filetree.util.case_clash")
-  local function parts(p)
-    local dir, base = path.slashify(p):match("^(.*)/([^/]+)$")
-    return dir, base
-  end
-  local function resolved(dir)
-    return key(vim.uv.fs_realpath(dir ~= "" and dir or "/") or dir)
-  end
-  local dir, base = parts(target)
-  if not dir then return -1 end
-  local real_dir = resolved(dir)
-  for _, bufnr in ipairs(vim.api.nvim_list_bufs()) do
-    local name = vim.api.nvim_buf_get_name(bufnr)
-    local buf_dir, buf_base = parts(name)
-    if buf_dir and vim.fn.tolower(buf_base) == vim.fn.tolower(base) then
-      if key(buf_base) == key(base) and resolved(buf_dir) == real_dir then return bufnr end
-      if case_clash.same_file(name, target) then return bufnr end
-    end
-  end
-  return -1
+  return M.finder()(target)
 end
 
 ---Find the last window in the current tabpage that holds a valid file buffer.

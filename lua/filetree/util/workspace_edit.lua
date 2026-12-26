@@ -64,10 +64,11 @@ local function paths_of(edit)
 end
 
 ---@param p string
+---@param find fun(p: string): integer  `buffer.finder()`
 ---@return { disk: string, tick: integer?, modified: boolean }
-local function state_of(p)
+local function state_of(p, find)
   local stat = vim.uv.fs_lstat(p)
-  local buf = buffer.find_by_path(p)
+  local buf = find(p)
   local loaded = buf ~= -1 and vim.api.nvim_buf_is_loaded(buf)
   return {
     disk = stat and ("%d:%d:%d.%d"):format(stat.ino, stat.size, stat.mtime.sec, stat.mtime.nsec)
@@ -100,7 +101,10 @@ function M.apply(edit, encoding)
   local readable, plain = pcall(normalized, edit)
   if not readable then return tostring(plain), {} end
   local paths = paths_of(plain)
-  local before = vim.tbl_map(state_of, paths)
+  local find = buffer.finder()
+  local before = vim.tbl_map(function(p)
+    return state_of(p, find)
+  end, paths)
 
   local checked, err = pcall(outdated, plain)
   if checked and not err then
@@ -109,8 +113,9 @@ function M.apply(edit, encoding)
   end
 
   local changed = {}
+  find = buffer.finder() -- the edit has made buffers
   for i, p in ipairs(paths) do
-    local was, is = before[i], state_of(p)
+    local was, is = before[i], state_of(p, find)
     -- a buffer the edit has only loaded is not changed
     local edited = is.tick ~= nil and is.modified and is.tick ~= was.tick
     if is.disk ~= was.disk or edited then changed[#changed + 1] = p end
