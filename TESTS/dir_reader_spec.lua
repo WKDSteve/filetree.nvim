@@ -344,6 +344,65 @@ local function hanging(way, shared, name)
   return still
 end
 
+-- ── many requests at once ────────────────────────────────────────────────────
+
+-- Counted, not timed: a waiting request is looked at about once, not again with every answer.
+do
+  local own = fresh(windows)
+  own._list = stand_in
+  own.STALL_MS = 100
+  local root = t.path("many-waiting")
+  vim.fn.mkdir(root, "p")
+  local left = 0
+  local function ask(dir)
+    left = left + 1
+    own.scandir(dir, function()
+      left = left - 1
+    end)
+  end
+  local function all_but(n)
+    wait(function()
+      return left <= n
+    end)
+    return left
+  end
+
+  for i = 1, 500 do
+    ask(("%s/alive-%d"):format(root, i))
+  end
+  t.eq("500 requests at once are all answered", all_but(0), 0)
+  t.eq(
+    "... each looked at once at the most",
+    { own._looked <= 500, own._looked },
+    { true, own._looked }
+  )
+
+  for i = 1, own.MAX_THREADS do
+    ask(("%s/dead-%d"):format(root, i))
+  end
+  own._looked = 0
+  for i = 1, 200 do
+    ask(("%s/dead-1/sub-%d"):format(root, i))
+  end
+  for i = 1, 200 do
+    ask(("%s/alive-%d"):format(root, i))
+  end
+  local rest = all_but(own.MAX_THREADS + 200)
+  t.eq("four hang, 200 wait behind them: the 200 others are answered", rest, own.MAX_THREADS + 200)
+  t.eq(
+    "... and each of the 400 is looked at once",
+    { own._looked <= 410, own._looked },
+    { true, own._looked }
+  )
+
+  t.put("many-waiting/release", {})
+  t.eq("... once those answer, all the rest are too", all_but(0), 0)
+  t.eq("... without going through them again and again", { own._looked <= 1000, own._looked }, {
+    true,
+    own._looked,
+  })
+end
+
 local _, before_hanging = handles()
 t.eq(
   "shared memory: no timer stays active behind them",

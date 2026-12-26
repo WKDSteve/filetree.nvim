@@ -50,6 +50,8 @@ M.STALL_MS = 1000
 ---@class FiletreeDirReaderJob
 ---@field dir string
 ---@field number? integer  Which request this is; an answer that names another one is thrown away.
+---@field key? string      `dir` as `within` compares it, made once.
+---@field stuck? boolean   It has been seen hanging: requests may be set aside because of it.
 ---@field cb fun(err?: string, body?: string)
 
 ---@class FiletreeDirReaderWorker
@@ -69,8 +71,46 @@ local workers = {}
 --- For specs: the threads of this module.
 ---@internal
 M._workers = workers
----@type FiletreeDirReaderJob[]
-local queue = {}
+---@class FiletreeDirReaderLine  Requests in the order they came, taken from the front.
+---@field first integer
+---@field last integer
+---@field [integer] FiletreeDirReaderJob
+
+---@type FiletreeDirReaderLine  Those that wait for a thread.
+local queue = { first = 1, last = 0 }
+--- Those found behind a folder that hangs: not looked at again until one that hangs answers, or fewer
+--- than `MAX_THREADS` threads are busy.
+---@type FiletreeDirReaderLine
+local held = { first = 1, last = 0 }
+--- For specs: how often a waiting request has been looked at.
+---@internal
+M._looked = 0
+
+---@param line FiletreeDirReaderLine
+---@param job FiletreeDirReaderJob
+local function push(line, job)
+  line.last = line.last + 1
+  line[line.last] = job
+end
+
+---@param line FiletreeDirReaderLine  Not an empty one.
+---@return FiletreeDirReaderJob
+local function pop(line)
+  local job = line[line.first]
+  line[line.first] = nil
+  line.first = line.first + 1
+  return job
+end
+
+--- What was set aside goes back to the front of the queue, in its order: it is older.
+local function release()
+  for i = held.last, held.first, -1 do
+    queue.first = queue.first - 1
+    queue[queue.first] = held[i]
+    held[i] = nil
+  end
+  held.first, held.last = 1, 0
+end
 --- The system gave no thread or no pipe: it is not asked again.
 local refused = false
 --- Requests made so far; each takes the next number.
@@ -245,6 +285,7 @@ local function finish(worker, err, body)
   local job = worker.job
   worker.job = nil
   worker.chunks = {}
+  if job and job.stuck then release() end
   pump()
   if not worker.job then worker.quiet() end
   if job then job.cb(err, body) end
@@ -429,49 +470,80 @@ local function hangs(worker, now)
   return now - worker.since >= M.STALL_MS * 1e6
 end
 
----@param dir string
----@param root string
----@return boolean  `dir` is `root`, or lies inside it (as far as the two strings tell).
-local function within(dir, root)
-  dir = dir:gsub("\\", "/"):gsub("/+$", "") .. "/"
-  root = root:gsub("\\", "/"):gsub("/+$", "") .. "/"
-  return dir:sub(1, #root) == root
+---@param job FiletreeDirReaderJob
+---@return string key  The folder with `/` between its parts and one at the end.
+local function key(job)
+  if not job.key then job.key = job.dir:gsub("\\", "/"):gsub("/+$", "") .. "/" end
+  return job.key
 end
 
----Hand `job` to a thread, if there is one for it now.
----@param job FiletreeDirReaderJob
----@return boolean given
----@return string|nil no_memory
-local function place(job)
+---@class FiletreeDirReaderState  The threads as they are now, kept up to date while requests are handed out.
+---@field busy integer
+---@field hanging integer                  Of the busy ones.
+---@field idle FiletreeDirReaderWorker[]
+---@field stuck string[]                   The folders of the hanging ones, as `key` makes them.
+
+---@return FiletreeDirReaderState
+local function survey()
   local now = uv.hrtime()
-  local idle ---@type FiletreeDirReaderWorker?
-  local busy, hanging, behind = 0, 0, false
+  local state = { busy = 0, hanging = 0, idle = {}, stuck = {} }
   for _, worker in ipairs(workers) do
     if not worker.job then
-      idle = idle or worker
+      state.idle[#state.idle + 1] = worker
     else
-      busy = busy + 1
+      state.busy = state.busy + 1
       if hangs(worker, now) then
-        hanging = hanging + 1
-        behind = behind or within(job.dir, worker.job.dir)
+        worker.job.stuck = true
+        state.hanging = state.hanging + 1
+        state.stuck[state.hanging] = key(worker.job)
       end
     end
   end
-  -- From here on only threads that hang make room. What is behind one of them would most likely hang as
-  -- well, and take the room from folders that answer.
-  if busy >= M.MAX_THREADS and (busy - hanging >= M.MAX_THREADS or behind) then return false end
-  if idle then
-    give(idle, job)
-    return true
+  return state
+end
+
+--- Whether any request could be handed out. From `MAX_THREADS` busy ones on only threads that hang make
+--- room.
+---@param state FiletreeDirReaderState
+---@return boolean
+local function room(state)
+  if state.busy >= M.MAX_THREADS and state.busy - state.hanging >= M.MAX_THREADS then
+    return false
   end
-  if #workers >= M.MAX_THREADS + M.MAX_SPARE or refused then return false end
-  local worker, no_memory = start()
-  if worker then
-    give(worker, job)
-    return true
+  return state.idle[1] ~= nil or (#workers < M.MAX_THREADS + M.MAX_SPARE and not refused)
+end
+
+--- Whether `job` gets none of the room that threads that hang have made: what is behind one of them
+--- would most likely hang as well, and take it from folders that answer.
+---@param state FiletreeDirReaderState
+---@param job FiletreeDirReaderJob
+---@return boolean
+local function behind(state, job)
+  if state.busy < M.MAX_THREADS then return false end
+  for _, root in ipairs(state.stuck) do
+    if key(job):sub(1, #root) == root then return true end
   end
-  refused = not no_memory
-  return false, no_memory
+  return false
+end
+
+--- Hand `job` to an idle thread, or to one more.
+---@param state FiletreeDirReaderState  One with `room`.
+---@param job FiletreeDirReaderJob
+---@return boolean given
+---@return string|nil no_memory
+local function hand(state, job)
+  local worker = table.remove(state.idle, 1)
+  local no_memory
+  if not worker then
+    worker, no_memory = start()
+    if not worker then
+      refused = not no_memory
+      return false, no_memory
+    end
+  end
+  give(worker, job)
+  state.busy = state.busy + 1
+  return true
 end
 
 ---@type uv.uv_timer_t?
@@ -482,7 +554,7 @@ local stall_timer
 local function watch_stalls()
   local now = uv.hrtime()
   local soonest ---@type number?
-  if #queue > 0 then
+  if queue.first <= queue.last then
     for _, worker in ipairs(workers) do
       if worker.job and not hangs(worker, now) then
         local left = worker.since + M.STALL_MS * 1e6 - now
@@ -499,12 +571,21 @@ local function watch_stalls()
 end
 
 pump = function()
-  local i = 1
-  while queue[i] do
-    if place(queue[i]) then
-      table.remove(queue, i)
-    else
-      i = i + 1
+  if queue.first <= queue.last or held.first <= held.last then
+    local state = survey()
+    while room(state) do
+      -- with a thread free in any case, what was set aside goes first
+      local line = (state.busy < M.MAX_THREADS and held.first <= held.last) and held or queue
+      local job = line[line.first]
+      if not job then break end
+      M._looked = M._looked + 1
+      if behind(state, job) then
+        push(held, pop(line))
+      elseif hand(state, job) then
+        pop(line)
+      else
+        break
+      end
     end
   end
   watch_stalls()
@@ -513,7 +594,11 @@ end
 ---@param job FiletreeDirReaderJob
 ---@return boolean taken
 local function submit(job)
-  local given, no_memory = place(job)
+  local state = survey()
+  local given, no_memory = false, nil
+  if room(state) and not behind(state, job) then
+    given, no_memory = hand(state, job)
+  end
   if given then return true end
   if #workers == 0 then
     if not no_memory then return false end
@@ -522,7 +607,7 @@ local function submit(job)
     end)
     return true
   end
-  queue[#queue + 1] = job
+  push(queue, job)
   watch_stalls()
   return true
 end
