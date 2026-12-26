@@ -97,7 +97,8 @@ vim.system = function(argv, sys_opts, on_exit)
   local job = { argv = argv, on_exit = on_exit, waited = false, timeout = sys_opts.timeout }
   starts[#starts + 1] = job
   return {
-    pid = 4242,
+    -- never a made-up number: lib signals the process group of a child for real on POSIX, and leaves pid 1 alone
+    pid = 1,
     wait = function()
       job.waited = true
       error("the editor waited for " .. argv[1])
