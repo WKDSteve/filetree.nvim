@@ -10,6 +10,7 @@
 --- A document and the assets deleted along with it in one dialog are one delete: their entries share a
 --- `group` (`M.new_group`), and one `U` brings back what is left of it, the document first.
 
+local file_id = require("filetree.util.file_id")
 local notify = require("filetree.util.notify").create("[filetree.trash.undo]")
 local confirm_choice = require("filetree.util.confirm_choice")
 local platform = require("filetree.util.platform")
@@ -48,6 +49,9 @@ end
 ---@field till          integer? Epoch second it was reported done.
 ---@field dev           integer? Device of the item before the delete.
 ---@field ino           integer? Its inode: a move within a file system keeps it.
+---@field size integer?
+---@field mtime table?
+---@field birthtime table?
 ---@field real_parent   string?  Its folder with every link resolved, before the delete.
 ---@field made_folder   string?  The folder the last restore had to make again for it.
 ---@field refs_undo_id  integer? Undo token of the `REF!` rewrite this delete triggered (see `M.attach_refs`).
@@ -78,6 +82,9 @@ local _pending = {}
 ---@field since integer
 ---@field dev integer?
 ---@field ino integer?
+---@field size integer?
+---@field mtime table?
+---@field birthtime table?
 ---@field real_parent string?
 
 local _last_group = 0
@@ -121,6 +128,9 @@ function M.before(path)
     since = os.time(),
     dev = stat and stat.dev,
     ino = stat and stat.ino,
+    size = stat and stat.size,
+    mtime = stat and stat.mtime,
+    birthtime = stat and stat.birthtime,
     real_parent = real_parent,
   }
 end
@@ -138,6 +148,9 @@ local function new_entry(original_path, before)
     till = os.time(),
     dev = before and before.dev,
     ino = before and before.ino,
+    size = before and before.size,
+    mtime = before and before.mtime,
+    birthtime = before and before.birthtime,
     real_parent = before and before.real_parent,
   }
 end
@@ -594,7 +607,7 @@ local function find_mac(entry)
   local dir = vim.env.HOME .. "/.Trash"
   local function is_it(file)
     local stat = uv.fs_lstat(file)
-    return stat ~= nil and stat.ino == entry.ino and stat.dev == entry.dev
+    return stat ~= nil and file_id.same(stat, entry)
   end
   -- by its own name first: that needs no listing, which macOS may refuse for this folder
   local same = dir .. "/" .. vim.fn.fnamemodify(entry.original_path, ":t")

@@ -7,6 +7,7 @@
 --- hidden ones included and Markdown files even where they are ignored. A name counts as harmless only
 --- where it is part of a Markdown or HTML link that leads to another file.
 
+local file_id = require("filetree.util.file_id")
 local pathutil = require("filetree.refs.pathutil")
 local ftpath = require("filetree.util.path")
 local scan = require("filetree.refs.scan")
@@ -745,9 +746,7 @@ local function judge(target, file, asset, roots)
       local stat = uv.fs_stat(cand)
       if stat and stat.type == "file" then
         -- one file under two paths: macOS finds a composed spelling of a decomposed name
-        if own and own.ino ~= 0 and stat.ino == own.ino and stat.dev == own.dev then
-          return "linked"
-        end
+        if own and own.ino ~= 0 and file_id.same(own, stat, true) then return "linked" end
         exists = true
       end
     end

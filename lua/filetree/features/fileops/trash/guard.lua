@@ -16,6 +16,7 @@
 --- Both hold for a Windows drive seen from WSL, too. Every other system trash refuses what it cannot take, so there
 --- the items are handed on as they are.
 
+local file_id = require("filetree.util.file_id")
 local platform = require("filetree.util.platform")
 local trash = require("filetree.features.fileops.trash.platform")
 local fsops = require("lib.nvim.cross.fs.mutate")
@@ -126,7 +127,13 @@ function M.settle(held, results)
   for i, h in pairs(held) do
     local here, keep = uv.fs_lstat(h.path), uv.fs_lstat(h.guard)
     local ok = results[i] ~= nil and results[i].ok
-    if here and here.ino == h.ino and here.dev == h.dev then
+    -- the number alone is no proof (`file_id`): taken for the held file, a stranger here would cost the last link
+    if
+      here
+      and here.ino == h.ino
+      and here.dev == h.dev
+      and (not keep or file_id.same(here, keep, true))
+    then
       -- not sure: only when it can be opened
       fate[i] = (h.sure or opens(h)) and "untouched" or "unclear"
     elseif not keep then

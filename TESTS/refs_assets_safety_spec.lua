@@ -738,6 +738,24 @@ t.eq(
   offered_and_kept(two_of("o-part", "ü(1) x.png", '<img src="other/%c3%bc(1)%20x.png">')),
   { { "ü(1) x.png" }, {} }
 )
+-- two files whose numbers above 2^53 read as one (neighbours on NTFS): the other one is not taken for the asset
+do
+  local uv = vim.uv or vim.loop
+  local real = uv.fs_stat
+  uv.fs_stat = function(path, ...)
+    local s = real(path, ...)
+    if type(s) == "table" and s.type == "file" and path:match("n%.png$") then s.ino = 2 ^ 60 end
+    return s
+  end
+  t.put("o-ino/.luarc.json", { "{}" })
+  t.put("o-ino/assets/n.png", { "PNG" })
+  t.put("o-ino/other/n.png", { "another picture" })
+  t.put("o-ino/doc.md", { "![a](<assets/n.png>)" })
+  t.put("o-ino/o.md", { '<img src="other/n%2epng">' })
+  local r = classify("o-ino/doc.md")
+  uv.fs_stat = real
+  t.eq("another file under the same number: offered", offered_and_kept(r), { { "n.png" }, {} })
+end
 t.eq(
   "an escaped link to the asset: linked",
   two_of("l-under", "foo_bar.png", "![x](assets/foo\\_bar.png)").why,
