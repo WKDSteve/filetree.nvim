@@ -127,15 +127,12 @@ function M.settle(held, results)
   for i, h in pairs(held) do
     local here, keep = uv.fs_lstat(h.path), uv.fs_lstat(h.guard)
     local ok = results[i] ~= nil and results[i].ok
-    -- the number alone is no proof (`file_id`): taken for the held file, a stranger here would cost the last link
-    if
-      here
-      and here.ino == h.ino
-      and here.dev == h.dev
-      and (not keep or file_id.same(here, keep, true))
-    then
+    if here and here.ino == h.ino and here.dev == h.dev then
+      -- The number alone is no proof (`file_id`). When the rest does not agree, a stranger lies there or the
+      -- attributes are old: nothing is concluded then, and the second link stays.
+      local same = not keep or file_id.same(here, keep, true)
       -- not sure: only when it can be opened
-      fate[i] = (h.sure or opens(h)) and "untouched" or "unclear"
+      fate[i] = same and (h.sure or opens(h)) and "untouched" or "unclear"
     elseif not keep then
       fate[i] = "unknown"
     elseif keep.nlink < h.nlink then

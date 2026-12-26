@@ -353,7 +353,19 @@ local function send(paths, cb, require_symlink, still_ok)
       if not yes then return cb(results) end
       released(
         function(which, done)
-          local n = 0
+          local n, unlinked = 0, {}
+
+          ---Whether `path` is still what the question was about. Another link of one of the files deleted here
+          ---reads with a new change time, and that was this delete.
+          local function still(path, asked)
+            local now = identity(path)
+            if not now or not asked then return false end
+            for _, gone in ipairs(unlinked) do
+              if vim.deep_equal(gone, asked) then now.ctime = asked.ctime end
+            end
+            return vim.deep_equal(now, asked)
+          end
+
           local function step()
             n = n + 1
             local path = which[n]
@@ -365,13 +377,14 @@ local function send(paths, cb, require_symlink, still_ok)
             -- the question can stay open for as long as it likes
             if not symlink_still_ok(path, require_symlink) then
               answer({ ok = false, err = "no longer a symlink" })
-            elseif not asked_about[n] or not vim.deep_equal(identity(path), asked_about[n]) then
+            elseif not still(path, asked_about[n]) then
               answer({ ok = false, err = "it is not what the question was about any more" })
             elseif why[n].no_trash == "unsure" then
               trash_platform.send(path, answer) -- maybe there is a bin after all
             else
               -- a file (see trash.guard): not the call that would take a folder with all that is in it
               local ok, err = vim.uv.fs_unlink(path)
+              if ok then unlinked[#unlinked + 1] = asked_about[n] end
               answer({ ok = ok == true, err = not ok and tostring(err) or nil })
             end
           end
