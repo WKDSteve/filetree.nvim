@@ -12,11 +12,25 @@ local uv = vim.uv or vim.loop
 
 local M = {}
 
----The home trash (`$XDG_DATA_HOME/Trash`).
+---@param path string
+---@return boolean
+local function is_absolute(path)
+  if vim.startswith(path, "/") then return true end
+  return package.config:sub(1, 1) == "\\" and path:find("^%a:[/\\]") ~= nil
+end
+
+---The home trash (`$XDG_DATA_HOME/Trash`). The specification has a relative `$XDG_DATA_HOME` ignored: taken as it is,
+---the trash lay wherever Neovim happened to be.
 ---@return string
 function M.dir()
   local data = vim.env.XDG_DATA_HOME
-  if not data or data == "" then data = vim.env.HOME .. "/.local/share" end
+  if not data or not is_absolute(data) then
+    local home = vim.env.HOME
+    if not home or home == "" then home = uv.os_homedir() or "" end
+    -- no home folder: a relative path, which nothing is moved to (`put`); never one below the root
+    if not is_absolute(home) then home = "." end
+    data = home .. "/.local/share"
+  end
   return data .. "/Trash"
 end
 
@@ -100,6 +114,20 @@ function M.find(paths, since, till)
   return best
 end
 
+---Make the folders of the trash. nil, or why they are not there.
+---@param dir string
+---@return string? err
+local function make_dirs(dir)
+  for _, sub in ipairs({ "/files", "/info" }) do
+    -- mkdir raises; 448 is 0700
+    local ok, err = pcall(vim.fn.mkdir, dir .. sub, "p", 448)
+    local stat = uv.fs_stat(dir .. sub)
+    if not stat or stat.type ~= "directory" then
+      return "cannot make " .. dir .. sub .. (ok and "" or (": " .. tostring(err)))
+    end
+  end
+end
+
 ---Take a free name in the trash for `path` and write its record, as the specification asks for: the record first,
 ---created exclusively, then the item. The caller moves the item to `file`, and removes `info` when that fails.
 ---@param path string
@@ -107,8 +135,8 @@ end
 ---@return string? err
 function M.reserve(path)
   local dir = M.dir()
-  vim.fn.mkdir(dir .. "/files", "p", 448) -- 0700
-  vim.fn.mkdir(dir .. "/info", "p", 448)
+  local no_dirs = make_dirs(dir)
+  if no_dirs then return nil, no_dirs end
   local base = vim.fn.fnamemodify(path, ":t")
   local err
   for i = 1, 10000 do
@@ -122,17 +150,92 @@ function M.reserve(path)
           M.encode(path),
           os.date("%Y-%m-%dT%H:%M:%S")
         )
-        local written = uv.fs_write(fd, text, 0)
-        uv.fs_close(fd)
-        if written == #text then return { stem = stem, file = file, info = info } end
+        local written, write_err = uv.fs_write(fd, text, 0)
+        local closed, close_err = uv.fs_close(fd)
+        if written == #text and closed then return { stem = stem, file = file, info = info } end
         uv.fs_unlink(info)
-        return nil, "could not write " .. info
+        return nil, "could not write " .. info .. ": " .. tostring(write_err or close_err or "cut short")
       end
       err = why
       if code ~= "EEXIST" then break end
     end
   end
   return nil, err or "no free name in the trash"
+end
+
+---`path` with the links of the folders that exist followed. The last part stays as it is written when `keep_last` (a
+---link that goes to the trash is moved itself, not what it points at).
+---@param path string
+---@param keep_last boolean
+---@return string
+local function resolved(path, keep_last)
+  local rest = {} ---@type string[]
+  local head = path
+  if keep_last then
+    rest[1], head = vim.fs.basename(head), vim.fs.dirname(head)
+  end
+  while true do
+    local real = uv.fs_realpath(head)
+    if real then
+      head = real
+      break
+    end
+    local up = vim.fs.dirname(head)
+    if up == head then break end
+    table.insert(rest, 1, vim.fs.basename(head))
+    head = up
+  end
+  for _, part in ipairs(rest) do
+    head = (head:gsub("/$", "")) .. "/" .. part
+  end
+  return head
+end
+
+---Why `path` must not go to the trash: it is the trash, lies in it, or holds it. Asked before anything is made, so that
+---a refusal leaves no folder behind in what was to be deleted.
+---@param path string  Absolute, without a trailing slash.
+---@return string? why
+local function refusal(path)
+  local trash = M.dir()
+  if not is_absolute(trash) then return "there is no home folder for the trash" end
+  local function within(inner, outer)
+    return inner == outer or vim.startswith(inner, (outer:gsub("/$", "")) .. "/")
+  end
+  for _, dir in ipairs({ trash, resolved(trash, false) }) do
+    for _, item in ipairs({ path, resolved(path, true) }) do
+      if within(item, dir) then return "it is the trash or lies in it" end
+      if within(dir, item) then return "the trash lies in it" end
+    end
+  end
+end
+
+---Move `path` into the home trash: with one rename, which either moves it whole or not at all. Nothing is ever copied
+---and nothing removed, so on every failure the item is where it was. On another file system than the trash the rename
+---is refused: the specification wants a trash on that file system then, and there is none here.
+---
+---A link is moved itself, never what it points at.
+---@param path string  Absolute.
+---@return boolean ok
+---@return string? err
+function M.put(path)
+  local source = #path > 1 and (path:gsub("/+$", "")) or path
+  local name = source:match("[^/]*$")
+  if not is_absolute(source) or source == "/" or name == "." or name == ".." then
+    return false, "not a path that can go to the trash"
+  end
+  local there, stat_err = uv.fs_lstat(source)
+  if not there then return false, tostring(stat_err) end
+  local why = refusal(source)
+  if why then return false, why end
+  local item, no_record = M.reserve(source)
+  if not item then return false, "no trash record: " .. tostring(no_record) end
+  local ok, err, code = uv.fs_rename(source, item.file)
+  if ok then return true end
+  uv.fs_unlink(item.info)
+  if code == "EXDEV" then
+    return false, "it is on another file system than the trash (" .. M.dir() .. ")"
+  end
+  return false, tostring(err)
 end
 
 return M

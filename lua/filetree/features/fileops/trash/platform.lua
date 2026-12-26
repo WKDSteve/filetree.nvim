@@ -466,64 +466,31 @@ local function trash_linux(path, cb)
 end
 
 ---@internal
----The XDG trash without a tool: each item gets its record first (`xdg.reserve`), as the specification asks for. The
----record is what `U` and every file manager find the item's old place by; without one, only its name was left, and an
----item of the same name from another folder was overwritten in the trash.
----
----One `mv` for all items that keep their name there; an item whose name is taken gets a new one and its own `mv`.
+---The XDG trash without a tool (`xdg.put`): in this process, one rename per item. No `mv`: across file systems it
+---copies and then removes, so a failure in the middle left a part here and a part there.
 ---@param paths string[]
----@param cb fun(results: TrashResult[])
+---@param cb fun(results: TrashResult[])  One per path, same order; on the main loop, like the other backends.
 function M._xdg_batch(paths, cb)
   local xdg = require("filetree.features.fileops.trash.xdg")
-  local results, items = {}, {}
-  local jobs = {} ---@type string[][]
-  local together = { "mv" }
-  for i, p in ipairs(paths) do
-    local source = #p > 1 and (p:gsub("/+$", "")) or p
-    local item, err = xdg.reserve(source)
-    if not item then
-      results[i] = { ok = false, err = "no trash record: " .. tostring(err) }
+  local results = {}
+  for i, path in ipairs(paths) do
+    local ran, ok, err = pcall(xdg.put, path)
+    if ran and ok then
+      results[i] = { ok = true }
     else
-      items[i] = item
-      if item.stem == vim.fn.fnamemodify(source, ":t") then
-        together[#together + 1] = source
-      else
-        jobs[#jobs + 1] = { "mv", source, item.file }
-      end
+      results[i] = { ok = false, err = "not moved to the trash: " .. tostring(ran and err or ok) }
     end
   end
-  if #together > 1 then
-    together[#together + 1] = xdg.dir() .. "/files"
-    table.insert(jobs, 1, together)
-  end
-
-  local n, failed = 0, nil
-  local function step()
-    n = n + 1
-    if jobs[n] then
-      return run(jobs[n], "mv to XDG Trash failed", function(result)
-        failed = failed or result.err
-        step()
-      end)
-    end
-    for i, p in ipairs(paths) do
-      if items[i] then
-        local gone = not path_exists(p)
-        results[i] = { ok = gone, err = not gone and (failed or "still there after mv") or nil }
-        if not gone then pcall(vim.fn.delete, items[i].info) end
-      end
-    end
+  vim.schedule(function()
     cb(results)
-  end
-  step()
+  end)
 end
 
 ---@internal
----One process for the whole batch: `gio trash`, `trash-put` and `mv` (into
----a directory destination) all already accept multiple source paths in a
----single invocation, same as `run_mac_batch`'s reasoning -- no
----generated-script trick needed here either. Per-path outcome is
----determined the same way too: check existence afterward rather than
+---One process for the whole batch: `gio trash` and `trash-put` both accept
+---multiple source paths in a single invocation, same as `run_mac_batch`'s
+---reasoning -- no generated-script trick needed here either. Per-path outcome
+---is determined the same way too: check existence afterward rather than
 ---trying to attribute one shared exit code across several paths.
 ---@param paths string[]
 ---@param cb fun(results: TrashResult[])  one result per input path, same order.
