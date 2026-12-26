@@ -263,28 +263,11 @@ local function other_device(path)
   local parent = uv.fs_stat(vim.fs.dirname(path))
   if not stat or not parent then return "it cannot be looked at" end
   if stat.dev ~= parent.dev then return "it is a mount point" end
-  local folders = stat.type == "directory" and { path } or {}
-  while #folders > 0 do
-    local folder = table.remove(folders)
-    local scan, scan_err = uv.fs_scandir(folder)
-    if not scan then return "not all of it can be read (" .. shown(tostring(scan_err)) .. ")" end
-    while true do
-      local name, kind = uv.fs_scandir_next(scan)
-      if not name then break end
-      -- what a scan calls a link may be a mounted volume: `fs_lstat` decides
-      if kind ~= "file" then
-        local child = (folder:gsub("/$", "")) .. "/" .. name
-        local found, err = uv.fs_lstat(child)
-        if not found then return "not all of it can be read (" .. shown(tostring(err)) .. ")" end
-        if found.type == "directory" then
-          if found.dev ~= stat.dev then
-            return "a file system is mounted below it (" .. shown(child) .. ")"
-          end
-          folders[#folders + 1] = child
-        end
-      end
-    end
-  end
+  if stat.type ~= "directory" then return nil end
+  local windows = require("filetree.util.platform").is_windows()
+  local why = require("filetree.features.fileops.trash.device_walk").walk(path, stat.dev, windows)
+  -- the walk hands a path on as it is
+  return why and shown(why)
 end
 
 ---Why `path` must stay for what is mounted: a rename takes a mount below a folder along, and emptying the trash then
