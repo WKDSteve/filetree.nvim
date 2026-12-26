@@ -9,17 +9,17 @@ policy stack that decides where "here" is.
 Every feature that needs to know "what tree plugin am I running against"
 goes through one `FiletreeAdapter` interface instead of branching on the
 adapter name. A feature calls `adapter.get_current_node()`,
-`adapter.get_root_path()`, `adapter.set_root()`, etc.; five built-in
-adapters (see [BACKENDS.md](BACKENDS.md)) implement that interface for
-neo-tree, nvim-tree, netrw, oil.nvim and mini.files, and `M.register_adapter()`
-lets a user or another plugin add a sixth without touching filetree's own
-source. This is why a feature written once (marks, trash, cwd_mode, the PDF
-bridge, ...) works identically across all five backends: it never contains
-tree-specific code, only adapter calls.
+`adapter.get_root_path()`, `adapter.set_root()`, etc.; built-in adapters
+(see [BACKENDS.md](BACKENDS.md)) implement that interface for neo-tree,
+nvim-tree, netrw, oil.nvim, mini.files and filetree's own tree (`native`), and
+`M.register_adapter()` lets a user or another plugin add one more without
+touching filetree's own source. This is why a feature written once (marks,
+trash, cwd_mode, the PDF bridge, ...) is not tied to one backend: it talks to
+the adapter, not to the tree plugin.
 
 - **Tab:** true
 - **Module:** [`adapter/init.lua`](../../lua/filetree/adapter/init.lua) (`M.register`, `M.resolve`, `M.get`, `M.list`); interface contract in [`@types/adapter.lua`](../../lua/filetree/@types/adapter.lua) (`FiletreeAdapter`)
-- **Config:** `opts.adapter` (`"neotree"|"nvimtree"|"netrw"|"oil"|"mini_files"|"auto"`, default `"auto"` — tries neotree → nvimtree → netrw → oil → mini_files, first `is_available()` wins)
+- **Config:** `opts.adapter` (`"neotree"|"nvimtree"|"netrw"|"oil"|"mini_files"|"native"|"auto"`, default `"auto"` — tries neotree → nvimtree → netrw → oil → mini_files, first `is_available()` wins; `native` is only used when named)
 
 ### The interface
 
@@ -167,7 +167,7 @@ directories, `.DS_Store`, editor dirs, and similar. Toggle at runtime with
 the adapter's own native "show hidden" key (`H` on neo-tree/nvim-tree).
 
 - **Module:** [`features/infra/ignore_list/init.lua`](../../lua/filetree/features/infra/ignore_list/init.lua)
-- **Config:** top-level `opts.ignore_list` — `true` (default, built-in list, also reads `lib.nvim` config if present), `false` (show everything), or a `string[]` that fully replaces the built-in list
+- **Config:** top-level `opts.ignore_list` — `true` (default, the built-in list is `lib.nvim.fs.ignore.list`'s), `false` (show everything), or a `string[]` that fully replaces the built-in list
 
 ## Hooks API
 
@@ -194,8 +194,9 @@ end)
 ## Safety / Backup
 
 An opt-in backup **API** with no keymaps of its own — enabling it has no
-visible effect on its own; other features (`smart_rename`, `trash`) call
-into it when their own `use_safety`/`use_safety` option is set. Copies a
+visible effect on its own; other features (`trash`, `smart_rename`, `move`,
+`copy_move`, `rename_batch`) call into it when their own `use_safety` option is
+set (default `true`, except for `trash`). Copies a
 file to a backup directory before a destructive op runs, with an optional
 dry-run mode that only logs what would happen.
 

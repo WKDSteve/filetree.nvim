@@ -64,8 +64,8 @@ The model is told three things and nothing else:
   changes files. A filetree feature's key is named after the feature and the
   action (`open_variants.vsplit`, `trash.trash`, `cwd_mode.lock_here`), so the
   name does not change with the key. An action registered with `ai = false`
-  is left out, and so are `shell_run`, `quickpick`, `tree_toggle` and the
-  context menu.
+  is left out, and so are `shell_run`, `term_run`, `quickpick`, `tree_toggle`
+  and the context menu.
 - **The tree**: its root, the cwd, the view, the entry under the cursor, the
   marked entries and the paths the tree already knows (the rows and the folders
   it has read; at most `max_paths`, names only). **Never the content of a
