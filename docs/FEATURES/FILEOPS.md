@@ -45,6 +45,11 @@ summary) via `lib.nvim.progress` — see
 `progress_style` option (top-level `require("filetree").setup({...})`
 config, not per-feature).
 
+A paste of more than 20 entries (files of a copied folder count) that takes
+longer than a moment goes on in pieces: the editor takes input in between,
+and a second paste is refused until the first is done. Quitting Neovim
+finishes it first.
+
 A cut+paste is a move, so it runs the [reference engine](#references)
 too — the scan starts when you press `x`, and overlaps with you navigating
 to the paste target. A copy never breaks a reference (the original stays

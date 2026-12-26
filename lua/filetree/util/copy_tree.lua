@@ -39,9 +39,10 @@ end
 ---@param src string
 ---@param dst string
 ---@param root string?
+---@param tick fun()?  called before each entry
 ---@return boolean ok
 ---@return string? err
-local function copy_dir(src, dst, root)
+local function copy_dir(src, dst, root, tick)
   -- both raise instead of reporting: no right to write here, or to list there
   local made, why = pcall(vim.fn.mkdir, dst, "p")
   if not made then return false, tostring(why) end
@@ -49,6 +50,7 @@ local function copy_dir(src, dst, root)
   local listed, names = pcall(vim.fn.readdir, src)
   if not listed then return false, tostring(names) end
   for _, name in ipairs(names) do
+    if tick then tick() end
     local s = src .. "/" .. name
     local d = dst .. "/" .. name
     local ok, err
@@ -58,7 +60,7 @@ local function copy_dir(src, dst, root)
       if case_clash.same_file(s, root) then
         ok = true
       else
-        ok, err = copy_dir(s, d, root)
+        ok, err = copy_dir(s, d, root, tick)
       end
     else
       ok, err = fsops.copy_file(s, d)
@@ -73,21 +75,23 @@ end
 ---lie inside `src`: the copy then holds everything but itself.
 ---@param src string
 ---@param dst string
+---@param tick fun()?  Called before each entry; may yield (`filetree.util.slices`).
 ---@return boolean ok
 ---@return string? err  libuv-style failure reason of whichever entry failed first
-function M.dir(src, dst)
-  return copy_dir(src, dst, nil)
+function M.dir(src, dst, tick)
+  return copy_dir(src, dst, nil, tick)
 end
 
 ---Copy `src` (a file, a symlink or a directory) to `dst`. No collision handling: the caller has
 ---already decided what to do about an existing `dst`.
 ---@param src string
 ---@param dst string
+---@param tick fun()?  Called before each entry of a folder; may yield (`filetree.util.slices`).
 ---@return boolean ok
 ---@return string? err  libuv-style failure reason, when not ok
-function M.copy(src, dst)
+function M.copy(src, dst, tick)
   if symlink.is_link(src) then return M.symlink(src, dst) end
-  if vim.fn.isdirectory(src) == 1 then return M.dir(src, dst) end
+  if vim.fn.isdirectory(src) == 1 then return M.dir(src, dst, tick) end
   local ok, err = fsops.copy_file(src, dst)
   return ok == true, err
 end

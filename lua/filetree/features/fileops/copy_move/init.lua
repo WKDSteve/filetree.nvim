@@ -54,6 +54,8 @@ local progress = require("filetree.util.progress")
 local copy_tree = require("filetree.util.copy_tree")
 local bind = require("filetree.util.bind")
 local hooks = require("filetree.util.hooks")
+-- A paste of many entries gives the editor back between them.
+local slices = require("filetree.util.slices")
 
 local M = {}
 
@@ -113,6 +115,13 @@ local _ns = -1
 
 ---@type ClipboardEntry[]
 local _clipboard = {}
+
+---A paste of up to this many entries (a file, or an entry of a copied folder) is over at once; a
+---longer one goes on in pieces.
+local SYNC_ENTRIES = 20
+
+-- While a paste is under way a second one would take the same staged items.
+local _pasting = false
 
 -- Sentinel: an entry the user chose to skip while resolving a case-only
 -- collision in the pre-paste prompt (see `resolve_case_clashes`).
@@ -269,12 +278,13 @@ end
 ---shared with `safety.backup` (see filetree.util.copy_tree).
 ---@param src string
 ---@param dst string
+---@param tick fun()  see `filetree.util.slices`
 ---@return integer rc   0 on success, 1 on failure
 ---@return string? err  libuv-style failure reason, when rc == 1 -- e.g. the
 ---  same kind of Windows sharing lock `do_move` now reports (see that
 ---  function's own doc comment); a copy can hit it exactly the same way.
-local function do_copy_impl(src, dst)
-  local ok, err = copy_tree.copy(src, dst)
+local function do_copy_impl(src, dst, tick)
+  local ok, err = copy_tree.copy(src, dst, tick)
   return ok and 0 or 1, err
 end
 
@@ -284,18 +294,19 @@ end
 ---@param src string
 ---@param dst string
 ---@param replacing boolean  `dst` exists and is to be replaced (see `conflict.replace`)
+---@param tick fun()
 ---@return integer rc
 ---@return string? err
-local function do_copy(src, dst, replacing)
+local function do_copy(src, dst, replacing, tick)
   hooks.emit("before_copy", { src = src, dst = dst })
   local rc, err
   if replacing then
     local ok, why = conflict.replace(dst, function()
-      return copy_tree.copy(src, dst)
+      return copy_tree.copy(src, dst, tick)
     end, src)
     rc, err = ok and 0 or 1, why
   else
-    rc, err = do_copy_impl(src, dst)
+    rc, err = do_copy_impl(src, dst, tick)
   end
   hooks.emit("after_copy", { src = src, dst = dst, ok = rc == 0 })
   return rc, err
@@ -360,7 +371,8 @@ end
 ---  override chosen up-front while resolving a case-only collision: a string
 ---  path to use instead of `dst_dir/<name>`, or the `SKIP` sentinel to drop
 ---  the item.
-local function do_paste_impl(dst_dir, conflict_mode, overrides)
+---@param since? integer  `vim.uv.hrtime` when the checks before the paste began (`filetree.util.slices`)
+local function do_paste_impl(dst_dir, conflict_mode, overrides, since)
   overrides = overrides or {}
   -- What is pasted is what was staged when it was asked for: something else staged (or the clipboard
   -- cleared) while the reference scan below still runs is for the next paste.
@@ -372,15 +384,6 @@ local function do_paste_impl(dst_dir, conflict_mode, overrides)
     notify.error("Pasting what was cut " .. reason)
     return
   end
-  if _cfg.use_safety then
-    local ok_s, safety = require("filetree.features").load("safety")
-    if ok_s and safety then
-      for _, e in ipairs(items) do
-        pcall(safety.before_move, e.path, dst_dir .. "/" .. vim.fn.fnamemodify(e.path, ":t"))
-      end
-    end
-  end
-
   -- Await the reference scan for the cut items (started on stage_cut, so
   -- likely long finished by the time the user navigated here). It saw the
   -- sources at their old locations, and the copy/move loop runs only inside
@@ -392,7 +395,19 @@ local function do_paste_impl(dst_dir, conflict_mode, overrides)
   local refs_handle = _cut_prefetch
     or require("filetree.refs.settled").prefetch(cut_paths, { op = "move" })
 
-  refs_handle.await(function(scan_result)
+  ---@param scan_result FiletreeRefScanResult
+  ---@param tick fun()
+  local function transfer_all(scan_result, tick)
+    if _cfg.use_safety then
+      local ok_s, safety = require("filetree.features").load("safety")
+      if ok_s and safety then
+        for _, e in ipairs(items) do
+          tick()
+          pcall(safety.before_move, e.path, dst_dir .. "/" .. vim.fn.fnamemodify(e.path, ":t"))
+        end
+      end
+    end
+
     local prog = progress.create({ title = "[filetree.copy_move]" })
     local errors = 0
     local done = 0
@@ -413,6 +428,7 @@ local function do_paste_impl(dst_dir, conflict_mode, overrides)
     local landed = conflict.landed() -- targets this batch wrote itself
 
     for i, e in ipairs(items) do
+      tick()
       if prog then
         prog:update({
           text = vim.fn.fnamemodify(e.path, ":t"),
@@ -479,7 +495,7 @@ local function do_paste_impl(dst_dir, conflict_mode, overrides)
 
       if dst then
         if e.op == "copy" then
-          local rc, err = do_copy(e.path, dst, replacing)
+          local rc, err = do_copy(e.path, dst, replacing, tick)
           if rc ~= 0 then
             notify_transfer_failure(e.path, dst, err)
             errors = errors + 1
@@ -511,6 +527,7 @@ local function do_paste_impl(dst_dir, conflict_mode, overrides)
       end
     end
 
+    tick() -- the references of a large cut are work of their own
     local msg =
       string.format("Pasted %d/%d item(s) into %s", done, #items, vim.fn.fnamemodify(dst_dir, ":t"))
     if skipped > 0 then msg = msg .. string.format(" (%d skipped)", skipped) end
@@ -565,6 +582,23 @@ local function do_paste_impl(dst_dir, conflict_mode, overrides)
         title = "Links inside the copied item(s)",
       }, after_refs_handled)
     end
+  end
+
+  refs_handle.await(function(scan_result)
+    if _pasting then
+      notify.warn("A paste is still running")
+      return
+    end
+    _pasting = true
+    -- the safety copies count as entries of their own
+    slices.run(SYNC_ENTRIES, function(tick)
+      transfer_all(scan_result, tick)
+    end, {
+      finally = function()
+        _pasting = false
+      end,
+      since = #items > SYNC_ENTRIES and since or nil,
+    })
   end)
 end
 
@@ -618,6 +652,7 @@ end
 ---same as before this feature existed.
 ---@param dst_dir string
 local function paste_resolving_conflicts(dst_dir)
+  local since = vim.uv.hrtime()
   resolve_case_clashes(dst_dir, function(overrides)
     -- Genuine collisions still needing the batch resolution — excluding the
     -- case-only ones just handled and the case-only cut renames (harmless).
@@ -630,7 +665,7 @@ local function paste_resolving_conflicts(dst_dir)
     end
 
     if #conflicts == 0 then
-      do_paste_impl(dst_dir, nil, overrides)
+      do_paste_impl(dst_dir, nil, overrides, since)
       return
     end
 
@@ -664,6 +699,10 @@ function M.paste()
     return
   end
   if not _adapter then return end
+  if _pasting then
+    notify.warn("A paste is still running")
+    return
+  end
 
   local node = _adapter.get_current_node()
   local dst_dir
