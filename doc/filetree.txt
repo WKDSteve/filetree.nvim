@@ -1860,8 +1860,8 @@ Hides common filesystem clutter from the tree by default — `.git`,
 directories, `.DS_Store`, editor dirs, and similar. Toggle at runtime with the
 adapter's own native "show hidden" key (`H` on neo-tree/nvim-tree).
 
-Config: top-level `opts.ignore_list` — `true` (default, built-in list, also
-        reads `lib.nvim` config if present), `false` (show everything), or a
+Config: top-level `opts.ignore_list` — `true` (default, the built-in list is
+        `lib.nvim.fs.ignore.list`'s), `false` (show everything), or a
         `string[]` that fully replaces the built-in list
 
 Module: lua/filetree/features/infra/ignore_list/
