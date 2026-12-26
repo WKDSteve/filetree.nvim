@@ -180,6 +180,30 @@ t.eq("... the older one of the path stays", vim.uv.fs_lstat(t.path("w/doc")), ni
 forget_all()
 forget_all()
 
+-- `gio` cut off by the time limit: what it did is not known, so U stops there
+do
+  trash("y/older")
+  trash("y/newer")
+  local rename = vim.uv.fs_rename
+  -- as after a `gio` that had already moved the item when it was cut off
+  vim.uv.fs_rename = function()
+    return nil, "ENOENT: no such file or directory", "ENOENT"
+  end
+  local executable, run = vim.fn.executable, undo._run
+  vim.fn.executable = function(name)
+    if name == "gio" then return 1 end
+    return executable(name)
+  end
+  undo._run = function(_, cb)
+    cb(false, "gio did not finish within 120 s", 124)
+  end
+  t.eq("gio ran out of time: U does not go on", press(), { false, "y/newer" })
+  t.eq("... both are kept", history(), { "y/newer", "y/older" })
+  vim.fn.executable, undo._run, vim.uv.fs_rename = executable, run, rename
+  forget_all()
+  forget_all()
+end
+
 -- items deleted together
 trash("g/before")
 local group = undo.new_group()
