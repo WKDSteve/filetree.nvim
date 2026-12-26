@@ -111,7 +111,10 @@ others. git is asked in the background (`git ls-files`, one per work tree and
 again only after git wrote the index or the rules); a repository without a sparse
 checkout is told from its `.git` alone and starts no git at all.
 `native.sparse_checkout.enabled = false` turns it off. A linked worktree and a
-submodule count for themselves.
+submodule count for themselves. A git that only looks is stopped after ten
+seconds: the tree then shows none of these entries and says so once, and asks
+again after git wrote the index or the rules. A checkout (`gc`) has no limit,
+since stopping it half way would leave half a checkout behind.
 
 - **Looking.** `<CR>` on a file shows it as it is in `HEAD`, in a read-only
   buffer named `filetree-hidden://...` that `:w`, `:w!` and `:saveas` refuse to

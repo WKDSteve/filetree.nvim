@@ -18,6 +18,7 @@
 local list = require("filetree.native.fs.list")
 local git = require("filetree.native.sparse.git")
 local repos = require("filetree.native.sparse.repo")
+local notify = require("filetree.util.notify").create("[filetree.sparse]")
 
 local M = {}
 
@@ -42,6 +43,7 @@ local options = vim.deepcopy(DEFAULTS)
 ---@field stamp string|nil  Of the index `folders` was read from.
 ---@field reading boolean
 ---@field failed string|nil  Why git could not say it.
+---@field told boolean|nil  It was said that git takes too long; not again until it has answered.
 ---@field waiting (fun())[]  Called once the reading that is on its way, or the next one, has ended.
 
 ---@type table<string, Filetree.Sparse.State>  By the top of the work tree.
@@ -145,6 +147,32 @@ local function read(state)
   }, function(res)
     if asked ~= generation then return end
     state.reading = false
+    if res.timed_out then
+      -- nothing of it is shown, not what was read before either; and it is not asked again until git
+      -- writes the index or the rules
+      local had = next(state.folders) ~= nil
+      state.stamp, state.failed, state.folders, state.count = stamp, res.stderr, {}, 0
+      -- whoever waits for this answer says it
+      if not state.told and #state.waiting == 0 then
+        notify.warn(
+          ("what the sparse checkout of %s leaves out is not shown: %s"):format(
+            require("filetree.util.one_line")(state.repo.top),
+            res.stderr
+          )
+        )
+      end
+      state.told = true
+      for fn in pairs(had and listeners or {}) do
+        fn(state.repo.top)
+      end
+      local waiting = state.waiting
+      state.waiting = {}
+      for _, fn in ipairs(waiting) do
+        fn()
+      end
+      return
+    end
+    state.told = nil
     if repos.stamp(state.repo) ~= stamp then return read(state) end
     -- also after a failure: it would fail again for every folder that is listed
     state.stamp = stamp
@@ -248,6 +276,14 @@ function M.settled(top, cb)
   local state = states[top]
   if state and not state.reading and state.stamp == repos.stamp(state.repo) then return cb() end
   M.reread(top, cb)
+end
+
+---Why git could not say what is hidden there, the last time it was asked.
+---@param top string
+---@return string|nil
+function M.failed(top)
+  local state = states[top]
+  return state and state.failed or nil
 end
 
 ---Hidden files at or below a path. Only what is known; asks nobody.
