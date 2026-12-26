@@ -1608,14 +1608,19 @@ same place.
 
 On Linux without `gio` and `trash-put` the plugin moves the item to the XDG
 trash itself (`$XDG_DATA_HOME/Trash`, by default `~/.local/share/Trash`), with
-its record, so `U` (which calls `mv`) and a file manager can bring it back. It
-is one rename: the item goes whole or stays where it is, and a message says
-why. It is never copied and never deleted. It stays, among others, when it is
-on another file system than that trash (a trash on that drive needs `gio` or
-`trash-put`), when it is the trash, lies in it or holds it, and when it is a
-mount point or something is mounted below it (by `/proc/self/mountinfo`;
-emptying the trash would remove what is on that file system). A link to a
-mount point goes, it is only the link.
+its record, so `U` and a file manager can bring it back. It is one rename: the
+item goes whole or stays where it is, and a message says why. It is never
+copied and never deleted. It stays, among others, when it is on another file
+system than that trash (a trash on that drive needs `gio` or `trash-put`),
+when it is the trash, lies in it or holds it, and when it is a mount point or
+something is mounted below it (by `/proc/self/mountinfo`; emptying the trash
+would remove what is on that file system). A link to a mount point goes, it is
+only the link.
+
+`U` brings an item back the same way on Linux, also where `gio` could not:
+with one rename. When something lies at the old place nothing is overwritten,
+and when that place is on another file system than the trash by now the item
+stays in the trash, so `U` can be pressed again.
 
 Windows deletes for good, and calls it a success, where there is no Recycle
 Bin: on a network drive with a letter, on many USB sticks, when the bin is

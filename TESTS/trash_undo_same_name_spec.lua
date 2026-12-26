@@ -6,7 +6,7 @@
 -- Windows: the real script in a real PowerShell, against a stand-in of the Recycle Bin (a folder of "$R…"/"$I…"
 -- pairs; the shell object is a function of the test). The user's own bin is not opened.
 -- Linux and WSL's Linux side: the records of the XDG trash, and what the trash without a tool leaves there.
--- macOS: the inode noted before the delete. The trash folders are temporary and the `mv` of `U` is done in-process.
+-- macOS: the inode noted before the delete. The trash folders are temporary and the `mv` of `U` on macOS is done in-process.
 --
 --   nvim --clean --headless -u NONE -l TESTS/trash_undo_same_name_spec.lua
 
@@ -243,15 +243,11 @@ end
 
 -- ── Linux ────────────────────────────────────────────────────────────────────
 
--- No tool of the trash here; `mv`, which `U` calls, is done in-process.
+-- No tool of the trash here.
 local real_executable = vim.fn.executable
 vim.fn.executable = function(name)
   if name == "gio" or name == "trash-put" or name == "trash" then return 0 end
   return real_executable(name)
-end
-undo._run = function(argv, cb)
-  local good = argv[1] == "mv" and uv.fs_rename(argv[2], argv[3]) == true
-  cb(good, "", good and 0 or 1)
 end
 
 local function send(paths)

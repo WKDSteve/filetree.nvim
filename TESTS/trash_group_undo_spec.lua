@@ -3,7 +3,7 @@
 -- TESTS/trash_group_undo_spec.lua -- a document and the assets that go with it are one delete for `U`: one press
 -- brings all of them back, the document first, and says so once. What fails is named per path and stays in the
 -- history, "Skip" passes over all of them, `max_history` never cuts such a delete, and what was deleted for good
--- is named. No trash program runs: the system's trash is a temporary XDG_DATA_HOME, `mv` is done in-process, so
+-- is named. No trash program runs: the system's trash is a temporary XDG_DATA_HOME, the restore is one rename, so
 -- this runs on any system.
 --
 --   nvim --clean --headless -u NONE -l TESTS/trash_group_undo_spec.lua
@@ -68,16 +68,16 @@ package.loaded["filetree.features.fileops.trash.guard"] = {
     held = run
   end,
 }
--- `mv` of the restore: notes what is brought back, and fails for the places in `mv_fails`
+-- the rename of the restore, out of the trash: notes what is brought back, and fails for the places in `mv_fails`
 local moved, mv_fails = {}, {}
-package.loaded["lib.nvim.cross.run_argv"] = {
-  run_async_captured = function(argv, on_done)
-    local rel = vim.fs.normalize(argv[3]):sub(#t.work + 2)
-    moved[#moved + 1] = rel
-    local ok = not mv_fails[rel] and vim.uv.fs_rename(argv[2], argv[3]) == true
-    on_done(ok, "", ok and 0 or 1, ok and "" or "mv: no")
-  end,
-}
+local real_rename = vim.uv.fs_rename
+vim.uv.fs_rename = function(from, to, ...)
+  if not from:find("/Trash/files/", 1, true) then return real_rename(from, to, ...) end
+  local rel = vim.fs.normalize(to):sub(#t.work + 2)
+  moved[#moved + 1] = rel
+  if mv_fails[rel] then return nil, "mv: no", "EACCES" end
+  return real_rename(from, to, ...)
+end
 -- the dialogs of `U` for a taken place: the one with "Skip" is answered from `answers`, the yes/no one with `yes`
 local asked, answers, yes = {}, {}, false
 -- the delete's own yes/no question is always answered yes

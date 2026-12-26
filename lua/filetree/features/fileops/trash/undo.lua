@@ -513,7 +513,7 @@ local function restore_linux_mac(entry, done)
     return done(false, "Could not restore — something already exists at " .. original_path)
   end
 
-  -- The home trash by its records: gio, trash-put and the XDG `mv` fallback all write them.
+  -- The home trash by its records: gio, trash-put and the built-in XDG trash all write them.
   local since, till = window(entry)
   local item =
     require("filetree.features.fileops.trash.xdg").find(spellings(original_path), since, till)
@@ -528,7 +528,7 @@ local function restore_linux_mac(entry, done)
     )
   end
 
-  -- Not tied to gio: the item is moved back and its record goes with it.
+  -- macOS: the item is moved back and its record goes with it.
   local function by_mv()
     M._run({ "mv", trashed, original_path }, function(ok, out)
       if not ok then
@@ -540,6 +540,27 @@ local function restore_linux_mac(entry, done)
     end)
   end
 
+  -- Linux, and WSL's Linux side: one rename, which brings the item back whole or not at all. `mv` would copy and
+  -- then remove where the old place is on another file system by now, and a failure in the middle of that leaves
+  -- a part in either. macOS keeps `mv`.
+  local function by_rename()
+    local ok, err, code
+    -- a rename replaces a file that is there: asked again right before it, `gio` may have taken a while
+    if uv.fs_lstat(original_path) then
+      err = "something already exists at " .. original_path
+    else
+      ok, err, code = uv.fs_rename(trashed, original_path)
+    end
+    if code == "EXDEV" then
+      err = "its old place is on another file system than the trash; it stays in the trash"
+    end
+    if ok and item then pcall(vim.fn.delete, item.info) end
+    vim.schedule(function()
+      done(ok == true, not ok and ("Could not restore — " .. tostring(err)) or nil)
+    end)
+  end
+  local move_back = entry.platform == "mac" and by_mv or by_rename
+
   -- gio restore by the trash:// URI (Linux only), which names the item as it is called in the trash
   if item and vim.fn.executable("gio") == 1 then
     local encoded = item.stem:gsub("[^%w%-%._~]", function(c)
@@ -547,11 +568,11 @@ local function restore_linux_mac(entry, done)
     end)
     M._run({ "gio", "trash", "--restore", "trash:///" .. encoded }, function(ok)
       if ok then return done(true, nil) end
-      by_mv()
+      move_back()
     end)
     return
   end
-  by_mv()
+  move_back()
 end
 
 ---`restored` is given for a group (the items that came back, also when `ok` is false for the others).

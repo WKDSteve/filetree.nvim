@@ -167,7 +167,7 @@ do
   t.eq("no record stays", #names(trash_dir .. "/info"), 0)
 end
 
--- ── mv is not needed to delete; U says so where it is missing ────────────────
+-- ── mv is not needed, neither to delete nor for U ────────────────────────────
 
 do
   empty_trash()
@@ -182,15 +182,52 @@ do
     { kind(file), read(trash_dir .. "/files/no mv.txt") },
     { nil, "N" }
   )
-  local ok, err = restore()
-  t.eq("without mv U fails and says so", { ok, type(err) }, { false, "string" })
-  t.eq(
-    "... the file stays in the trash with its record",
-    { read(trash_dir .. "/files/no mv.txt"), #names(trash_dir .. "/info") },
-    { "N", 1 }
-  )
+  t.eq("... and U brings it back", { restore(), read(file) }, { true, "N" })
   vim.env.PATH = path_env
-  t.eq("with mv again U brings it back", { restore(), read(file) }, { true, "N" })
+end
+
+-- ── U when the old place is on another file system by now ────────────────────
+
+do
+  empty_trash()
+  local shm = uv.fs_stat("/dev/shm")
+  local other = shm
+    and shm.dev ~= uv.fs_stat(t.work).dev
+    and uv.fs_mkdtemp("/dev/shm/ft-xdg-XXXXXX")
+  if other then
+    local sub = t.work .. "/u/sub"
+    write(sub .. "/tree/one", "1")
+    write(sub .. "/tree/locked/two", "2")
+    delete({ sub .. "/tree" })
+    t.eq("deleted on one file system", kind(sub .. "/tree"), nil)
+    -- its parent is a link to another file system now
+    assert(uv.fs_rmdir(sub))
+    assert(uv.fs_symlink(other, sub))
+    assert(uv.fs_chmod(trash_dir .. "/files/tree/locked", 365))
+    local ok, err = restore()
+    t.eq(
+      "U to another file system: refused and said",
+      { ok, err ~= nil and err:find("another file system", 1, true) ~= nil },
+      { false, true }
+    )
+    t.eq("... whole in the trash, with its record", {
+      read(trash_dir .. "/files/tree/one"),
+      read(trash_dir .. "/files/tree/locked/two"),
+      #names(trash_dir .. "/info"),
+    }, { "1", "2", 1 })
+    t.eq("... nothing was copied there", names(other), {})
+    assert(uv.fs_chmod(trash_dir .. "/files/tree/locked", 493))
+    assert(uv.fs_unlink(sub))
+    vim.fn.mkdir(sub, "p")
+    t.eq(
+      "... and U again, once it is back: restored",
+      { restore(), read(sub .. "/tree/locked/two") },
+      { true, "2" }
+    )
+    vim.fn.delete(other, "rf")
+  else
+    print("n/a  U to another file system: /dev/shm is not one here")
+  end
 end
 
 -- ── links: the link moves, never what it points at ───────────────────────────
