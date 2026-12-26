@@ -1612,7 +1612,10 @@ its record, so `U` (which calls `mv`) and a file manager can bring it back. It
 is one rename: the item goes whole or stays where it is, and a message says
 why. It is never copied and never deleted. It stays, among others, when it is
 on another file system than that trash (a trash on that drive needs `gio` or
-`trash-put`), and when it is the trash, lies in it or holds it.
+`trash-put`), when it is the trash, lies in it or holds it, and when it is a
+mount point or something is mounted below it (by `/proc/self/mountinfo`;
+emptying the trash would remove what is on that file system). A link to a
+mount point goes, it is only the link.
 
 Windows deletes for good, and calls it a success, where there is no Recycle
 Bin: on a network drive with a letter, on many USB sticks, when the bin is
