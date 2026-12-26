@@ -104,14 +104,34 @@ local function pop(line)
   return job
 end
 
---- What was set aside goes back to the front of the queue, in its order: it is older.
-local function release()
+---@param job FiletreeDirReaderJob
+---@return string key  The folder with `/` between its parts and one at the end.
+local function key(job)
+  if not job.key then job.key = job.dir:gsub("\\", "/"):gsub("/+$", "") .. "/" end
+  return job.key
+end
+
+--- What was set aside behind `done`, a request that hung and is over now, goes back to the front of the
+--- queue, in its order: it is older. The rest waits behind folders that still hang and is not looked at
+--- again.
+---@param done FiletreeDirReaderJob
+local function release(done)
+  local root = key(done)
+  local kept = {} ---@type FiletreeDirReaderJob[]  Newest first.
   for i = held.last, held.first, -1 do
-    queue.first = queue.first - 1
-    queue[queue.first] = held[i]
+    local job = held[i]
     held[i] = nil
+    if key(job):sub(1, #root) == root then
+      queue.first = queue.first - 1
+      queue[queue.first] = job
+    else
+      kept[#kept + 1] = job
+    end
   end
   held.first, held.last = 1, 0
+  for i = #kept, 1, -1 do
+    push(held, kept[i])
+  end
 end
 --- The system gave no thread or no pipe: it is not asked again.
 local refused = false
@@ -309,7 +329,7 @@ local function finish(worker, err, body)
   local job = worker.job
   worker.job = nil
   worker.chunks = {}
-  if job and job.stuck then release() end
+  if job and job.stuck then release(job) end
   pump()
   if not worker.job then worker.quiet() end
   if job then job.cb(err, body) end
@@ -492,13 +512,6 @@ end
 ---@return boolean
 local function hangs(worker, now)
   return now - worker.since >= M.STALL_MS * 1e6
-end
-
----@param job FiletreeDirReaderJob
----@return string key  The folder with `/` between its parts and one at the end.
-local function key(job)
-  if not job.key then job.key = job.dir:gsub("\\", "/"):gsub("/+$", "") .. "/" end
-  return job.key
 end
 
 ---@class FiletreeDirReaderState  The threads as they are now, kept up to date while requests are handed out.

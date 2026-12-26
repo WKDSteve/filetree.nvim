@@ -254,6 +254,8 @@ local function stand_in(path)
   while beside and not vim.uv.fs_stat(beside .. "/release") do
     vim.uv.sleep(10)
   end
+  -- The others answer first: what waits behind `dead-1` must not be looked at again with each of them.
+  if path:match("dead%-1$") then vim.uv.sleep(300) end
   return "+\0file/here\0"
 end
 
