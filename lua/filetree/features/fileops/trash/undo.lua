@@ -630,16 +630,24 @@ local function restore_linux_mac(entry, done)
     )
   end
 
+  ---Whether a program's exit code says it did not start, did not finish or was stopped.
+  ---@param code integer?
+  ---@return boolean
+  local function interrupted(code)
+    code = code or 1
+    return code < 0 or code == 124 or code > 128
+  end
+  local gio_interrupted = false
+
   -- macOS: the item is moved back and its record goes with it.
   local function by_mv()
     M._run({ "mv", trashed, original_path }, function(ok, out, code)
       if not ok then
         local why = vim.trim(out or "")
-        code = code or 1
         return done(
           false,
           "Could not restore — " .. (why ~= "" and why or "mv failed"),
-          code < 0 or code == 124 or code > 128
+          interrupted(code)
         )
       end
       if item then pcall(vim.fn.delete, item.info) end
@@ -663,7 +671,12 @@ local function restore_linux_mac(entry, done)
     end
     if ok and item then pcall(vim.fn.delete, item.info) end
     vim.schedule(function()
-      done(ok == true, not ok and ("Could not restore — " .. tostring(err)) or nil)
+      done(
+        ok == true,
+        not ok and ("Could not restore — " .. tostring(err)) or nil,
+        -- `gio` cut short may have moved the item: then the rename finds nothing, and that says little
+        gio_interrupted
+      )
     end)
   end
   local move_back = entry.platform == "mac" and by_mv or by_rename
@@ -673,8 +686,9 @@ local function restore_linux_mac(entry, done)
     local encoded = item.stem:gsub("[^%w%-%._~]", function(c)
       return string.format("%%%02X", c:byte())
     end)
-    M._run({ "gio", "trash", "--restore", "trash:///" .. encoded }, function(ok)
+    M._run({ "gio", "trash", "--restore", "trash:///" .. encoded }, function(ok, _, code)
       if ok then return done(true, nil) end
+      gio_interrupted = interrupted(code)
       move_back()
     end)
     return
