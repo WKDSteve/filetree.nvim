@@ -16,6 +16,8 @@ xdg.MOUNTINFO = t.path("no-such-list")
 -- paths that pretend to lie on another device, and folders that pretend not to be readable
 local elsewhere, unreadable = {}, {}
 local real_lstat, real_stat, real_scandir = uv.fs_lstat, uv.fs_stat, uv.fs_scandir
+local real_next = uv.fs_scandir_next
+local listed = setmetatable({}, { __mode = "k" }) -- scan -> the folder it lists
 local function moved_device(path, stat)
   if stat and elsewhere[vim.fs.normalize(path)] then stat.dev = stat.dev + 1 end
   return stat
@@ -26,8 +28,17 @@ uv.fs_lstat = function(path, cb)
   return moved_device(path, stat), err, code
 end
 uv.fs_scandir = function(path, cb)
-  if unreadable[vim.fs.normalize(path)] then return nil, "EACCES: permission denied" end
-  return real_scandir(path, cb)
+  local denied = unreadable[vim.fs.normalize(path)]
+  if denied then return nil, denied == true and "EACCES: permission denied" or denied end
+  local scan, err, code = real_scandir(path, cb)
+  if scan then listed[scan] = path end
+  return scan, err, code
+end
+-- a mounted volume is a reparse point on Windows, which a scan calls a link: what pretends to be one is listed so
+uv.fs_scandir_next = function(scan)
+  local name, kind = real_next(scan)
+  if name and elsewhere[vim.fs.normalize(listed[scan] .. "/" .. name)] then kind = "link" end
+  return name, kind
 end
 
 local function fresh()
@@ -55,6 +66,8 @@ t.eq(
 fresh()
 unreadable[t.path("m/top/in")] = true
 t.eq("a part that cannot be read", refused(t.path("m/top"), "not all of it can be read"), true)
+unreadable[t.path("m/top/in")] = "EACCES: two\nlines"
+t.eq("... and the reason is one line", refused(t.path("m/top"), "EACCES: two?lines"), true)
 
 -- "Overwrite"
 fresh()
@@ -184,6 +197,7 @@ t.eq(
 )
 
 uv.fs_lstat, uv.fs_stat, uv.fs_scandir = real_lstat, real_stat, real_scandir
+uv.fs_scandir_next = real_next
 
 -- a source that cannot be removed: the copy is taken back, so the message must not say "copied"
 fresh()
