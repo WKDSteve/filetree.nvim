@@ -16,6 +16,20 @@ vim.fn.executable = function(name)
   return real_executable(name)
 end
 
+-- whether each question was guarded against keys already on their way
+local asked = {}
+package.loaded["filetree.util.confirm"] = function(o)
+  asked[#asked + 1] = o.unprompted == true
+  o.on_choice(false)
+end
+package.loaded["filetree.util.confirm_choice"] = function(_, _, cb, opts)
+  asked[#asked + 1] = opts.unprompted == true
+  cb("No")
+end
+vim.api.nvim_list_uis = function()
+  return { {} }
+end
+
 local undo = require("filetree.features.fileops.trash.undo")
 local xdg = require("filetree.features.fileops.trash.xdg")
 
@@ -80,6 +94,33 @@ t.eq("once the cause is gone it comes back", { press(), t.cat("p/newer") }, {
   { true, "p/newer" },
   "p/newer",
 })
+
+---Every entry goes off the history: the next case starts with an empty one.
+local function forget_all()
+  local config = require("filetree.config")
+  local get = config.get
+  config.get = function()
+    return { features = { trash = { max_history = 1 } } }
+  end
+  trash("flush/one")
+  press()
+  config.get = get
+end
+
+-- the question the next one brings up comes unasked: keys being typed must not answer it
+trash("q/older")
+trash("q/newer")
+lose("q/newer")
+t.put("q/older", { "NOW" })
+asked = {}
+press()
+t.eq("asked after going on: guarded against typed keys", asked, { true })
+trash("q/last")
+t.put("q/last", { "NOW" })
+asked = {}
+press()
+t.eq("asked right after the key: not held back", asked, { false })
+forget_all()
 
 -- items deleted together
 trash("g/before")

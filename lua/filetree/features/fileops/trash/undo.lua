@@ -1013,6 +1013,8 @@ function M.restore_last(cb)
           what
         )
       )
+      -- what is asked from here on comes unexpected: a key on its way to the buffer must not answer it
+      late = true
       -- not from in here: many in a row that fail at once would overflow the stack
       vim.schedule(function()
         job(release)
