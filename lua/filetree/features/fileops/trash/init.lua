@@ -1009,22 +1009,27 @@ end
 ---@return table<string, string> along  path → the sent path it lies in
 local function split_nested(paths)
   local slashify = require("filetree.util.path").slashify
+  -- prefix (with its "/") → the first folder of `paths` that has it
   local folders = {}
   for _, p in ipairs(paths) do
     if vim.fn.isdirectory(p) == 1 and not symlink_util.is_link(p) then
-      folders[#folders + 1] = { path = p, prefix = slashify(p):gsub("/+$", "") .. "/" }
+      local prefix = slashify(p):gsub("/+$", "") .. "/"
+      folders[prefix] = folders[prefix] or p
     end
   end
   local sent, along = {}, {}
   for _, p in ipairs(paths) do
-    local outer
-    for _, f in ipairs(folders) do
-      local inside = vim.startswith(slashify(p), f.prefix) and #slashify(p) > #f.prefix
-      -- the outermost one: that is the one that is sent
-      if inside and (not outer or #f.prefix < #outer.prefix) then outer = f end
+    -- Look up the prefixes of `p`, not the folders one by one: thousands of marks would cost millions of
+    -- comparisons. The shortest one first, that is the outermost folder: it is the one that is sent.
+    local spelled, outer = slashify(p), nil
+    local at = spelled:find("/", 1, true)
+    while at and at < #spelled do
+      outer = folders[spelled:sub(1, at)]
+      if outer then break end
+      at = spelled:find("/", at + 1, true)
     end
     if outer then
-      along[p] = outer.path
+      along[p] = outer
     else
       sent[#sent + 1] = p
     end
@@ -1086,6 +1091,7 @@ local function run_all_batched(paths, require_symlink)
   local before = vim.tbl_map(undo.before, existing)
   send(existing, function(results)
     local ok_count, gone = 0, 0
+    local folders_of_buffers = {} -- for `close_for_path`, filled now that everything is gone
     for i, p in ipairs(existing) do
       local result = results[i]
       local deleted = result and result.ok
@@ -1101,7 +1107,7 @@ local function run_all_batched(paths, require_symlink)
         else
           undo.record(p, before[i])
         end
-        buffer.close_for_path(p)
+        buffer.close_for_path(p, folders_of_buffers)
       else
         notify.error(
           "Trash failed: " .. ((result and result.err) or "unknown error") .. " (" .. p .. ")"

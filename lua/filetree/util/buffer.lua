@@ -262,9 +262,10 @@ end
 ---linked folder in the name of a buffer, the tree does not. The entry itself is never resolved: a link that is renamed
 ---or deleted is not the file it leads to, and that file's buffers are none of its business.
 ---@param target string
+---@param seen? table<string, string>  The folders resolved so far, see `path.entry_key`.
 ---@return fun(name: string): string?
-local function relation_to(target)
-  local seen = {}
+local function relation_to(target, seen)
+  seen = seen or {}
   local spelled, entry = path.slashify(target), nil
   local function rest(name, to)
     if name == to then return "" end
@@ -358,9 +359,11 @@ end
 ---repositioning around the new buffer). Only when NO other suitable buffer
 ---exists at all is the window left for Neovim's default [No Name] fallback.
 ---@param target_path string  Absolute path of the trashed/deleted file or directory.
+---@param seen? table<string, string>  One table for a batch whose items are all deleted by now, so that the folder
+---  of a buffer is resolved once and not once per item (see `path.entry_key`).
 ---@return integer  count of buffers closed
-function M.close_for_path(target_path)
-  local below = relation_to(target_path)
+function M.close_for_path(target_path, seen)
+  local below = relation_to(target_path, seen)
 
   -- Collect the buffers to close.
   local doomed, doomed_set = {}, {}
