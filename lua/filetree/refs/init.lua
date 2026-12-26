@@ -377,16 +377,21 @@ end
 
 ---@internal
 ---Where the file a reference stands in is now: it may be one of the moved ones itself, or lie in a
----moved folder. The deepest moved path decides (a folder and a file in it, both renamed).
+---moved folder. The deepest moved path decides (a folder and a file in it, both renamed). Looked up
+---along the folders above the file, not compared with each moved path: a cut of 1000 files that link
+---to each other would compare a million pairs.
 ---@param file string
+---@param moved table<string, string>  `pathutil.key` of an old path → that path
 ---@param moves table<string, string>  old path → new path
 ---@return string
-local function file_after(file, moves)
-  local best
-  for old in pairs(moves) do
-    if (not best or #old > #best) and pathutil.under(file, old) then best = old end
+local function file_after(file, moved, moves)
+  local key = pathutil.key(file)
+  while key and key ~= "" do
+    local old = moved[key]
+    if old then return pathutil.remap_under(file, old, moves[old]) end
+    key = key:match("^(.*)/[^/]*$")
   end
-  return best and pathutil.remap_under(file, best, moves[best]) or file
+  return file
 end
 
 ---@internal
@@ -432,6 +437,10 @@ end
 function M.resolve(result, moves, opts)
   opts = opts or {}
   local out, unresolved = {}, 0
+  local moved = {} ---@type table<string, string>
+  for from in pairs(moves) do
+    moved[pathutil.key(from)] = from
+  end
 
   for _, ref in ipairs(result.refs) do
     local new_path = moves[ref.source]
@@ -447,7 +456,7 @@ function M.resolve(result, moves, opts)
 
     if new_path and plan and not skip_lsp then
       -- before `retarget`: a relative target is counted from the file it stands in
-      ref.file = file_after(ref.file, moves)
+      ref.file = file_after(ref.file, moved, moves)
       local ok, target = pcall(plan.retarget, ref, new_path)
       if ok and type(target) == "string" and target ~= "" and target ~= ref.target then
         ref.new_target = target
