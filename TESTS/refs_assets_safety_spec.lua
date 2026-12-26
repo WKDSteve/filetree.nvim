@@ -10,6 +10,10 @@
 local t =
   dofile(vim.fn.fnamemodify(debug.getinfo(1, "S").source:sub(2), ":p:h") .. "/fake_tree.lua")
 
+-- The search for users of a file climbs up to the home folder: with the scratch folder as that limit, no marker
+-- or leftover file above it (a stray `.git` in the temp folder) reaches these cases.
+vim.env.HOME, vim.env.USERPROFILE = t.work, t.work
+
 vim.fn.mkdir(t.path("bin"), "p")
 local binned = 0
 local when_sent ---@type fun(path: string)?
