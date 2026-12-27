@@ -63,17 +63,13 @@ check(
   { c = "Cancel", e = "Delete all at once", o = "Confirm individually", d = "", a = "" },
   UNPROMPTED
 )
-check(
-  { "Delete + remove refs", "Inspect first", "Delete, keep refs", "Cancel" },
-  {
-    c = "Cancel",
-    e = "Delete + remove refs",
-    i = "Inspect first",
-    t = "Delete, keep refs",
-    d = "",
-  },
-  UNPROMPTED
-)
+check({ "Delete + remove refs", "Inspect first", "Delete, keep refs", "Cancel" }, {
+  c = "Cancel",
+  e = "Delete + remove refs",
+  i = "Inspect first",
+  t = "Delete, keep refs",
+  d = "",
+}, UNPROMPTED)
 check({ "Overwrite", "Keep both", "Cancel" }, { c = "Cancel", o = "Overwrite" }, UNPROMPTED)
 check({ "Append a number", "Enter a new name", "Cancel" }, { c = "Cancel", a = "Append a number" })
 check(
