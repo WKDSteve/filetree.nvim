@@ -290,7 +290,8 @@ local function execute_renames(entries, new_names, on_done)
         .. vim.fn.fnamemodify(op.dst, ":t")
     end
     notify.info(table.concat(lines, "\n"))
-    on_done(true)
+    -- not applied: the buffer stays, with the names that were typed
+    on_done(false)
     return
   end
 
