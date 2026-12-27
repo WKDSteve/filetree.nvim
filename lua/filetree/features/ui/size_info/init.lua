@@ -7,8 +7,8 @@
 --- else via `du -sk` (POSIX) or PowerShell Get-ChildItem (Windows), since
 --- walking a full directory tree is slow. Sizes are cached, each entry expiring after a bound so a size
 --- measured once does not stay frozen for the rest of the session -- files
---- (see FILE_CACHE_TTL) expire quickly since fs_stat is cheap to redo;
---- directories (see DIR_CACHE_TTL) expire far less often since re-measuring
+--- (`file_ttl_ms`) expire quickly since fs_stat is cheap to redo;
+--- directories (`dir_ttl_ms`) expire far less often since re-measuring
 --- means spawning another `du`/Get-ChildItem walk.
 ---
 --- Display examples:  4.2 KB   1.3 MB   128 B   (dir: 23 MB)
@@ -33,6 +33,8 @@ local DEFAULTS = {
   show_dirs = true,
   hl_group = "Comment",
   dir_async = true, -- use du for dirs (async; may be slow on large trees)
+  file_ttl_ms = 5000, -- how long a file's size is kept
+  dir_ttl_ms = 60000, -- how long a folder's size is kept
 }
 
 ---@type FiletreeSizeInfoConfig
@@ -47,6 +49,8 @@ M.SCHEMA = {
   show_dirs = "boolean",
   hl_group = "string",
   dir_async = "boolean",
+  file_ttl_ms = "number",
+  dir_ttl_ms = "number",
 }
 
 ---@type FiletreeAdapter?
@@ -73,11 +77,9 @@ local _cache = {}
 -- turned ordinary CursorHold-driven browsing into a recurring subprocess
 -- spawn per visible, TTL-expired directory -- every render pass more than
 -- the TTL after the last one re-triggers every stale entry at once, and
--- default 'updatetime' (4000ms) already sits below a 5s TTL. DIR_CACHE_TTL
--- is long enough that normal browsing doesn't repeatedly re-walk the same
+-- default 'updatetime' (4000ms) already sits below a 5s TTL. The default
+-- `dir_ttl_ms` is long enough that normal browsing doesn't repeatedly re-walk the same
 -- directories, while still eventually catching up to an external change.
-local FILE_CACHE_TTL = 5000 -- ms
-local DIR_CACHE_TTL = 60000 -- ms
 
 -- Cache keys are normalized to forward-slash (pathutil.slashify) before every
 -- lookup/store. Adapter node.path is native-separator (backslash on Windows,
@@ -87,7 +89,7 @@ local DIR_CACHE_TTL = 60000 -- ms
 -- forward-slash on that same platform. Without a shared normalized form, a
 -- write's invalidation silently misses the entry a render created.
 ---@param path string
----@param ttl number  milliseconds; FILE_CACHE_TTL or DIR_CACHE_TTL depending on node type
+---@param ttl number  milliseconds; `file_ttl_ms` or `dir_ttl_ms` depending on node type
 ---@return string?
 local function cache_get(path, ttl)
   local key = pathutil.slashify(path)
@@ -356,7 +358,7 @@ end
 -- ── File size (sync via uv.fs_stat) ──────────────────────────────────────────
 
 local function get_file_size(path)
-  local cached = cache_get(path, FILE_CACHE_TTL)
+  local cached = cache_get(path, _cfg.file_ttl_ms)
   if cached then return cached end
   local stat = uv.fs_stat(path)
   if stat then
@@ -415,7 +417,7 @@ function M._render()
       if node.type == "file" and _cfg.show_files then
         size_str = get_file_size(node.path)
       elseif node.type == "directory" and _cfg.show_dirs then
-        size_str = cache_get(node.path, DIR_CACHE_TTL)
+        size_str = cache_get(node.path, _cfg.dir_ttl_ms)
         if not size_str and _cfg.dir_async then
           -- Kick off async query; render will be called again when done
           query_dir_size(node.path, function() end, true)
@@ -461,7 +463,7 @@ function M.setup(config, adapter)
     function(node, path)
       local is_dir = node.kind == "dir"
       if (is_dir and not _cfg.show_dirs) or (not is_dir and not _cfg.show_files) then return nil end
-      local text = cache_get(path, is_dir and DIR_CACHE_TTL or FILE_CACHE_TTL)
+      local text = cache_get(path, is_dir and _cfg.dir_ttl_ms or _cfg.file_ttl_ms)
       if text then return { text = text, hl = _cfg.hl_group } end
       -- not known yet: no stat while a line is drawn, it is read right after this redraw
       _wanted[path] = is_dir and "directory" or "file"

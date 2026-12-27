@@ -3336,6 +3336,23 @@ do
     " " .. fmt(grown_size)
   )
 
+  -- both times are options: a longer one keeps the entry, its end drops it
+  local long = { enabled = true, dir_async = false, file_ttl_ms = 20000 }
+  si.setup(long, stub)
+  local before = virt_of(0)
+  vim.fn.writefile({ string.rep("x", 900) }, file_a)
+  fake_now = fake_now + 6000 -- past the default, inside `file_ttl_ms`
+  si.setup(long, stub)
+  si._render()
+  eq("size_info: file_ttl_ms keeps a size past the default time", virt_of(0), before)
+  fake_now = fake_now + 15000 -- past `file_ttl_ms`
+  si._render()
+  eq(
+    "size_info: file_ttl_ms ends: the file is read again",
+    virt_of(0),
+    " " .. fmt(uv.fs_stat(file_a).size)
+  )
+
   -- DIR_CACHE_TTL: unlike a file, a directory's cached entry must survive
   -- FILE_CACHE_TTL (5s) elapsing without a fresh du/PowerShell spawn -- it
   -- only re-measures once the much longer DIR_CACHE_TTL has actually passed
@@ -3379,6 +3396,21 @@ do
     dir_system_calls,
     2
   )
+
+  -- `dir_ttl_ms`: a shorter one measures the folder again that much earlier
+  local short = { enabled = true, show_files = false, dir_async = true, dir_ttl_ms = 2000 }
+  si.setup(short, stub)
+  si.refresh()
+  vim.wait(1000, function()
+    return virt_of(1) ~= nil and virt_of(1) ~= " …"
+  end, 10)
+  local spawned = dir_system_calls
+  fake_now = fake_now + 3000 -- past `dir_ttl_ms`, far inside the default
+  si._render()
+  vim.wait(1000, function()
+    return dir_system_calls > spawned
+  end, 10)
+  eq("size_info: dir_ttl_ms ends: the folder is measured again", dir_system_calls, spawned + 1)
 
   vim.system = orig_system2
   uv.now = orig_now

@@ -210,7 +210,7 @@ built-in adapter implements it (netrw only in its thin listing); a line it
 cannot resolve gets no size rather than a misplaced one.
 
 - **Module:** `lua/filetree/features/ui/size_info/`
-- **Config:** `opts.features.size_info` — `enabled` (default **false**, opt-in), `show_files` (true), `show_dirs` (true), `dir_async` (true — async `du -sk`/`Get-ChildItem` for directories (or the helper process), queued as above; `false` skips directory sizes entirely rather than blocking), `hl_group` (`"Comment"`)
+- **Config:** `opts.features.size_info` — `enabled` (default **false**, opt-in), `show_files` (true), `show_dirs` (true), `dir_async` (true — async `du -sk`/`Get-ChildItem` for directories (or the helper process), queued as above; `false` skips directory sizes entirely rather than blocking), `hl_group` (`"Comment"`), `file_ttl_ms` (5000) and `dir_ttl_ms` (60000): how long a measured size of a file or a folder is kept
 
 ## Window Size Cycler
 

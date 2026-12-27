@@ -510,6 +510,8 @@
 ---@field show_dirs   boolean  Show directory sizes (default true).
 ---@field hl_group    string   Highlight group for size text (default "Comment").
 ---@field dir_async   boolean  Use `du`/PowerShell for dir sizes (default true).
+---@field file_ttl_ms integer  How long a file's size is kept before it is read again (default 5000).
+---@field dir_ttl_ms  integer  How long a folder's size is kept before it is measured again (default 60000).
 
 -- ── link_marker ───────────────────────────────────────────────────────────────
 
