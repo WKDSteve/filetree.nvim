@@ -183,6 +183,24 @@ Highlight specs accept:
   • A named color: `"red"`, `"darkblue"` …
 
 ------------------------------------------------------------------------------
+FURTHER TOP-LEVEL OPTIONS                          *filetree-toplevel-options*
+
+Defaults shown; see docs/configuration.md for `env_roots`. >lua
+    require("filetree").setup({
+      debug = false,             -- show debug messages (troubleshooting)
+      ignore_list = true,        -- |filetree-ignore-list|
+      deps_popup = true,         -- one-time "which CLI tools, and why" popup
+      progress_style = "auto",   -- batch progress: fidget.nvim if installed,
+                                 -- else notify; "statusline" for lib.nvim
+      max_visible_nodes = 5000,  -- cap on the nodes one walk of the tree takes
+      env_roots = {              -- write paths as $REPOS_DIR/…
+        enable = true,           -- false: plain absolute paths
+        nvim_config = true,      -- $NVIM_CONFIG_DIR = stdpath("config")
+        extra = {},              -- more roots: { NAME = "<dir>" }
+      },
+    })
+<
+------------------------------------------------------------------------------
 TOP-LEVEL KEYMAPS AND AUTOCMDS                   *filetree-toplevel-switches*
 
 `keymaps` moves or drops filetree's own keys, named by their default: >
@@ -263,6 +281,8 @@ tree is the active context. Opt out per group via `config.menu`: >
       },
     })
 <
+In ordinary buffers, ui.nvim's right-click menu (`ui.menu`) also offers an
+"Open/Close filetree" row; `integrations = { ui_menu = false }` removes it.
 ------------------------------------------------------------------------------
 4.3 PICKERS.NVIM INTEGRATION                        *filetree-pickers-integration*
 
