@@ -1989,13 +1989,18 @@ local function run_delete_undo_refs_chunked_race_check()
 
   trash_undo.mark_refs_pending(victim)
   local finished_applied, finished_undo_id
+  -- no time for a piece: the rewrite stops after the entries that never wait, however fast the machine is
+  local slices = require("filetree.util.slices")
+  local budget = slices.BUDGET_MS
+  slices.BUDGET_MS = 0
   apply.run(found or {}, { label = "delete: shared.md" }, function(applied, _, undo_id)
     finished_applied, finished_undo_id = applied, undo_id
     trash_undo.attach_refs(victim, undo_id, applied)
   end)
+  slices.BUDGET_MS = budget
 
   -- Still inside the race window: apply.run's first chunk ran synchronously
-  -- (8 of the 10 files), but it yielded via vim.schedule before the last 2 --
+  -- (8 of the 10 files), but it gave the editor back before the last 2 --
   -- attach_refs above has NOT run yet, so the history entry's refs_undo_id is
   -- still nil. Nothing has ticked the event loop since apply.run returned.
   check("chunked race: the rewrite has not finished yet (still mid-chunk)", finished_undo_id == nil)

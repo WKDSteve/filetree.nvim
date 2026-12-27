@@ -2448,9 +2448,14 @@ do
   end
 
   local done_applied, done_files
+  -- no time for a piece: the first one ends after the entries that never wait, however fast the machine is
+  local slices = require("filetree.util.slices")
+  local budget = slices.BUDGET_MS
+  slices.BUDGET_MS = 0
   local snap = refs_apply.run(refs, { label = "wide rename" }, function(applied, files_changed)
     done_applied, done_files = applied, files_changed
   end)
+  slices.BUDGET_MS = budget
   check(
     "refs.apply(wide): sync return is a partial snapshot",
     snap > 0 and snap < n,
