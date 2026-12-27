@@ -1814,7 +1814,9 @@ too). One file alone stays a yes or no, and a dry run asks for no word.
 
 The question for several marked nodes has "Cancel" focused, and a second `d`
 pressed too quickly does not answer it: it ignores letters and digits for half
-a second, and no button of it is picked with `d`.
+a second, and no button of it is picked with `d`. `c` is "Cancel": in every
+dialog with buttons the way out takes its first letter before any other button
+does.
 
 On Windows, "delete all at once" for several marked nodes runs the whole batch
 through a single PowerShell process instead of spawning one per file —

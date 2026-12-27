@@ -234,7 +234,7 @@ do
   require("filetree.util.confirm_choice")("Refs?", { "Update", "Leave" }, function(choice)
     got[#got + 1] = choice == nil and "nil" or choice
   end)
-  check("confirm_choice: choices are passed on", seen.choices[2] == "Leave")
+  check("confirm_choice: choices are passed on", seen.choices == "&Update\nL&eave")
   seen.on_answer("Update")
   seen.on_answer(nil)
   check("confirm_choice: label and a dismissal", got[3] == "Update" and got[4] == "nil")

@@ -46,14 +46,14 @@ t.eq("how it is asked", { q.how, q.o.default }, { "ask", 7 })
 t.eq(
   "a key for each button, never `d`",
   q.o.choices,
-  "D&elete it\nD&rop && go\nd\nNo\nYes\nÜ&mlaut\n&Cancel"
+  "D&elete it\nD&rop && go\nd\n&No\nYes\nÜ&mlaut\n&Cancel"
 )
 q.o.on_answer("Delete it", 1)
 t.eq("the label is passed on", got, { "Delete it" })
 q = question(function()
   confirm_choice("?", { "Delete it", "No" }, pick)
 end)
-t.eq("one that was asked for", { q.how, q.o.choices }, { "confirm", { "Delete it", "No" } })
+t.eq("one that was asked for", { q.how, q.o.choices }, { "confirm", "D&elete it\n&No" })
 
 -- ── move: Overwrite ───────────────────────────────────────────────────────────
 t.put("from/a", { "NEW" })
