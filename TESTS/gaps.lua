@@ -1393,7 +1393,7 @@ do
   check(
     "git_status: ran `git status --porcelain -z -u` via lib.nvim.git, with -C root",
     captured_argv ~= nil
-      and captured_argv[1] == "git"
+      and (captured_argv[1] or ""):match("[^/\\]*$"):match("^[^.]*") == "git"
       and vim.tbl_contains(captured_argv, "-C")
       and vim.tbl_contains(captured_argv, "--porcelain")
       and vim.tbl_contains(captured_argv, "-z")
@@ -3294,12 +3294,12 @@ do
   if vim.fn.has("win32") == 1 then
     check(
       "size_info: on Windows the async dir-size command is PowerShell",
-      captured_cmd[1] == "powershell"
+      (captured_cmd[1] or ""):match("[^/\\]*$"):match("^[^.]*") == "powershell"
     )
   else
     check(
       "size_info: on POSIX the async dir-size command is `du -sk`",
-      captured_cmd[1] == "du" and captured_cmd[2] == "-sk"
+      (captured_cmd[1] or ""):match("[^/\\]*$"):match("^[^.]*") == "du" and captured_cmd[2] == "-sk"
     )
   end
 

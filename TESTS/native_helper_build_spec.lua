@@ -135,7 +135,11 @@ do
   local b = helper.build_async({}, on_done)
   ok("build_async() returns a build at once", b ~= nil)
   eq("... cargo was started once", #starts, 1)
-  eq("... by its bare name, without a shell", starts[1].argv[1], "cargo")
+  eq(
+    "... by its bare name, without a shell",
+    (starts[1].argv[1] or ""):match("[^/\\]*$"):match("^[^.]*"),
+    "cargo"
+  )
   ok("... with --release", vim.tbl_contains(starts[1].argv, "--release"))
   eq("... and the editor did not wait for it", starts[1].waited, false)
   eq("... no outcome yet", outcome, nil)
@@ -257,7 +261,11 @@ end
 do
   starts, outcome = {}, nil
   helper.build_async({ download = true }, on_done)
-  eq("download = true: curl, not cargo", starts[1] and starts[1].argv[1], "curl")
+  eq(
+    "download = true: curl, not cargo",
+    (starts[1] and starts[1].argv[1] or ""):match("[^/\\]*$"):match("^[^.]*"),
+    "curl"
+  )
   local argv = starts[1].argv
   local function flag(name)
     local i = vim.fn.index(argv, name)

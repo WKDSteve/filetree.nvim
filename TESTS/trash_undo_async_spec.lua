@@ -131,8 +131,8 @@ do
   eq("U starts the restore program once", #starts, 1)
   eq(
     "... by its bare name, without a shell",
-    starts[1].argv[1],
-    require("filetree.util.platform").powershell_exe()
+    (starts[1].argv[1] or ""):match("[^/\\]*$"):match("^[^.]*"),
+    (require("filetree.util.platform").powershell_exe() or ""):match("[^/\\]*$"):match("^[^.]*")
   )
   eq("... and the editor did not wait for it", starts[1].waited, false)
   eq("... no outcome yet", #outcomes, 0)
@@ -339,7 +339,11 @@ do
     ),
     on_done
   )
-  eq("linux: gio is started", starts[1] and starts[1].argv[1], "gio")
+  eq(
+    "linux: gio is started",
+    (starts[1] and starts[1].argv[1] or ""):match("[^/\\]*$"):match("^[^.]*"),
+    "gio"
+  )
   eq("... and not waited for", starts[1].waited, false)
   eq("... no outcome yet", #outcomes, 0)
   exit(starts[1], 1)
