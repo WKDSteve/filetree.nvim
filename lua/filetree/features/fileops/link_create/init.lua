@@ -218,6 +218,7 @@ end
 ---@param link_path string Absolute path of the link to create.
 ---@param kind "Symlink"|"Hardlink"
 ---@param is_dir boolean
+---@return boolean created  false when it failed (the reason is already reported)
 local function do_create(target, link_path, kind, is_dir)
   local ok, err
   local fell_back = false
@@ -244,7 +245,7 @@ local function do_create(target, link_path, kind, is_dir)
 
   if not ok then
     notify.error("Failed to create " .. kind:lower() .. ": " .. friendly_error(err))
-    return
+    return false
   end
 
   -- A relative target is resolved by the OS against the link's PHYSICAL
@@ -258,13 +259,13 @@ local function do_create(target, link_path, kind, is_dir)
       notify.error(
         "Created a relative symlink that does not resolve, and could not remove it: " .. link_path
       )
-      return
+      return false
     end
     text, is_relative = target, false
     ok, err = mutate.symlink(text, link_path, is_dir)
     if not ok then
       notify.error("Failed to create symlink: " .. friendly_error(err))
-      return
+      return false
     end
   end
 
@@ -293,6 +294,7 @@ local function do_create(target, link_path, kind, is_dir)
   local changed = require("filetree.util.changed")
   changed.emit("create", nil, link_path)
   changed.refresh(_adapter)
+  return true
 end
 
 ---Prompt for a target path and create a link to it inside the current tree
@@ -543,10 +545,11 @@ local function delete_via_trash(link_path)
 end
 
 ---@internal
----Replace `link_path`'s target with `new_target`: remove the stale link
----(`fs_unlink` — never follows it, safe for a file- or directory-typed link
----on every platform `lib.nvim.cross.fs.mutate` supports) and recreate it as a
----symlink. Always a symlink, never a hardlink: repair has no way to know
+---Replace `link_path`'s target with `new_target`: set the stale link aside
+---(a rename moves the link itself, never what it points to), create the new
+---symlink, and only then remove the old one (`fs_unlink`). When creating fails
+---(Windows without Developer Mode) the old link comes back: it is the one record
+---of where it pointed. Always a symlink, never a hardlink: repair has no way to know
 ---what the ORIGINAL link kind was (POSIX doesn't record it), and a symlink is
 ---the only kind that can point at either a file or a directory.
 ---
@@ -588,12 +591,29 @@ local function relink(link_path, new_target)
   end
   local is_dir = stat.type == "directory"
 
-  local ok_del, err_del = mutate.delete_file(link_path)
-  if not ok_del then
-    notify.error("Failed to remove old symlink: " .. friendly_error(err_del))
+  local aside = ("%s.replaced-%d-%d"):format(link_path, vim.uv.os_getpid(), vim.uv.hrtime())
+  local freed, why = mutate.rename_file(link_path, aside)
+  if not freed then
+    notify.error("Failed to set the old symlink aside: " .. friendly_error(why))
     return
   end
-  do_create(new_target, link_path, "Symlink", is_dir)
+  if do_create(new_target, link_path, "Symlink", is_dir) then
+    local removed, err_del = mutate.delete_file(aside)
+    if not removed then
+      notify.warn(
+        "Relinked, but the old link could not be removed: "
+          .. aside
+          .. " ("
+          .. tostring(err_del)
+          .. ")"
+      )
+    end
+    return
+  end
+  local back, back_err = mutate.rename_file(aside, link_path)
+  if not back then
+    notify.error("The old link is kept at " .. aside .. " (" .. tostring(back_err) .. ")")
+  end
 end
 
 ---@internal
