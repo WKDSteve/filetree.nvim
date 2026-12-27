@@ -314,7 +314,12 @@ function M.create()
       local focus = first_new(parent, target)
       local hold = tree_line()
 
-      if is_dir then
+      if is_dir and vim.fn.isdirectory(target) == 1 then
+        -- `mkdir -p` succeeds on a folder that is there: nothing was created, and it is not said to be
+        if _cfg.notify_level ~= "off" then
+          notify.info("Already exists: " .. path.relative(target))
+        end
+      elseif is_dir then
         -- Create directory
         local ok = vim.fn.mkdir(target, "p")
         if ok == 0 then
