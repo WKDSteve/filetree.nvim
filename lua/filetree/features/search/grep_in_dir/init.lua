@@ -276,6 +276,7 @@ local function run_builtin_search(dir, pattern)
       end,
     })
   end
+  args = require("filetree.util.start_argv")(args)
   obj = vim.system(args, { text = true }, function(result)
     if obj then live[obj] = nil end
     local output = vim.split(result.stdout or "", "\n", { trimempty = true })

@@ -69,6 +69,7 @@ function M.run(top, args, opts, cb)
       cb(res)
     end)
   end
+  argv = require("filetree.util.start_argv")(argv)
   local ok, obj = pcall(vim.system, argv, {
     env = env,
     clear_env = true,

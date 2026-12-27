@@ -17,6 +17,14 @@
 --
 --   nvim --clean --headless -u NONE -l TESTS/refs/rg_orphan_spec.lua
 
+-- argv as the plugin names it, not the full path it starts: that is planted_program_spec.lua's business
+package.loaded["filetree.util.start_argv"] = nil
+package.preload["filetree.util.start_argv"] = function()
+  return function(argv)
+    return argv
+  end
+end
+
 local this = debug.getinfo(1, "S").source:sub(2)
 local root = vim.fn.fnamemodify(this, ":p:h:h:h")
 local uv = vim.uv or vim.loop
@@ -87,7 +95,8 @@ vim.fn.writefile({
   "local real_exec = vim.fn.executable",
   "vim.fn.executable = function(name) if name == 'rg' then return 1 end return real_exec(name) end",
   "vim.system = function(cmd, opts, on_exit)",
-  "  if cmd[1] == 'rg' then",
+  -- by name or by the full path of $PATH
+  "  if vim.fs.basename(cmd[1]):lower():gsub('%.exe$', '') == 'rg' then",
   "    cmd = { vim.v.progpath, '--clean', '--headless', '-u', 'NONE', '-c', 'sleep 30', '-c', 'qa!' }",
   "    opts = vim.tbl_extend('force', opts or {}, { cwd = vim.fn.getcwd() })",
   "    local obj = real_system(cmd, opts, on_exit)",

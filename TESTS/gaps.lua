@@ -18,6 +18,14 @@
 -- Exit 0 = all passed, 1 = a check failed.
 
 -- never the clipboard of the machine, also when started directly (TESTS/fake_clipboard.lua)
+-- argv as the plugin names it, not the full path it starts: that is planted_program_spec.lua's business
+package.loaded["filetree.util.start_argv"] = nil
+package.preload["filetree.util.start_argv"] = function()
+  return function(argv)
+    return argv
+  end
+end
+
 dofile(vim.fn.fnamemodify(debug.getinfo(1, "S").source:sub(2), ":p:h") .. "/fake_clipboard.lua")
 
 local this = debug.getinfo(1, "S").source:sub(2)
@@ -1393,7 +1401,8 @@ do
   check(
     "git_status: ran `git status --porcelain -z -u` via lib.nvim.git, with -C root",
     captured_argv ~= nil
-      and captured_argv[1] == "git"
+      -- lib.nvim starts the full path of $PATH on Windows
+      and captured_argv[1]:match("[^/\\]*$"):lower():gsub("%.exe$", "") == "git"
       and vim.tbl_contains(captured_argv, "-C")
       and vim.tbl_contains(captured_argv, "--porcelain")
       and vim.tbl_contains(captured_argv, "-z")

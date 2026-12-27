@@ -214,13 +214,14 @@ local function install(opts, run, download, say, done)
   end
 end
 
----Start a program without a shell, by its bare name (so a stand-in on the PATH takes it); an error
----of the start becomes a failed end.
+---Start a program without a shell, the one of the PATH for its name (so a stand-in there takes it); an
+---error of the start becomes a failed end.
 ---@param argv string[]
 ---@param on_exit? fun(result: vim.SystemCompleted)
 ---@return vim.SystemObj|nil job
 ---@return string|nil err
 local function start(argv, on_exit)
+  argv = require("filetree.util.start_argv")(argv)
   local ok, job = pcall(vim.system, argv, { text = true }, on_exit)
   if not ok then return nil, tostring(job) end
   return job, nil
