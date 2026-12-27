@@ -110,6 +110,23 @@ local function write_zip(tool, out, sources, done)
   if not ok then done(tostring(err)) end
 end
 
+---The zips being written right now. The file of one may appear only when its tool is done (`zip`
+---writes beside it and renames), so looking on disk does not tell that the name is taken.
+---@type table<string, boolean>
+local _writing = {}
+
+---@param p string
+---@return string
+local function name_key(p)
+  return require("filetree.util.case_clash").case_insensitive_fs() and vim.fn.tolower(p) or p
+end
+
+---@param p string
+---@return boolean
+local function being_written(p)
+  return _writing[name_key(p)] == true
+end
+
 ---Write the zips `jobs` lists one after another, then report once and refresh.
 ---@param tool FiletreeCompressTool
 ---@param jobs {out: string, sources: string[]}[]
@@ -127,7 +144,11 @@ local function run(tool, jobs)
       if #failed > 0 then notify.error("Could not compress: " .. table.concat(failed, "; ")) end
       return
     end
+    -- asked again now: since the list was made, another run or a download may have taken the name
+    job.out = archiver.free_path(job.out, being_written)
+    _writing[name_key(job.out)] = true
     write_zip(tool, job.out, job.sources, function(err)
+      _writing[name_key(job.out)] = nil
       if err then
         failed[#failed + 1] = path.basename(job.out) .. " (" .. err .. ")"
       else

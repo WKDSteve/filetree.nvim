@@ -74,13 +74,17 @@ end
 
 ---`want`, or the first `<stem>_<n>.zip` beside it that does not exist yet.
 ---@param want string
+---@param taken? fun(p: string): boolean  Also not free: a name somebody is about to write.
 ---@return string
-function M.free_path(want)
-  if not vim.uv.fs_stat(want) then return want end
+function M.free_path(want, taken)
+  local function free(p)
+    return not vim.uv.fs_stat(p) and not (taken and taken(p))
+  end
+  if free(want) then return want end
   local stem = want:gsub("%.zip$", "")
   for n = 2, 999 do
     local candidate = string.format("%s_%d.zip", stem, n)
-    if not vim.uv.fs_stat(candidate) then return candidate end
+    if free(candidate) then return candidate end
   end
   return want
 end
