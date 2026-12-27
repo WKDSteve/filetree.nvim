@@ -99,6 +99,12 @@ local function save_buf(bufnr, force)
     return false
   end
 
+  -- `:update` writes nothing for an unchanged buffer whose file is there: "Saved" would be wrong
+  if not force and not vim.bo[bufnr].modified and vim.fn.filereadable(name) == 1 then
+    notify.info("No changes to save: " .. vim.fn.fnamemodify(name, ":~:."))
+    return true
+  end
+
   local cmd = force and "write!" or "update"
   local ok, err = pcall(vim.api.nvim_buf_call, bufnr, function()
     vim.cmd(cmd)
