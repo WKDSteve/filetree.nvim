@@ -3413,7 +3413,12 @@ Config: `opts.features.size_info` — `enabled` (default false, opt-in),
         `show_files` (true), `show_dirs` (true), `dir_async` (true — async
         `du -sk`/`Get-ChildItem` for directories (or the helper process),
         queued as above; `false` skips directory sizes entirely rather than
-        blocking), `hl_group` (`"Comment"`)
+        blocking), `hl_group` (`"Comment"`), `file_ttl_ms` (5000) and
+        `dir_ttl_ms` (60000): how long a measured file or folder size is
+        served from the cache before a redraw measures it again, in
+        milliseconds, from 1000. A short `dir_ttl_ms` walks the folders on
+        screen again and again. A write to a file drops that file's entry at
+        once, and `:Filetree size refresh` drops all
 
 Module: lua/filetree/features/ui/size_info/
 

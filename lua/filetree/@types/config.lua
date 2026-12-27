@@ -510,6 +510,8 @@
 ---@field show_dirs   boolean  Show directory sizes (default true).
 ---@field hl_group    string   Highlight group for size text (default "Comment").
 ---@field dir_async   boolean  Use `du`/PowerShell for dir sizes (default true).
+---@field file_ttl_ms number   How long a file's size is served from the cache (default 5000, from 1000).
+---@field dir_ttl_ms  number   The same for a folder's size (default 60000, from 1000).
 
 -- ── link_marker ───────────────────────────────────────────────────────────────
 

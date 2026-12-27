@@ -3336,9 +3336,9 @@ do
     " " .. fmt(grown_size)
   )
 
-  -- DIR_CACHE_TTL: unlike a file, a directory's cached entry must survive
-  -- FILE_CACHE_TTL (5s) elapsing without a fresh du/PowerShell spawn -- it
-  -- only re-measures once the much longer DIR_CACHE_TTL has actually passed
+  -- dir_ttl_ms: unlike a file, a directory's cached entry must survive
+  -- file_ttl_ms (5s) elapsing without a fresh du/PowerShell spawn -- it
+  -- only re-measures once the much longer dir_ttl_ms has actually passed
   -- (the performance regression this pins: reusing the file TTL for
   -- directories turned ordinary CursorHold-driven browsing into a recurring
   -- subprocess spawn per visible, stale directory).
@@ -3359,26 +3359,22 @@ do
   vim.wait(1000, function()
     return virt_of(1) ~= nil and virt_of(1) ~= " …"
   end, 10)
-  eq("size_info DIR_CACHE_TTL: one spawn seeds the directory's cache", dir_system_calls, 1)
+  eq("size_info dir_ttl_ms: one spawn seeds the directory's cache", dir_system_calls, 1)
 
-  fake_now = fake_now + 5000 -- past FILE_CACHE_TTL, well short of DIR_CACHE_TTL
+  fake_now = fake_now + 5000 -- past file_ttl_ms, well short of dir_ttl_ms
   si._render()
   eq(
-    "size_info DIR_CACHE_TTL: 5s past FILE_CACHE_TTL does not re-spawn a directory query",
+    "size_info dir_ttl_ms: 5s past file_ttl_ms does not re-spawn a directory query",
     dir_system_calls,
     1
   )
 
-  fake_now = fake_now + 60000 -- now past DIR_CACHE_TTL too
+  fake_now = fake_now + 60000 -- now past dir_ttl_ms too
   si._render()
   vim.wait(1000, function()
     return dir_system_calls > 1
   end, 10)
-  eq(
-    "size_info DIR_CACHE_TTL: past DIR_CACHE_TTL re-spawns the directory query",
-    dir_system_calls,
-    2
-  )
+  eq("size_info dir_ttl_ms: past dir_ttl_ms re-spawns the directory query", dir_system_calls, 2)
 
   vim.system = orig_system2
   uv.now = orig_now
