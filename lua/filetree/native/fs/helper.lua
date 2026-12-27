@@ -223,7 +223,7 @@ end
 local function start(argv, on_exit)
   argv = require("filetree.util.start_argv")(argv)
   local ok, job = pcall(vim.system, argv, { text = true }, on_exit)
-  if not ok then return nil, tostring(job) end
+  if not ok then return nil, require("filetree.util.start_text").text(job) end
   return job, nil
 end
 
@@ -336,7 +336,7 @@ function M.build_async(opts, on_done)
       if cancelled then return done(false, "cancelled") end
       done(fetched, not fetched and tostring(result) or nil)
     end)
-    if not ok then return done(false, tostring(proc)) end
+    if not ok then return done(false, require("filetree.util.start_text").text(proc)) end
     job = proc
   end, function(text)
     if progress then progress:update({ text = text }) end

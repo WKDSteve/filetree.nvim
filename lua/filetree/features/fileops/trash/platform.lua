@@ -274,7 +274,7 @@ local function run_windows_batch(targets, cb)
     .. "}; "
     .. "ConvertTo-Json -InputObject $results -Compress"
 
-  vim.system(
+  require("filetree.util.start_text").system(
     require("filetree.util.start_argv")({
       "powershell",
       "-NoProfile",

@@ -100,7 +100,7 @@ local function open_with_cmd(cmd_parts, path)
   end
   local full_cmd = vim.deepcopy(argv)
   full_cmd[#full_cmd + 1] = path
-  vim.system(full_cmd, { detach = true }, function(result)
+  require("filetree.util.start_text").system(full_cmd, { detach = true }, function(result)
     -- a process a signal ended (a crash) is `code = 0, signal = N`
     local signal = result.signal or 0
     if result.code ~= 0 or signal ~= 0 then

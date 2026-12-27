@@ -171,7 +171,10 @@ function M.start(opts, on_done)
       end
     end)
   end)
-  if not ok then return nil, ("%s did not start: %s"):format(tool, tostring(started)) end
+  if not ok then
+    return nil,
+      ("%s did not start: %s"):format(tool, require("filetree.util.start_text").text(started))
+  end
   proc = started
   return { stop = stop, tool = tool }, nil
 end

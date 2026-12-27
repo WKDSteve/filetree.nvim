@@ -83,7 +83,7 @@ function M.run(top, args, opts, cb)
     })
   end)
   if not ok then
-    answer({ ok = false, stdout = "", stderr = tostring(obj) })
+    answer({ ok = false, stdout = "", stderr = require("filetree.util.start_text").text(obj) })
     return nil
   end
   local limit = not opts.online and M.TIMEOUT_MS or nil

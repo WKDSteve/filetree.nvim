@@ -226,7 +226,12 @@ end
 -- ── no start past the helper ───────────────────────────────────────────────────
 do
   -- the clipboard starts PowerShell by its full path; `shell_run` runs the user's own command line
-  local own = { "features/system/file_clipboard/backend.lua", "features/system/shell_run/init.lua" }
+  -- `start_text` starts the argv its caller got from the helper
+  local own = {
+    "features/system/file_clipboard/backend.lua",
+    "features/system/shell_run/init.lua",
+    "util/start_text.lua",
+  }
   local lua = vim.fs.dirname(
     vim.fs.dirname(debug.getinfo(require("filetree.util.start_argv"), "S").source:sub(2))
   )

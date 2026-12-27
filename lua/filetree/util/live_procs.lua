@@ -25,7 +25,7 @@ local function ensure_hook()
   })
 end
 
----Same contract as `vim.system(cmd, opts, on_exit)` (it throws when the
+---Same contract as `require("filetree.util.start_text").system(cmd, opts, on_exit)` (it throws when the
 ---executable is missing), plus the exit bookkeeping.
 ---@param cmd string[]
 ---@param opts? vim.SystemOpts
@@ -35,7 +35,7 @@ function M.spawn(cmd, opts, on_exit)
   ensure_hook()
   local obj
   cmd = require("filetree.util.start_argv")(cmd)
-  obj = vim.system(cmd, opts or {}, function(res)
+  obj = require("filetree.util.start_text").system(cmd, opts or {}, function(res)
     if obj then live[obj] = nil end
     on_exit(res)
   end)
