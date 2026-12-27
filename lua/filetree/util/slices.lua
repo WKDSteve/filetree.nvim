@@ -63,10 +63,16 @@ function M.run(free, fn, opts)
   local waiting
   local begun = false
 
+  ---Whether there is no later any more: quitting, the job has to run through (or `drain == false`).
+  local function ending()
+    if not draining and opts.drain ~= false and vim.v.exiting ~= vim.NIL then draining = true end
+    return draining
+  end
+
   local function tick()
     units = units + 1
     -- only LuaJIT can yield through a `pcall` between `tick` and the job (PUC Lua cannot)
-    if draining or units <= free or not jit then return end
+    if units <= free or not jit or ending() then return end
     if vim.uv.hrtime() - started >= M.BUDGET_MS * 1e6 then coroutine.yield() end
   end
 
@@ -95,7 +101,7 @@ function M.run(free, fn, opts)
 
   ---@type Filetree.Slices.Await
   local function await(start)
-    if draining then return nil end
+    if ending() then return nil end
     local this, value, answered = {}, nil, false
     waiting = this
     start(function(got)
@@ -133,7 +139,9 @@ function M.run(free, fn, opts)
   end
 
   local since = opts.shared and turn_start() or opts.since
-  if since and jit and vim.uv.hrtime() - since >= M.BUDGET_MS * 1e6 then return later() end
+  if since and jit and not ending() and vim.uv.hrtime() - since >= M.BUDGET_MS * 1e6 then
+    return later()
+  end
   resume()
 end
 

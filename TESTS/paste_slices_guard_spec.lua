@@ -196,4 +196,61 @@ end
 vim.wait(50)
 t.eq("an answer that comes afterwards changes nothing", state("b", 29), "untouched")
 
+-- ── a real `:qa` while the first check is still running ──────────────────────
+
+-- in an editor of its own: the check never answers, quitting ends it, and the paste has to end then and there
+local here = vim.fn.fnamemodify(debug.getinfo(1, "S").source:sub(2), ":p:h")
+local data = t.path("quit")
+t.put("quit/src/a-dir/inside", { "new" })
+t.put("quit/dst/a-dir/inside", { "old" })
+for i = 1, N do
+  t.put(("quit/src/%s"):format(name(i)), { "new " .. i })
+end
+local script = table.concat({
+  ("local t = dofile(%q)"):format(here .. "/fake_tree.lua"),
+  ("local data, n = %q, %d"):format(data, N),
+  [[require("filetree.refs").setup({ enabled = false })
+require("filetree.util.slices").BUDGET_MS = 0
+require("filetree.features.fileops.trash.xdg").MOUNTINFO = data .. "/no-such-list"
+require("filetree.features.fileops.trash.device_walk").walk_async = function(_, _, _, done)
+  return done -- never answers; ending the check calls it with the reason
+end
+local marked = { data .. "/src/a-dir" }
+for i = 1, n do
+  marked[#marked + 1] = data .. "/src/" .. ("f%02d"):format(i)
+end
+local features = require("filetree.features")
+local load = features.load
+features.load = function(name)
+  if name ~= "marks" then return load(name) end
+  return true, {
+    count = function() return #marked end,
+    get_marked = function() return marked end,
+    clear_all = function() marked = {} end,
+  }
+end
+local copy_move = require("filetree.features.fileops.copy_move")
+copy_move.setup({ enabled = true, use_safety = false, keymaps = {} }, t.adapter)
+copy_move.stage("cut")
+t.answer = "Overwrite"
+t.node = { path = data .. "/dst", name = "dst", type = "directory" }
+copy_move.paste()
+vim.wait(300)
+vim.cmd("qa!")]],
+}, "\n")
+t.put("child.lua", vim.split(script, "\n"))
+local child = vim
+  .system({ vim.v.progpath, "--clean", "--headless", "-u", "NONE", "-l", t.path("child.lua") })
+  :wait(60000)
+local left = {}
+for i = 1, N do
+  if t.cat("quit/dst/" .. name(i)) ~= "new " .. i then left[#left + 1] = name(i) end
+end
+t.eq("quitting during the first check still finishes the paste", { child.code, left }, { 0, {} })
+t.eq(
+  "... and what was not checked is left as it was",
+  { t.cat("quit/src/a-dir/inside"), t.cat("quit/dst/a-dir/inside") },
+  { "new", "old" }
+)
+
 t.finish("paste_slices_guard_spec")
