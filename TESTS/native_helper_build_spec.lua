@@ -9,6 +9,14 @@
 --
 --   nvim --clean --headless -u NONE -l TESTS/native_helper_build_spec.lua
 
+-- argv as the plugin names it, not the full path it starts: that is planted_program_spec.lua's business
+package.loaded["filetree.util.start_argv"] = nil
+package.preload["filetree.util.start_argv"] = function()
+  return function(argv)
+    return argv
+  end
+end
+
 local this = debug.getinfo(1, "S").source:sub(2)
 local root = vim.fn.fnamemodify(this, ":p:h:h")
 vim.opt.rtp:prepend(root)
@@ -257,15 +265,16 @@ do
   ok("... and nothing is left running", not helper.building())
 end
 
+-- the program a path names: lib.nvim's runners start the full path of $PATH on Windows
+local function named(path)
+  return path and (path:match("[^/\\]*$"):lower():gsub("%.exe$", ""))
+end
+
 -- ── the download ─────────────────────────────────────────────────────────────
 do
   starts, outcome = {}, nil
   helper.build_async({ download = true }, on_done)
-  eq(
-    "download = true: curl, not cargo",
-    (starts[1] and starts[1].argv[1] or ""):match("[^/\\]*$"):match("^[^.]*"),
-    "curl"
-  )
+  eq("download = true: curl, not cargo", starts[1] and named(starts[1].argv[1]), "curl")
   local argv = starts[1].argv
   local function flag(name)
     local i = vim.fn.index(argv, name)

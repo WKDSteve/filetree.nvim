@@ -3,6 +3,14 @@
 --
 --   nvim --clean --headless -u NONE -l TESTS/native_sparse_tree_spec.lua
 
+-- argv as the plugin names it, not the full path it starts: that is planted_program_spec.lua's business
+package.loaded["filetree.util.start_argv"] = nil
+package.preload["filetree.util.start_argv"] = function()
+  return function(argv)
+    return argv
+  end
+end
+
 local here = vim.fn.fnamemodify(debug.getinfo(1, "S").source:sub(2), ":p:h")
 local t = dofile(here .. "/fake_tree.lua")
 local r = dofile(here .. "/sparse_repo.lua")(t)

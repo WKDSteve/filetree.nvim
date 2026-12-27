@@ -38,6 +38,7 @@ end
 ---@param cb fun(result: TrashResult)
 ---@param timeout_ms integer?  Kill the process after this long (a non-zero exit like any other).
 local function run(argv, err_msg, cb, timeout_ms)
+  argv = require("filetree.util.start_argv")(argv)
   if not vim.system then
     -- Neovim < 0.10: no async process API. Keep the old blocking behaviour
     -- rather than failing outright.
@@ -274,7 +275,13 @@ local function run_windows_batch(targets, cb)
     .. "ConvertTo-Json -InputObject $results -Compress"
 
   vim.system(
-    { "powershell", "-NoProfile", "-NonInteractive", "-Command", script },
+    require("filetree.util.start_argv")({
+      "powershell",
+      "-NoProfile",
+      "-NonInteractive",
+      "-Command",
+      script,
+    }),
     { text = true },
     function(res)
       vim.schedule(function()

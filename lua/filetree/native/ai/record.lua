@@ -132,7 +132,7 @@ function M.start(opts, on_done)
   local tool, why = M.tool(opts)
   if not tool then return nil, why end
   local out = vim.fn.tempname() .. ".wav"
-  local argv = M.argv(tool, out, opts)
+  local argv = require("filetree.util.start_argv")(M.argv(tool, out, opts))
   local finished, stopping = false, false
   local proc = nil
   local state = {}

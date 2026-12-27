@@ -310,6 +310,7 @@ function M.spawn_rg(cmd, opts, on_done)
   -- Set before the spawn: `on_exit` may run before `vim.system` returns.
   local obj
   local exited = false
+  cmd = require("filetree.util.start_argv")(cmd)
   local ok_spawn, spawned = pcall(vim.system, cmd, opts, function(result)
     -- `on_exit` runs in a fast event; table writes are allowed there. The
     -- `timeout` in `opts` makes vim.system kill a hung search itself.

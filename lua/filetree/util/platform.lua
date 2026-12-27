@@ -53,6 +53,17 @@ function M.has_executable(name)
   return vim.fn.executable(name) == 1
 end
 
+---Whether `file` lies in the current folder itself.
+---@param file string
+---@return boolean
+local function in_cwd(file)
+  local function folded(path)
+    return (vim.fs.normalize(path):gsub("/$", ""):lower())
+  end
+  local cwd = (vim.uv or vim.loop).cwd()
+  return cwd ~= nil and folded(vim.fs.dirname(file)) == folded(cwd)
+end
+
 ---The ripgrep binary to start. A Scoop shim (`...\shims\rg.exe` next to an
 ---`rg.shim` naming the real binary) is resolved to the binary it points at.
 ---
@@ -74,6 +85,11 @@ end
 ---@return string
 function M.rg_binary()
   local exe = vim.fn.exepath("rg")
+  -- on Windows `exepath` also answers with an `rg` of the current folder
+  if exe ~= "" and in_cwd(exe) then
+    local ok, executable = pcall(require, "lib.nvim.cross.executable")
+    if ok and type(executable.program) == "function" then exe = executable.program("rg") or "" end
+  end
   if exe == "" then return "rg" end
   local shim = exe:gsub("%.[eE][xX][eE]$", "") .. ".shim"
   if vim.fn.filereadable(shim) == 0 then return M.chocolatey_target(exe) or "rg" end

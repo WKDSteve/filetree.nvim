@@ -4,6 +4,14 @@
 --   nvim --clean --headless -u NONE -l TESTS/mount_guard_spec.lua
 
 ---@diagnostic disable: need-check-nil, duplicate-set-field
+-- argv as the plugin names it, not the full path it starts: that is planted_program_spec.lua's business
+package.loaded["filetree.util.start_argv"] = nil
+package.preload["filetree.util.start_argv"] = function()
+  return function(argv)
+    return argv
+  end
+end
+
 local uv = vim.uv
 local t =
   dofile(vim.fn.fnamemodify(debug.getinfo(1, "S").source:sub(2), ":p:h") .. "/fake_tree.lua")

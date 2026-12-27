@@ -8,6 +8,14 @@
 --
 --   nvim --clean --headless -u NONE -l TESTS/killed_tool_spec.lua
 
+-- argv as the plugin names it, not the full path it starts: that is planted_program_spec.lua's business
+package.loaded["filetree.util.start_argv"] = nil
+package.preload["filetree.util.start_argv"] = function()
+  return function(argv)
+    return argv
+  end
+end
+
 if vim.fn.has("win32") == 1 then
   print("n/a  no signals on Windows: a process that is ended has an exit code")
   vim.cmd("qa!")

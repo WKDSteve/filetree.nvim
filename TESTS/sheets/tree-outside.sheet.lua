@@ -19,7 +19,7 @@ return {
       package.loaded["pdfport"] = { can_create = function() return true end, create = function(o) record("pdf")(o.inputs[1]) o.__callback({ status = "ok", path = o.inputs[1] .. ".pdf" }) end }
       local system = vim.system
       vim.system = function(cmd, ...)
-        if cmd[1] == "viewer" then
+        if cmd[1]:match("viewer$") then -- by name or by the full path of $PATH
           record("viewer")(cmd[#cmd])
           return { wait = function() return { code = 0 } end }
         end

@@ -9,6 +9,14 @@
 --
 --   nvim --clean --headless -u NONE -l TESTS/native_drive_search_system_spec.lua
 
+-- argv as the plugin names it, not the full path it starts: that is planted_program_spec.lua's business
+package.loaded["filetree.util.start_argv"] = nil
+package.preload["filetree.util.start_argv"] = function()
+  return function(argv)
+    return argv
+  end
+end
+
 local here = vim.fn.fnamemodify(debug.getinfo(1, "S").source:sub(2), ":p:h")
 
 ---What the stand-ins were asked, newest last.

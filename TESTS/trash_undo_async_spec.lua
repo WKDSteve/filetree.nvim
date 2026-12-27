@@ -9,6 +9,14 @@
 --
 --   nvim --clean --headless -u NONE -l TESTS/trash_undo_async_spec.lua
 
+-- argv as the plugin names it, not the full path it starts: that is planted_program_spec.lua's business
+package.loaded["filetree.util.start_argv"] = nil
+package.preload["filetree.util.start_argv"] = function()
+  return function(argv)
+    return argv
+  end
+end
+
 local this = debug.getinfo(1, "S").source:sub(2)
 local root = vim.fn.fnamemodify(this, ":p:h:h")
 vim.opt.rtp:prepend(root)
@@ -123,6 +131,11 @@ local function on_done(o, e, entry)
   outcomes[#outcomes + 1] = { ok = o, err = e, entry = entry }
 end
 
+-- the program a path names: lib.nvim's runners start the full path of $PATH on Windows
+local function named(path)
+  return path and (path:match("[^/\\]*$"):lower():gsub("%.exe$", ""))
+end
+
 -- ── Windows: PowerShell in the background ────────────────────────────────────
 do
   starts, outcomes, said = {}, {}, {}
@@ -131,8 +144,8 @@ do
   eq("U starts the restore program once", #starts, 1)
   eq(
     "... by its bare name, without a shell",
-    (starts[1].argv[1] or ""):match("[^/\\]*$"):match("^[^.]*"),
-    (require("filetree.util.platform").powershell_exe() or ""):match("[^/\\]*$"):match("^[^.]*")
+    named(starts[1].argv[1]),
+    named(require("filetree.util.platform").powershell_exe())
   )
   eq("... and the editor did not wait for it", starts[1].waited, false)
   eq("... no outcome yet", #outcomes, 0)
@@ -339,11 +352,7 @@ do
     ),
     on_done
   )
-  eq(
-    "linux: gio is started",
-    (starts[1] and starts[1].argv[1] or ""):match("[^/\\]*$"):match("^[^.]*"),
-    "gio"
-  )
+  eq("linux: gio is started", starts[1] and named(starts[1].argv[1]), "gio")
   eq("... and not waited for", starts[1].waited, false)
   eq("... no outcome yet", #outcomes, 0)
   exit(starts[1], 1)

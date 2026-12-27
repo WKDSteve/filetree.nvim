@@ -88,7 +88,9 @@ end
 ---@param path string
 ---@return boolean started
 local function open_with_cmd(cmd_parts, path)
-  if read_by_cmd(cmd_parts[1], path) then
+  -- the program of $PATH, never a file of the current folder
+  local argv = require("filetree.util.start_argv")(cmd_parts)
+  if read_by_cmd(argv[1], path) then
     notify.error(
       ("Not opened: %s runs through cmd.exe, which does not take every character of this name literally. "):format(
         cmd_parts[1]
@@ -96,7 +98,7 @@ local function open_with_cmd(cmd_parts, path)
     )
     return false
   end
-  local full_cmd = vim.deepcopy(cmd_parts)
+  local full_cmd = vim.deepcopy(argv)
   full_cmd[#full_cmd + 1] = path
   vim.system(full_cmd, { detach = true }, function(result)
     -- a process a signal ended (a crash) is `code = 0, signal = N`

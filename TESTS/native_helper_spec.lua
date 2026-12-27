@@ -16,6 +16,14 @@
 -- n/a; the CI builds it on every system. On the workstation (NVIM_MACHINE_ROLE) no program is started,
 -- so those cases say n/a there; the cases about which program is used set the role themselves.
 
+-- argv as the plugin names it, not the full path it starts: that is planted_program_spec.lua's business
+package.loaded["filetree.util.start_argv"] = nil
+package.preload["filetree.util.start_argv"] = function()
+  return function(argv)
+    return argv
+  end
+end
+
 local this = debug.getinfo(1, "S").source:sub(2)
 local root = vim.fn.fnamemodify(this, ":p:h:h")
 vim.opt.rtp:prepend(root)

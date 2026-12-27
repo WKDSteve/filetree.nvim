@@ -34,6 +34,7 @@ end
 function M.spawn(cmd, opts, on_exit)
   ensure_hook()
   local obj
+  cmd = require("filetree.util.start_argv")(cmd)
   obj = vim.system(cmd, opts or {}, function(res)
     if obj then live[obj] = nil end
     on_exit(res)
