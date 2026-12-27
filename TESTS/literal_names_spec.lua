@@ -315,6 +315,10 @@ do
   local function run(...)
     asked = nil
     vim.cmd({ cmd = "Filetree", args = { ... }, magic = { file = false } })
+    -- in a folder that answers slowly the references are asked for once its project is known
+    if (...) ~= "wholocks" then vim.wait(10000, function()
+      return asked ~= nil
+    end, 5) end
     return asked
       and vim.tbl_map(function(path)
         return vim.fs.normalize(path, { expand_env = false })
