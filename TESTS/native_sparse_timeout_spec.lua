@@ -25,7 +25,10 @@ local match = nil
 local hung, killed = {}, 0
 local real_system = vim.system
 vim.system = function(argv, opts, on_exit)
-  if match and table.concat(argv, " "):find(match, 1, true) then
+  local stands_in = match ~= nil and table.concat(argv, " "):find(match, 1, true) ~= nil
+  -- The limit is read once git runs. The real git gets time: on a busy machine it takes longer than the stand-in may.
+  git.TIMEOUT_MS = stands_in and 200 or 60000
+  if stands_in then
     hung[#hung + 1] = on_exit
     -- it had said a part before it hung
     if opts.stdout then opts.stdout(nil, "S 100644 " .. ("a"):rep(40) .. " 0\tghost\0") end
@@ -50,7 +53,6 @@ local LATE = "git did not answer within 0.2 s"
 r.repo("a", { ["keep/x"] = "X", ["off/one"] = "1", ["top"] = "T" })
 r.git("a", "sparse-checkout", "set", "--cone", "keep")
 r.setup()
-git.TIMEOUT_MS = 200
 
 -- ── the first reading ─────────────────────────────────────────────────────────
 
