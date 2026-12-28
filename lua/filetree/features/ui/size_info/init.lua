@@ -112,7 +112,8 @@ end
 
 ---@param path string
 local function cache_invalidate(path)
-  _cache[pathutil.slashify(path)] = nil
+  -- Neovim 0.13 names the buffer of a folder with a trailing slash; the key has none
+  _cache[(pathutil.slashify(path):gsub("(.)/$", "%1"))] = nil
 end
 
 -- ── Formatting ────────────────────────────────────────────────────────────────
