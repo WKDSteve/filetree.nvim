@@ -42,6 +42,8 @@ return {
         close_if_last_window = false,
         enable_git_status = false,
         enable_diagnostics = false,
+        -- it listens to BufModifiedSet, which Neovim 0.13 removed; no buffer is changed here
+        enable_modified_markers = false,
         -- its window-size poll re-arms a timer for ever: the editor would never be idle for `settle`
         resize_timer_interval = -1,
         filesystem = { use_libuv_file_watcher = false, follow_current_file = { enabled = false } },
