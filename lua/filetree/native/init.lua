@@ -84,7 +84,9 @@ end
 ---@param buf integer
 ---@return boolean shown
 function M.show_dir_buffer(buf)
-  if not api.nvim_buf_is_valid(buf) or vim.bo[buf].buftype ~= "" then return false end
+  if not api.nvim_buf_is_valid(buf) then return false end
+  -- Neovim 0.13 lists a folder itself (`nvim.dir`, a `nofile` buffer marked `b:nvim_dir`) before this runs
+  if vim.bo[buf].buftype ~= "" and vim.b[buf].nvim_dir == nil then return false end
   local name = api.nvim_buf_get_name(buf)
   if name == "" or vim.fn.isdirectory(name) == 0 then return false end
   local win = vim.fn.bufwinid(buf)
