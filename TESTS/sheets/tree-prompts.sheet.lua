@@ -14,7 +14,7 @@ return {
       lua = [[B.start({
         files = { "docs/a.md", "docs/sub/b.md", "lua/part.lua", "main.md" },
         open = { "docs", "lua" },
-        features = { live_search = { enabled = true, commit_to_filter = false }, quickpick = { enabled = true }, term_run = { enabled = true, backend = "cmdline" } },
+        features = { live_search = { enabled = true, commit_to_filter = false }, quickpick = { enabled = true }, term_run = { enabled = true, backend = "cmdline" }, source_switcher = { enabled = true, keymap_pick = "<leader>ns" } },
       })
       function B.lit()
         local buf = vim.api.nvim_win_get_buf(B.tree())
@@ -124,6 +124,10 @@ return {
 
     -- views
     { input = ":Filetree source pick<CR>", note = ":Filetree source pick" },
+    { wait = [[B.asks("tree view")]] },
+    { input = "<Esc>" },
+    { wait = [[B.back() and B.now("files")]] },
+    { input = [[\ns]], note = "the global key of `keymap_pick`, here <leader>ns" },
     { wait = [[B.asks("tree view")]] },
     { input = "<Esc>" },
     { wait = [[B.back() and B.now("files")]] },
