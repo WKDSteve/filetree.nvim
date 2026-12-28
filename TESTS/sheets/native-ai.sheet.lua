@@ -20,6 +20,12 @@ return {
       note = "no intro, no status line (it would name the temporary path), no icon font",
     },
     {
+      lua = [[local title = vim.api.nvim_get_hl(0, { name = "Title", link = false })
+      title.bg = vim.api.nvim_get_hl(0, { name = "Normal", link = false }).bg
+      vim.api.nvim_set_hl(0, "FloatTitle", title)]],
+      note = "a title says its background: Neovim 0.13 takes the one of its float, before it was the one of the editor",
+    },
+    {
       lua = [[vim.api.nvim_create_autocmd("FileType", {
         pattern = "markdown",
         callback = function(ev) vim.treesitter.start(ev.buf) end,
