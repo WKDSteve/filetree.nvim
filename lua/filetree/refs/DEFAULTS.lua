@@ -33,7 +33,7 @@ return {
   copy = false, -- a copy leaves the original in place, so it breaks nothing
 
   -- Backend for the "Select…" multi-select picker.
-  picker = "auto", -- "auto" | "telescope" | "fzf-lua" | "quickfix"
+  picker = "auto", -- "auto" | "telescope" | "fzf-lua" | "quickfix"; "auto": the engine of pickers.nvim first
 
   -- When an LSP client already applied a workspace edit for the rename, skip
   -- the textual code providers instead of editing the same lines twice.

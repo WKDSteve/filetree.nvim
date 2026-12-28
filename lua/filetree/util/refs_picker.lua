@@ -33,6 +33,16 @@ local M = {}
 
 -- ── Telescope ─────────────────────────────────────────────────────────────────
 
+---`order` with the engine set in pickers.nvim in front, when this plugin has a list for it
+---(`lib.nvim.pick.auto`; a lib.nvim without it keeps the order of this plugin).
+---@param order string[]
+---@return string[]
+local function auto_order(order)
+  local has_pick, pick = pcall(require, "lib.nvim.pick")
+  if has_pick and type(pick.auto) == "function" then return pick.auto(order, { listed = true }) end
+  return order
+end
+
 ---@internal
 ---Show `refs` via telescope.nvim; returns false when telescope isn't installed.
 ---@param refs table[]
@@ -348,10 +358,66 @@ function M.pick(refs, opts, on_confirm, on_cancel)
     return
   end
 
-  -- auto: telescope -> fzf-lua -> quickfix (always available, no plugin needed)
-  if via_telescope(refs, title, on_confirm, on_cancel) then return end
-  if via_fzflua(refs, title, on_confirm, on_cancel) then return end
+  -- auto: the engine set in pickers.nvim, else telescope -> fzf-lua -> quickfix (always
+  -- available, no plugin needed)
+  for _, engine in ipairs(auto_order({ "telescope", "fzf-lua" })) do
+    local via = engine == "telescope" and via_telescope or via_fzflua
+    if via(refs, title, on_confirm, on_cancel) then return end
+  end
   via_quickfix(refs, title, on_confirm, on_cancel, opts.qf_hint)
+end
+
+---@param refs table[]
+---@param title string
+---@return boolean shown
+local function browse_telescope(refs, title)
+  if not pcall(require, "telescope") then return false end
+  local pickers = require("telescope.pickers")
+  local finders = require("telescope.finders")
+  local conf = require("telescope.config").values
+  pickers
+    .new({}, {
+      prompt_title = title,
+      finder = finders.new_table({
+        results = refs,
+        entry_maker = function(r)
+          return {
+            value = r,
+            display = string.format(
+              "%s:%d  %s",
+              path.relative(r.file, vim.fn.getcwd()),
+              r.line,
+              r.display
+            ),
+            ordinal = r.file .. " " .. r.display,
+            filename = r.file,
+            lnum = r.line,
+            col = r.col,
+          }
+        end,
+      }),
+      sorter = conf.generic_sorter({}),
+      previewer = conf.grep_previewer({}),
+    })
+    :find()
+  return true
+end
+
+---@param refs table[]
+---@param title string
+---@return boolean shown
+local function browse_fzflua(refs, title)
+  if not pcall(require, "fzf-lua") then return false end
+  local lines = {}
+  for _, r in ipairs(refs) do
+    lines[#lines + 1] = string.format("%s:%d:%d:%s", r.file, r.line, r.col or 1, r.display)
+  end
+  require("fzf-lua").fzf_exec(lines, {
+    prompt = title .. "> ",
+    previewer = "builtin",
+    actions = require("fzf-lua").defaults.actions.files,
+  })
+  return true
 end
 
 -- ── Browse (jump, no selection) ───────────────────────────────────────────────
@@ -367,49 +433,10 @@ function M.browse(refs, opts)
   local title = opts.title or "References"
   local prefer = opts.prefer or "auto"
 
-  if (prefer == "auto" or prefer == "telescope") and pcall(require, "telescope") then
-    local pickers = require("telescope.pickers")
-    local finders = require("telescope.finders")
-    local conf = require("telescope.config").values
-    pickers
-      .new({}, {
-        prompt_title = title,
-        finder = finders.new_table({
-          results = refs,
-          entry_maker = function(r)
-            return {
-              value = r,
-              display = string.format(
-                "%s:%d  %s",
-                path.relative(r.file, vim.fn.getcwd()),
-                r.line,
-                r.display
-              ),
-              ordinal = r.file .. " " .. r.display,
-              filename = r.file,
-              lnum = r.line,
-              col = r.col,
-            }
-          end,
-        }),
-        sorter = conf.generic_sorter({}),
-        previewer = conf.grep_previewer({}),
-      })
-      :find()
-    return
-  end
-
-  if (prefer == "auto" or prefer == "fzf-lua") and pcall(require, "fzf-lua") then
-    local lines = {}
-    for _, r in ipairs(refs) do
-      lines[#lines + 1] = string.format("%s:%d:%d:%s", r.file, r.line, r.col or 1, r.display)
-    end
-    require("fzf-lua").fzf_exec(lines, {
-      prompt = title .. "> ",
-      previewer = "builtin",
-      actions = require("fzf-lua").defaults.actions.files,
-    })
-    return
+  local engines = prefer == "auto" and auto_order({ "telescope", "fzf-lua" }) or { prefer }
+  for _, engine in ipairs(engines) do
+    if engine == "telescope" and browse_telescope(refs, title) then return end
+    if engine == "fzf-lua" and browse_fzflua(refs, title) then return end
   end
 
   local items = {}

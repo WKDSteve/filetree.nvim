@@ -122,7 +122,7 @@ require("filetree").setup({
     on_move   = "ask",
     on_delete = "ask",    -- trash: offer to blank dangling links to REF!
     copy      = false,    -- a copy leaves the original in place: nothing breaks
-    picker    = "auto",   -- "auto" | "telescope" | "fzf-lua" | "quickfix"
+    picker    = "auto",   -- "auto" (the engine of pickers.nvim, else telescope, fzf-lua, quickfix) | "telescope" | "fzf-lua" | "quickfix"
     prefer_lsp = true,    -- skip the textual code providers when a language
                           -- server already applied a workspace edit
     wiki_links = false,   -- also scan [[wiki]]-style markdown links

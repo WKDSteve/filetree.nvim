@@ -835,7 +835,7 @@ require("filetree").setup({
     on_move   = "ask",
     on_delete = "ask",
     copy      = false,    -- a copy leaves the original in place: nothing breaks
-    picker    = "auto",   -- "auto" | "telescope" | "fzf-lua" | "quickfix"
+    picker    = "auto",   -- "auto" (the engine of pickers.nvim, else telescope, fzf-lua, quickfix) | "telescope" | "fzf-lua" | "quickfix"
     prefer_lsp = true,    -- don't re-do what a language server already rewrote
     wiki_links = false,   -- also scan [[wiki]]-style links
     experimental = {

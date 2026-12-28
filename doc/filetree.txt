@@ -1076,7 +1076,7 @@ Config (one central block, not per feature): >lua
       on_move   = "ask",
       on_delete = "ask",   -- trash: blank dangling links to REF!
       copy      = false,   -- a copy breaks nothing
-      picker    = "auto",  -- auto | telescope | fzf-lua | quickfix
+      picker    = "auto",  -- auto (engine of pickers.nvim first) | telescope | fzf-lua | quickfix
       prefer_lsp = true,
       wiki_links = false,
       scan = {
