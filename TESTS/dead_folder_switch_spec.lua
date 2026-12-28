@@ -82,6 +82,9 @@ for _, name in ipairs({ "isdirectory", "filereadable", "getftype", "resolve", "f
   watch(vim.fn, name)
 end
 
+-- Neovim 0.13 asks `isdirectory()` on every BufEnter to list folders itself (`nvim.dir`): its look is not ours.
+pcall(vim.api.nvim_del_augroup_by_name, "nvim.dir")
+
 vim.cmd("edit " .. vim.fn.fnameescape(t.path("live/a.txt")))
 t.eq("a folder that answers: the handlers run at once", shown(), "a.txt")
 t.eq("... and the file is revealed", settled("a.txt"), true)
