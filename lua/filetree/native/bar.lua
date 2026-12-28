@@ -219,9 +219,22 @@ function M.update(view)
   end)
 end
 
+---The tab on screen: `link` where that group has a background of its own or is reversed. The default colorschemes of
+---Neovim 0.11 and 0.12 give `TabLineSel` nothing but bold, which the bar is already, so the tab is reversed then.
+---@param link string
+---@return vim.api.keyset.highlight
+local function current_highlight(link)
+  local sel = api.nvim_get_hl(0, { name = link, link = false })
+  local bar = api.nvim_get_hl(0, { name = M.HL.FiletreeBarOther, link = false })
+  if sel.reverse or (sel.bg and sel.bg ~= bar.bg) then return { link = link } end
+  return { reverse = true, bold = true }
+end
+
 function M.define_highlights()
   for group, link in pairs(M.HL) do
-    api.nvim_set_hl(0, group, { link = link, default = true })
+    local spec = group == "FiletreeBarCurrent" and current_highlight(link) or { link = link }
+    spec.default = true
+    api.nvim_set_hl(0, group, spec)
   end
 end
 

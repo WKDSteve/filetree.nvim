@@ -108,6 +108,36 @@ ok(
 ok("the view on screen has its own highlight", line:find("%#FiletreeBarCurrent# Files", 1, true))
 ok("a percent sign in a title is escaped", line:find(" A%%b", 1, true))
 
+-- ── the tab on screen stands out, whatever the colorscheme gives TabLineSel ──────
+do
+  local function current_after(tabline, bar_nc)
+    vim.cmd("highlight clear") -- as a colorscheme does before it defines its groups
+    vim.api.nvim_set_hl(0, "TabLineSel", tabline)
+    vim.api.nvim_set_hl(0, "WinBarNC", bar_nc)
+    bar.define_highlights()
+    return vim.api.nvim_get_hl(0, { name = "FiletreeBarCurrent" })
+  end
+  local bold_only = current_after({ bold = true }, { bg = 0x111111 })
+  ok(
+    "a TabLineSel that is only bold: the tab is reversed",
+    bold_only.reverse == true and bold_only.bold
+  )
+  local same = current_after({ bg = 0x111111, bold = true }, { bg = 0x111111 })
+  ok("a TabLineSel on the background of the bar: reversed too", same.reverse == true)
+  local own = current_after({ bg = 0x224466 }, { bg = 0x111111 })
+  eq("a TabLineSel with a background of its own is linked", own.link, "TabLineSel")
+  local turned = current_after({ reverse = true }, { bg = 0x111111 })
+  eq("a reversed TabLineSel is linked", turned.link, "TabLineSel")
+  vim.cmd("highlight clear")
+  vim.api.nvim_set_hl(0, "FiletreeBarCurrent", { link = "Search" })
+  bar.define_highlights()
+  eq(
+    "the user's highlight stays",
+    vim.api.nvim_get_hl(0, { name = "FiletreeBarCurrent" }).link,
+    "Search"
+  )
+end
+
 -- ── icons: in front of the title, and alone where the title would be cut ─────────
 do
   local F, B, G = "\u{f07b}", "\u{f0c5}", "\u{e725}"
