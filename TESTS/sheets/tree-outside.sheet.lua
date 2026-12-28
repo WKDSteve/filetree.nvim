@@ -144,4 +144,7 @@ return {
     { wait = [[vim.bo.filetype == "checkhealth" and B.see("filetree.nvim")]], timeout = 10000 },
     { expect = [[vim.v.errmsg == ""]], note = "and nothing raised" },
   },
+  manual = {
+    "With neo-tree as the tree: `:Filetree handles` lists its real folder watchers",
+  },
 }

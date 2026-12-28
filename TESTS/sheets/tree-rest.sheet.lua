@@ -151,4 +151,7 @@ return {
 
     { expect = [[vim.v.errmsg == ""]], note = "and nothing raised" },
   },
+  manual = {
+    "Windows: a file held open by a real program (Word, a PDF viewer): `:Filetree wholocks` names that program",
+  },
 }
