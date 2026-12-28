@@ -16,11 +16,22 @@ One child process per Neovim, msgpack-RPC over stdin/stdout:
 | deep listing (search) | a parallel walk with the ignore rules of `rg` (`ignore` crate); lists what `fd` lists for `native/fs/deep.lua` | `native/fs/deep.lua` |
 | size of a folder | a parallel walk without ignore rules, everything counted (as `du`) | `features/ui/size_info` |
 | watch of a folder tree | `notify`. Linux: one inotify watch per folder the deep listing would walk into (never `.git`, nothing an ignore file names), new folders added as they appear, plus the folders the tree names with `follow`. Windows and macOS: one recursive watch per root | `native/fs/watch.lua`, on systems without recursive libuv handles (Linux) |
+| index with fuzzy match | the files of a deep listing kept in memory, current through a watch of its own; `nucleo-matcher` on up to 8 threads | nothing yet: for the pickers, the client comes with `lib.nvim.fs.helper` |
 | git status | gitoxide in the process; after the first answer only the delta | nothing: measured, `git` is as fast |
 
 Every request carries a generation number, every answer carries the generation of its request. The
-protocol (version 3) is described at the top of `src/main.rs`; the Lua side is
+protocol (version 4) is described at the top of `src/main.rs`; the Lua side is
 `lua/filetree/native/fs/helper.lua`.
+
+Protocol 4 added the index; everything of protocol 3 is unchanged in it. `index_open` reads the files
+below a root once (the options of `walk`, but `follow`) and says how many there are, again after every
+change. `match` gives the best rows with their score and the bytes that matched, in batches of 100, and
+counts all hits; the next `match` of the same index takes the place of the one before. Every word of a
+query is fuzzy and all of them are needed, a word with a capital letter is matched with its case, accents
+are not folded, and an empty query lists by name. The index reads only the folders again in which
+something changed, and the part below an ignore file that changed. When it cannot be watched (the inotify
+limit) it still answers and says `stale` with the reason. A program of protocol 3 does not answer
+`index_open` at all: ask for the protocol first (`ping`, or `--version` as lib.nvim does).
 
 Protocol 3 added options to `walk`, the switches of `fd`: `hidden`, `follow`, `exclude` (globs),
 `max_depth`, and which ignore rules count (`ignore = "gitignore"` by default, `"names"` with a list of
@@ -48,11 +59,12 @@ by every plugin); without cargo it downloads the release program. It waits for c
 manager's build step); from a running editor `:Filetree helper build` does the same in the background
 (`build_async()`, cancellable with `:Filetree helper cancel`). The CI
 (`.github/workflows/helper.yml`) builds and tests it on Windows, Linux and macOS, runs
-`TESTS/native_helper_spec.lua` against it, keeps the programs as artifacts and attaches them to a
-release for every tag `helper-v*`.
+`TESTS/native_helper_spec.lua` and `TESTS/native_helper_index_spec.lua` against it, keeps the programs as
+artifacts and attaches them to a release for every tag `helper-v*`, with the license of `nucleo-matcher`
+(MPL-2.0, `THIRD-PARTY.md`).
 
 A downloaded program is asked for its protocol (`--version`) before it replaces anything; one that
-speaks another protocol than the client is not installed. So **raising `PROTOCOL` means tagging a
+speaks a protocol the client does not take is not installed (lib.nvim takes 3 and 4). So **raising `PROTOCOL` means tagging a
 release** (`helper-v<version>` from `Cargo.toml`): until then a machine without cargo gets no
 program at all and the Lua tiers serve.
 
@@ -68,7 +80,11 @@ nvim --clean --headless -u NONE -l helper/bench/watch.lua helper/target/release/
 nvim --clean --headless -u NONE -l helper/bench/watches.lua helper/target/release/filetree-helper <root>
 ```
 
-`bench.lua` times every tier from the call until the last answer is on the editor's main loop; it only
+```bash
+nvim --clean --headless -u NONE -l helper/bench/match.lua helper/target/release/filetree-helper <root>
+```
+
+`match.lua` types queries into an index key by key and names the slowest key. `bench.lua` times every tier from the call until the last answer is on the editor's main loop; it only
 reads. `watch.lua` checks whether a change in a folder the tree never opened is reported. `watches.lua`
 (Linux) counts the inotify watches the helper holds for a root and says whether the watch stood.
 

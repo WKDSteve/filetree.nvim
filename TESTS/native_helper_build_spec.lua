@@ -315,6 +315,23 @@ do
   ok("... the .part is gone", not uv.fs_stat(part))
   eq("... and the program is untouched", read(target), "the downloaded program")
 
+  -- a release of a newer protocol that the client takes as well (4 holds all of 3)
+  if lib.speaks then
+    starts, outcome = {}, nil
+    helper.build_async({ download = true }, on_done)
+    write(part, "a newer release")
+    exit(starts[1], { code = 0, stdout = HEADERS })
+    settle()
+    local newer = ("filetree-helper 0.3.0 (protocol %d)\n"):format(lib.NEWEST_PROTOCOL)
+    exit(starts[2], { code = 0, stdout = newer })
+    settle()
+    eq("a newer protocol the client takes: ok", outcome and outcome.ok, true)
+    eq("... and it is the program now", read(target), "a newer release")
+    write(target, "the downloaded program")
+  else
+    io.stdout:write("  n/a  a newer protocol (this lib.nvim takes one only)\n")
+  end
+
   -- helper-v0.1.0 speaks protocol 2: it would ignore the walk options and answer into a fixed module
   starts, outcome = {}, nil
   helper.build_async({ download = true }, on_done)

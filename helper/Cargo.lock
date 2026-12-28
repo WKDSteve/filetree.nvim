@@ -251,11 +251,12 @@ dependencies = [
 
 [[package]]
 name = "filetree-helper"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "gix",
  "ignore",
  "notify",
+ "nucleo-matcher",
  "rmpv",
 ]
 
@@ -1369,6 +1370,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "8c491a384baf9fec20df565cdb8138a12809d4c7439763b566eb8114c5d59979"
 dependencies = [
  "bitflags 2.13.2",
+]
+
+[[package]]
+name = "nucleo-matcher"
+version = "0.3.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "bf33f538733d1a5a3494b836ba913207f14d9d4a1d3cd67030c5061bdd2cac85"
+dependencies = [
+ "memchr",
 ]
 
 [[package]]

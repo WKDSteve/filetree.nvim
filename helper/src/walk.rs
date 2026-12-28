@@ -65,6 +65,26 @@ pub struct Summary {
     pub files: u64,
 }
 
+/// What an entry of a walk is to a listing.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Listed {
+    File,
+    /// Walked into, not listed.
+    Folder,
+}
+
+/// `None`: neither listed nor walked into (without `follow`: a link to a folder).
+pub fn listed(entry: &DirEntry) -> Option<Listed> {
+    let kind = entry.file_type()?;
+    if kind.is_dir() {
+        return Some(Listed::Folder);
+    }
+    if kind.is_symlink() && std::fs::metadata(entry.path()).is_ok_and(|target| target.is_dir()) {
+        return None;
+    }
+    Some(Listed::File)
+}
+
 struct Shared<'a> {
     cancel: &'a AtomicBool,
     sink: &'a (dyn Fn(Vec<String>) + Sync),
@@ -112,15 +132,7 @@ impl ParallelVisitor for Visitor<'_> {
         let Ok(entry) = entry else {
             return WalkState::Continue;
         };
-        let Some(kind) = entry.file_type() else {
-            return WalkState::Continue;
-        };
-        if kind.is_dir() {
-            return WalkState::Continue;
-        }
-        // without `follow` a link to a folder is neither listed nor walked into
-        if kind.is_symlink() && std::fs::metadata(entry.path()).is_ok_and(|target| target.is_dir())
-        {
+        if listed(&entry) != Some(Listed::File) {
             return WalkState::Continue;
         }
         self.batch.push(paths::norm(entry.path()));
@@ -140,22 +152,35 @@ impl Drop for Visitor<'_> {
     }
 }
 
-/// What the deep listing walks into below `root`: hidden entries too, never `.git`, nothing an ignore
-/// file names, no link followed. The watch uses the same rules for the folders it watches.
-pub fn rules(root: impl AsRef<Path>) -> WalkBuilder {
-    let mut builder = WalkBuilder::new(root);
-    builder.hidden(false).follow_links(false).filter_entry(kept);
-    builder
-}
-
-/// The entries `rules` leaves out by name (its `filter_entry`: setting another one replaces it).
-pub fn kept(entry: &DirEntry) -> bool {
-    entry.file_name() != ".git"
+/// The entries a walk leaves out by name: `.git`, and the folders of `Ignore::Names`. It is the
+/// `filter_entry` of `builder`; setting another one replaces it, so that one has to ask this too.
+pub fn kept(options: &Options) -> impl Fn(&DirEntry) -> bool + Clone + Send + Sync + 'static {
+    let names: Vec<std::ffi::OsString> = match &options.ignore {
+        Ignore::Names(names) => names.iter().map(Into::into).collect(),
+        Ignore::Gitignore | Ignore::Nothing => Vec::new(),
+    };
+    move |entry| {
+        entry.file_name() != ".git"
+            && !(!names.is_empty()
+                && entry.file_type().is_some_and(|kind| kind.is_dir())
+                && names
+                    .iter()
+                    .any(|name| entry.file_name() == name.as_os_str()))
+    }
 }
 
 /// The walk of a listing with `options`; an `exclude` glob that does not parse is the error.
 pub fn builder(root: &str, options: &Options) -> Result<WalkBuilder, String> {
-    let mut builder = WalkBuilder::new(root);
+    builder_below(Path::new(root), Path::new(root), options)
+}
+
+/// The part of the walk of `root` that lies in its folder `start`: the globs count from `root`, and so
+/// does `max_depth`. The watch and the index read a single folder again with it.
+pub fn builder_below(root: &Path, start: &Path, options: &Options) -> Result<WalkBuilder, String> {
+    let mut builder = WalkBuilder::new(start);
+    let depth = start
+        .strip_prefix(root)
+        .map_or(0, |below| below.components().count());
     if options.ignore != Ignore::Gitignore {
         builder.standard_filters(false);
     }
@@ -163,7 +188,11 @@ pub fn builder(root: &str, options: &Options) -> Result<WalkBuilder, String> {
     builder
         .hidden(!options.hidden)
         .follow_links(options.follow)
-        .max_depth(options.max_depth);
+        .max_depth(
+            options
+                .max_depth
+                .map(|deepest| deepest.saturating_sub(depth)),
+        );
     if !options.exclude.is_empty() {
         let mut globs = OverrideBuilder::new(root);
         for glob in &options.exclude {
@@ -173,18 +202,7 @@ pub fn builder(root: &str, options: &Options) -> Result<WalkBuilder, String> {
         }
         builder.overrides(globs.build().map_err(|err| err.to_string())?);
     }
-    if let Ignore::Names(names) = &options.ignore {
-        let names: Vec<std::ffi::OsString> = names.iter().map(Into::into).collect();
-        builder.filter_entry(move |entry| {
-            kept(entry)
-                && !(entry.file_type().is_some_and(|kind| kind.is_dir())
-                    && names
-                        .iter()
-                        .any(|name| entry.file_name() == name.as_os_str()))
-        });
-    } else {
-        builder.filter_entry(kept);
-    }
+    builder.filter_entry(kept(options));
     Ok(builder)
 }
 

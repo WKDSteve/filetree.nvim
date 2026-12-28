@@ -246,6 +246,9 @@ Without it the tree does all of this itself; nothing else changes.
 | size of a folder | `du -sk` or PowerShell, a process per folder; the Lua walk took 0.8 to 4.5 s | 16 to 56 ms, in the process |
 | watching on Linux | one handle per folder read: closed folders are not followed | one watch per root that follows every folder the search would list, and the ignored ones the tree has read |
 
+The program can also keep the files below a folder in memory and match them
+against a query (protocol 4, for the pickers); the tree does not use that.
+
 Measurement and decision: `helper/README.md`. The git status stays with `git`:
 the helper was not reliably faster there.
 

@@ -17,12 +17,14 @@ on:
       - "lua/filetree/native/fs/**"
       - "lua/filetree/features/ui/size_info/**"
       - "TESTS/native_helper_spec.lua"
+      - "TESTS/native_helper_index_spec.lua"
       - ".github/workflows/helper.yml"
   pull_request:
     paths:
       - "helper/**"
       - "lua/filetree/native/fs/**"
       - "TESTS/native_helper_spec.lua"
+      - "TESTS/native_helper_index_spec.lua"
       - ".github/workflows/helper.yml"
   workflow_dispatch:
 
@@ -100,6 +102,19 @@ jobs:
             exit 1
           fi
 
+      # Protocol 4 alone: ping, the index and its matches, without a client.
+      - name: TESTS/native_helper_index_spec.lua
+        working-directory: filetree.nvim
+        env:
+          FILETREE_HELPER_TEST: ${{ github.workspace }}/filetree.nvim/helper/target/release/${{ matrix.exe }}
+        run: |
+          nvim --clean --headless -u NONE -l TESTS/native_helper_index_spec.lua | tee "$RUNNER_TEMP/index-spec.log"
+          test "${PIPESTATUS[0]}" -eq 0
+          if grep -q "n/a  the index" "$RUNNER_TEMP/index-spec.log"; then
+            echo "::error::the index spec did not run against the program it was given"
+            exit 1
+          fi
+
       - name: Name the program for the release
         run: cp "filetree.nvim/helper/target/release/${{ matrix.exe }}" "${{ matrix.asset }}"
       - uses: actions/upload-artifact@v7
@@ -118,11 +133,17 @@ jobs:
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v5
+        with:
+          path: source
       - uses: actions/download-artifact@v8
         with:
           pattern: filetree-helper-*
           path: dist
           merge-multiple: true
+      # nucleo-matcher is MPL-2.0: its license and where its source is go with the programs
+      - name: Add the licenses
+        run: cp source/helper/THIRD-PARTY.md source/helper/LICENSE-MPL-2.0 dist/
       - name: Create the release with the three programs
         env:
           GH_TOKEN: ${{ github.token }}
@@ -131,6 +152,6 @@ jobs:
         run: |
           set -euo pipefail
           ls -l dist
-          (cd dist && sha256sum filetree-helper-* > SHA256SUMS)
+          (cd dist && sha256sum filetree-helper-* THIRD-PARTY.md LICENSE-MPL-2.0 > SHA256SUMS)
           gh release create "$TAG" dist/* --repo "$REPO" --title "filetree-helper $TAG" \
             --notes "The helper process of filetree.nvim's own tree (native.fs.helper). Built by the CI from $GITHUB_SHA."

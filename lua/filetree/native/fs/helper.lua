@@ -190,7 +190,11 @@ local function install(opts, run, download, say, done)
       say("checking the protocol of " .. asset)
       run({ check, "--version" }, function(version)
         local speaks = tonumber(tostring(version.stdout or ""):match("%(protocol (%d+)%)"))
-        if version.code ~= 0 or speaks ~= M.PROTOCOL then
+        -- a lib.nvim without `speaks` takes exactly one protocol
+        local takes = lib.speaks or function(one)
+          return one == M.PROTOCOL
+        end
+        if version.code ~= 0 or not takes(speaks) then
           os.remove(check)
           return finish(
             false,

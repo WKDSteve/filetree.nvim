@@ -1,6 +1,6 @@
 [package]
 name = "filetree-helper"
-version = "0.2.0"
+version = "0.3.0"
 edition = "2021"
 publish = false
 description = "Prototype (E3h): read-only helper of filetree.nvim's own tree: deep listing, recursive watch, git status delta over msgpack-RPC on stdio"
@@ -14,6 +14,9 @@ path = "src/main.rs"
 ignore = "0.4"
 notify = "8"
 rmpv = "1"
+# MPL-2.0 (THIRD-PARTY.md). Without `unicode-segmentation`: one character of a path is one position, so a
+# path comes back exactly as it was and a position can be turned into a byte.
+nucleo-matcher = { version = "0.3", default-features = false, features = ["unicode-casefold", "unicode-normalization"] }
 gix = { version = "0.90", default-features = false, features = ["status", "parallel", "sha1"] }
 
 [profile.release]

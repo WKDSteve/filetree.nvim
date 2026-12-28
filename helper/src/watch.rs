@@ -4,7 +4,7 @@
 //!
 //! Linux: inotify has no recursive watch, and a watch per folder below the root runs into
 //! `fs.inotify.max_user_watches` as soon as a `node_modules` or `target` lies there. So the folders
-//! are watched one by one, and only the ones the deep listing would walk into (`walk::rules`: never
+//! are watched one by one, and only the ones the deep listing would walk into (`walk::builder`: never
 //! `.git`, nothing an ignore file names). A folder that appears is found by walking its parent again
 //! with the same rules, and an ignore file that changes has the folders below it walked again. A
 //! folder outside the rules that the tree reads all the same (an ignored one the user opened) is
@@ -40,6 +40,9 @@ pub enum Report {
     Watching,
     /// The folders whose listing changed (normalized, sorted).
     Changed(Vec<String>),
+    /// Only from `start_with`: what a listing shows below these folders may be another now, because an
+    /// ignore file in them changed, or events were lost (then it is the root).
+    Again(Vec<String>),
     /// It cannot watch (any more): the root is not there, or the system has no watch left.
     Failed(String),
 }
@@ -71,10 +74,26 @@ impl Drop for Watch {
 
 /// Watch `root`; `report` is called from a thread of its own.
 pub fn start(root: &str, report: impl Fn(Report) + Send + 'static) -> Watch {
-    start_as(root, PER_FOLDER, report)
+    start_as(root, PER_FOLDER, None, report)
 }
 
-fn start_as(root: &str, per_folder: bool, report: impl Fn(Report) + Send + 'static) -> Watch {
+/// Watch what a listing of `root` with `options` walks into, for somebody who keeps that listing:
+/// `Report::Again` is sent too. `options` must be ones `walk::builder` takes.
+pub fn start_with(
+    root: &str,
+    options: walk::Options,
+    report: impl Fn(Report) + Send + 'static,
+) -> Watch {
+    start_as(root, PER_FOLDER, Some(options), report)
+}
+
+fn start_as(
+    root: &str,
+    per_folder: bool,
+    listing_of: Option<walk::Options>,
+    report: impl Fn(Report) + Send + 'static,
+) -> Watch {
+    let again = listing_of.is_some();
     let (messages, queue) = mpsc::channel::<Message>();
     let events = messages.clone();
     let root = clean(root);
@@ -82,7 +101,10 @@ fn start_as(root: &str, per_folder: bool, report: impl Fn(Report) + Send + 'stat
         let watcher = notify::recommended_watcher(move |event: notify::Result<notify::Event>| {
             let Ok(event) = event else { return };
             // a file that was written matters only when it is an ignore file
-            let rules = written(&event.kind) && event.paths.iter().any(|path| rules_file(path));
+            // (only Linux says "written and closed"; elsewhere every change of it counts)
+            let wrote = written(&event.kind)
+                || (again && !per_folder && matches!(event.kind, EventKind::Modify(_)));
+            let rules = wrote && event.paths.iter().any(|path| rules_file(path));
             if listing(&event.kind) || event.need_rescan() || rules {
                 let _ = events.send(Message::Event(event));
             }
@@ -91,11 +113,17 @@ fn start_as(root: &str, per_folder: bool, report: impl Fn(Report) + Send + 'stat
             Ok(watcher) => watcher,
             Err(err) => return report(Report::Failed(err.to_string())),
         };
+        let folders = Folders {
+            root: root.clone(),
+            options: listing_of.unwrap_or_default(),
+            ..Folders::default()
+        };
         Worker {
             root,
             per_folder,
+            again,
             watcher,
-            folders: Folders::default(),
+            folders,
         }
         .run(&queue, &report);
     });
@@ -133,6 +161,9 @@ fn clean(dir: &str) -> PathBuf {
 /// The folders that are watched one by one.
 #[derive(Default)]
 struct Folders {
+    /// Where the walk starts, and how it walks.
+    root: PathBuf,
+    options: walk::Options,
     /// Found by the rules of the walk, below the root. Shared with the filter of a walk in `scan`.
     tree: Arc<Mutex<BTreeSet<PathBuf>>>,
     /// Named by `follow` and outside the rules: watched for themselves, nothing below them.
@@ -165,11 +196,13 @@ impl Folders {
     ) -> notify::Result<Vec<PathBuf>> {
         let mut new = Vec::new();
         let mut seen = BTreeSet::new();
-        let mut builder = walk::rules(start);
+        let mut builder = walk::builder_below(&self.root, start, &self.options)
+            .map_err(|why| notify::Error::generic(&why))?;
         if !full {
             let watched = Arc::clone(&self.tree);
+            let kept = walk::kept(&self.options);
             builder.filter_entry(move |entry| {
-                walk::kept(entry)
+                kept(entry)
                     && (entry.depth() == 0
                         || !entry.file_type().is_some_and(|kind| kind.is_dir())
                         || !watched
@@ -258,6 +291,8 @@ struct Batch {
     rescan: BTreeSet<PathBuf>,
     /// Watched folders whose ignore file changed: everything below them is walked again.
     rules: BTreeSet<PathBuf>,
+    /// Folders in which an ignore file changed (normalized), for `Report::Again`.
+    again: BTreeSet<String>,
     /// Events were lost: everything is walked again.
     lost: bool,
     failed: Option<String>,
@@ -266,6 +301,8 @@ struct Batch {
 struct Worker {
     root: PathBuf,
     per_folder: bool,
+    /// `Report::Again` is wanted.
+    again: bool,
     watcher: RecommendedWatcher,
     folders: Folders,
 }
@@ -315,8 +352,13 @@ impl Worker {
                 return;
             }
             self.catch_up(&mut batch);
-            if !batch.dirty.is_empty() {
+            if batch.lost && self.again {
+                report(Report::Again(vec![paths::norm(&self.root)]));
+            } else if !batch.dirty.is_empty() {
                 report(Report::Changed(batch.dirty.into_iter().collect()));
+            }
+            if !batch.lost && self.again && !batch.again.is_empty() {
+                report(Report::Again(batch.again.into_iter().collect()));
             }
             if let Some(why) = batch.failed {
                 report(Report::Failed(why));
@@ -337,7 +379,17 @@ impl Worker {
                     batch.dirty.insert(dir.to_owned());
                 }
             }
+            if rules_file(path) {
+                if let Some(dir) = paths::parent(&paths::norm(path)) {
+                    batch.again.insert(dir.to_owned());
+                }
+            }
             if !self.per_folder {
+                // a folder that got the name of another one: nothing is said about what is in it
+                let moved = matches!(event.kind, EventKind::Modify(ModifyKind::Name(_)));
+                if self.again && moved && path.is_dir() {
+                    batch.again.insert(paths::norm(path));
+                }
                 continue;
             }
             if rules_file(path) {
@@ -781,7 +833,7 @@ mod tests {
 
         fn watch(root: &Path) -> (Watch, Receiver<Report>) {
             let (sender, reports) = mpsc::channel();
-            let watch = start_as(root.to_str().unwrap(), true, move |report| {
+            let watch = start_as(root.to_str().unwrap(), true, None, move |report| {
                 let _ = sender.send(report);
             });
             assert_eq!(
@@ -791,16 +843,26 @@ mod tests {
             (watch, reports)
         }
 
-        /// `inotify_watches` counts every watch of this process: one test of this module at a time.
-        static ONE_AT_A_TIME: std::sync::Mutex<()> = std::sync::Mutex::new(());
-
-        fn inotify_watches() -> usize {
+        /// The inotify watches of this process on folders below `root` (other tests watch theirs).
+        fn inotify_watches(root: &Path) -> usize {
+            use std::os::unix::fs::MetadataExt;
+            let mut nodes = BTreeSet::new();
+            let mut left = vec![root.to_path_buf()];
+            while let Some(dir) = left.pop() {
+                nodes.insert(format!("ino:{:x}", fs::metadata(&dir).unwrap().ino()));
+                for entry in fs::read_dir(&dir).unwrap().flatten() {
+                    if entry.file_type().unwrap().is_dir() {
+                        left.push(entry.path());
+                    }
+                }
+            }
             let mut count = 0;
             for fd in fs::read_dir("/proc/self/fdinfo").unwrap().flatten() {
                 if let Ok(text) = fs::read_to_string(fd.path()) {
                     count += text
                         .lines()
                         .filter(|line| line.starts_with("inotify wd:"))
+                        .filter(|line| line.split(' ').any(|part| nodes.contains(part)))
                         .count();
                 }
             }
@@ -809,13 +871,9 @@ mod tests {
 
         #[test]
         fn an_ignored_folder_costs_no_watch_and_a_new_folder_is_followed() {
-            let _one = ONE_AT_A_TIME
-                .lock()
-                .unwrap_or_else(|poisoned| poisoned.into_inner());
             let root = fixture("real");
-            let before = inotify_watches();
             let (watch, reports) = watch(&root);
-            assert_eq!(inotify_watches() - before, 4, "root, docs, src, src/deep");
+            assert_eq!(inotify_watches(&root), 4, "root, docs, src, src/deep");
 
             // a change in a folder nobody opened
             fs::write(root.join("src/deep/b.rs"), "").unwrap();
@@ -829,7 +887,7 @@ mod tests {
             fs::create_dir_all(root.join("docs/later/sub")).unwrap();
             let all = changed_until(&reports, &root.join("docs/later/sub"));
             assert!(all.contains(&paths::norm(&root.join("docs"))), "{all:?}");
-            assert_eq!(inotify_watches() - before, 6);
+            assert_eq!(inotify_watches(&root), 6);
             fs::write(root.join("docs/later/sub/new.md"), "").unwrap();
             let all = changed_until(&reports, &root.join("docs/later/sub"));
             assert!(
@@ -850,7 +908,7 @@ mod tests {
                     .any(|dir| dir.contains("/build") || dir.contains("/target")),
                 "{all:?}"
             );
-            assert_eq!(inotify_watches() - before, 6);
+            assert_eq!(inotify_watches(&root), 6);
 
             // ... until the tree reads it: then it is watched, for itself alone
             watch.follow(root.join("target/debug").to_str().unwrap());
@@ -859,7 +917,7 @@ mod tests {
                 all.contains(&paths::norm(&root.join("target/debug"))),
                 "{all:?}"
             );
-            assert_eq!(inotify_watches() - before, 7);
+            assert_eq!(inotify_watches(&root), 7);
             fs::create_dir_all(root.join("target/debug/d99/deeper")).unwrap();
             let all = changed_until(&reports, &root.join("target/debug"));
             assert!(
@@ -867,11 +925,7 @@ mod tests {
                 "{all:?}"
             );
             thread::sleep(Duration::from_millis(300));
-            assert_eq!(
-                inotify_watches() - before,
-                7,
-                "nothing below a followed folder"
-            );
+            assert_eq!(inotify_watches(&root), 7, "nothing below a followed folder");
 
             // a folder that moves away is not watched any more; moved back in, it is again
             let outside = root.with_extension("moved");
@@ -879,7 +933,7 @@ mod tests {
             fs::rename(root.join("docs/later"), &outside).unwrap();
             let all = changed_until(&reports, &root.join("docs"));
             assert!(all.contains(&paths::norm(&root.join("docs"))), "{all:?}");
-            assert_eq!(inotify_watches() - before, 5);
+            assert_eq!(inotify_watches(&root), 5);
             fs::write(outside.join("sub/unseen.md"), "").unwrap();
             fs::rename(&outside, root.join("src/back")).unwrap();
             let all = changed_until(&reports, &root.join("src/back/sub"));
@@ -887,7 +941,7 @@ mod tests {
                 all.contains(&paths::norm(&root.join("src/back/sub"))),
                 "{all:?}"
             );
-            assert_eq!(inotify_watches() - before, 7);
+            assert_eq!(inotify_watches(&root), 7);
 
             // an ignore file changes: the folders are watched by the new rules. docs is left out
             // now, src/back/sub too; src/deep was named by the tree and stays for itself
@@ -895,11 +949,11 @@ mod tests {
             fs::write(root.join("src/.gitignore"), "back/sub/\ndeep/\n").unwrap();
             fs::write(root.join(".gitignore"), "target/\n/build/\n/docs/\n").unwrap();
             let until = Instant::now() + Duration::from_secs(5);
-            while inotify_watches() - before != 5 && Instant::now() < until {
+            while inotify_watches(&root) != 5 && Instant::now() < until {
                 thread::sleep(Duration::from_millis(20));
             }
             assert_eq!(
-                inotify_watches() - before,
+                inotify_watches(&root),
                 5,
                 "root, src, src/back, src/deep (named), target/debug (named)"
             );
@@ -913,20 +967,16 @@ mod tests {
             fs::write(root.join(".gitignore"), "target/\n").unwrap();
             let all = changed_until(&reports, &root.join("build/out"));
             assert!(all.contains(&paths::norm(&root.join("docs"))), "{all:?}");
-            assert_eq!(
-                inotify_watches() - before,
-                8,
-                "docs, build and build/out came"
-            );
+            assert_eq!(inotify_watches(&root), 8, "docs, build and build/out came");
 
             drop(watch);
             let until = Instant::now() + Duration::from_secs(5);
-            while inotify_watches() != before && Instant::now() < until {
+            while inotify_watches(&root) != 0 && Instant::now() < until {
                 thread::sleep(Duration::from_millis(20));
             }
             assert_eq!(
-                inotify_watches(),
-                before,
+                inotify_watches(&root),
+                0,
                 "a dropped watch gives everything back"
             );
             let _ = fs::remove_dir_all(&root);
@@ -934,11 +984,8 @@ mod tests {
 
         #[test]
         fn a_root_that_is_not_there_fails() {
-            let _one = ONE_AT_A_TIME
-                .lock()
-                .unwrap_or_else(|poisoned| poisoned.into_inner());
             let (sender, reports) = mpsc::channel();
-            let _watch = start_as("/nonexistent/ft_helper_watch", true, move |report| {
+            let _watch = start_as("/nonexistent/ft_helper_watch", true, None, move |report| {
                 let _ = sender.send(report);
             });
             let report = reports.recv_timeout(Duration::from_secs(5)).unwrap();
