@@ -300,7 +300,8 @@ eq(
 vim.api.nvim_buf_set_lines(0, 0, 0, false, { "-- unsaved" })
 -- A script run by `-l` has no main loop that raises BufModifiedSet on its own; raise it, rather than
 -- depend on some other redraw still being pending.
-vim.cmd("doautocmd BufModifiedSet")
+-- Neovim 0.13 has no BufModifiedSet: lib.nvim listens for `OptionSet modified` there.
+vim.cmd(vim.fn.exists("##BufModifiedSet") == 1 and "doautocmd BufModifiedSet" or "doautocmd OptionSet modified")
 vim.wait(1500, function()
   return right_of(dir .. "/lua/mod/b.lua") == "[+]"
 end)
