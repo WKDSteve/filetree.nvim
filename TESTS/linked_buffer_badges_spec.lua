@@ -23,6 +23,7 @@ local T = dofile(here .. "/native_drive.lua")({
   before_setup = function(T)
     link = T.norm(vim.uv.fs_realpath(vim.fn.tempname():match("^(.*)[/\\]"))) .. "/ft_badges_link"
     by_link = vim.fn.bufadd(link .. "/sub/a.md")
+    vim.fn.bufload(by_link) -- before the link: Neovim 0.13 raises E812 for a name that leads elsewhere now
   end,
 })
 local eq, dir, adapter = T.eq, T.dir, T.adapter
