@@ -18,6 +18,7 @@ on:
       - "lua/filetree/features/ui/size_info/**"
       - "TESTS/native_helper_spec.lua"
       - "TESTS/native_helper_index_spec.lua"
+      - "TESTS/native_helper_index_budget_spec.lua"
       - ".github/workflows/helper.yml"
   pull_request:
     paths:
@@ -25,6 +26,7 @@ on:
       - "lua/filetree/native/fs/**"
       - "TESTS/native_helper_spec.lua"
       - "TESTS/native_helper_index_spec.lua"
+      - "TESTS/native_helper_index_budget_spec.lua"
       - ".github/workflows/helper.yml"
   workflow_dispatch:
 
@@ -112,6 +114,19 @@ jobs:
           test "${PIPESTATUS[0]}" -eq 0
           if grep -q "n/a  the index" "$RUNNER_TEMP/index-spec.log"; then
             echo "::error::the index spec did not run against the program it was given"
+            exit 1
+          fi
+
+      # What the index is for: a key at least twice as fast as a matcher in Lua over the same files.
+      - name: TESTS/native_helper_index_budget_spec.lua
+        working-directory: filetree.nvim
+        env:
+          FILETREE_HELPER_TEST: ${{ github.workspace }}/filetree.nvim/helper/target/release/${{ matrix.exe }}
+        run: |
+          nvim --clean --headless -u NONE -l TESTS/native_helper_index_budget_spec.lua | tee "$RUNNER_TEMP/budget-spec.log"
+          test "${PIPESTATUS[0]}" -eq 0
+          if grep -q "n/a  the index" "$RUNNER_TEMP/budget-spec.log"; then
+            echo "::error::the budget spec did not run against the program it was given"
             exit 1
           fi
 

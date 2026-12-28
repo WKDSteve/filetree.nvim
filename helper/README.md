@@ -59,7 +59,7 @@ by every plugin); without cargo it downloads the release program. It waits for c
 manager's build step); from a running editor `:Filetree helper build` does the same in the background
 (`build_async()`, cancellable with `:Filetree helper cancel`). The CI
 (`.github/workflows/helper.yml`) builds and tests it on Windows, Linux and macOS, runs
-`TESTS/native_helper_spec.lua` and `TESTS/native_helper_index_spec.lua` against it, keeps the programs as
+`TESTS/native_helper_spec.lua`, `TESTS/native_helper_index_spec.lua` and `TESTS/native_helper_index_budget_spec.lua` against it, keeps the programs as
 artifacts and attaches them to a release for every tag `helper-v*`, with the license of `nucleo-matcher`
 (MPL-2.0, `THIRD-PARTY.md`).
 
