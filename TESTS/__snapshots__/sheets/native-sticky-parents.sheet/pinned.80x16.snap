@@ -20,19 +20,19 @@ mode: n
 15|          f17.lua               │~
 16|
 --- attrs
-01|aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaabcdddddddaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
-02|eefegggggeeeeeeeeeeeeeeeeeeeeeeebhhhhhhhh
-03|eeeefeggeeeeeeeeeeeeeeeeeeeeeeeebiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiii
-04|eeeeeefeggeeeeeeeeeeeeeeeeeeeeeebiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiii
-05|jjjjjjjjkjjjjjjjjjjjjjjjjjjjjjjjbiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiii
-06|        i lllllll               biiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiii
-07|        i lllllll               biiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiii
-08|        i lllllll               biiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiii
-09|        i lllllll               biiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiii
-10|        i lllllll               biiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiii
-11|        i lllllll               biiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiii
-12|        i lllllll               biiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiii
-13|        i lllllll               biiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiii
-14|        i lllllll               biiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiii
-15|        i lllllll               biiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiii
-16|llllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllll
+01|aaaaaaabbbbbbbbbbbbbbbbbbbbbbbbbcdeeeeeeebbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+02|ffgfhhhhhfffffffffffffffffffffffciiiiiiii
+03|ffffgfhhffffffffffffffffffffffffcjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjj
+04|ffffffgfhhffffffffffffffffffffffcjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjj
+05|kkkkkkkklkkkkkkkkkkkkkkkkkkkkkkkcjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjj
+06|        j mmmmmmm               cjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjj
+07|        j mmmmmmm               cjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjj
+08|        j mmmmmmm               cjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjj
+09|        j mmmmmmm               cjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjj
+10|        j mmmmmmm               cjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjj
+11|        j mmmmmmm               cjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjj
+12|        j mmmmmmm               cjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjj
+13|        j mmmmmmm               cjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjj
+14|        j mmmmmmm               cjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjj
+15|        j mmmmmmm               cjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjj
+16|mmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmm

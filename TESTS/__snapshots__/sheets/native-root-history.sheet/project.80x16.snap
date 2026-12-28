@@ -20,19 +20,19 @@ mode: n
 15|~                               │~
 16|[filetree.native] no root to go back to
 --- attrs
-01|aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaabccccccccccccccccccccccccccccccccccccccccccccccc
-02|defffffeeeeeeeeeeeeeeeeeeeeeeeeeb
-03|  g hh                          bggggggggggggggggggggggggggggggggggggggggggggggg
-04|  g hh                          bggggggggggggggggggggggggggggggggggggggggggggggg
-05|  g hhhhhhhhh                   bggggggggggggggggggggggggggggggggggggggggggggggg
-06|ggggggggggggggggggggggggggggggggbggggggggggggggggggggggggggggggggggggggggggggggg
-07|ggggggggggggggggggggggggggggggggbggggggggggggggggggggggggggggggggggggggggggggggg
-08|ggggggggggggggggggggggggggggggggbggggggggggggggggggggggggggggggggggggggggggggggg
-09|ggggggggggggggggggggggggggggggggbggggggggggggggggggggggggggggggggggggggggggggggg
-10|ggggggggggggggggggggggggggggggggbggggggggggggggggggggggggggggggggggggggggggggggg
-11|ggggggggggggggggggggggggggggggggbggggggggggggggggggggggggggggggggggggggggggggggg
-12|ggggggggggggggggggggggggggggggggbggggggggggggggggggggggggggggggggggggggggggggggg
-13|ggggggggggggggggggggggggggggggggbggggggggggggggggggggggggggggggggggggggggggggggg
-14|ggggggggggggggggggggggggggggggggbggggggggggggggggggggggggggggggggggggggggggggggg
-15|ggggggggggggggggggggggggggggggggbggggggggggggggggggggggggggggggggggggggggggggggg
-16|iiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiii
+01|aaaaaaabbbbbbbbbbbbbbbbbbbbbbbbbcddddddddddddddddddddddddddddddddddddddddddddddd
+02|efgggggfffffffffffffffffffffffffc
+03|  h ii                          chhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh
+04|  h ii                          chhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh
+05|  h iiiiiiiii                   chhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh
+06|hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhchhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh
+07|hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhchhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh
+08|hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhchhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh
+09|hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhchhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh
+10|hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhchhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh
+11|hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhchhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh
+12|hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhchhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh
+13|hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhchhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh
+14|hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhchhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh
+15|hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhchhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh
+16|jjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjj
