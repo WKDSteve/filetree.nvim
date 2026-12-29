@@ -1599,6 +1599,11 @@ SMART RENAME                                           *filetree-smart-rename*
 project-wide, the same guarantee an IDE's "rename symbol" gives you, applied
 to a file/module rename instead of a variable.
 
+The prompt holds the present name. For a file with an extension the cursor
+stands right before the extension, so typing changes the name only; for a
+folder, a name without an extension and a dotfile like `.gitignore` it stands
+at the end.
+
 Whatever the language server does not rewrite — markdown links always, plus
 `require()`/`import` statements when no server handled the rename (for Lua
 that is always, since lua_ls never implements `workspace/willRenameFiles`) —

@@ -112,6 +112,17 @@ References are handled by the [reference engine](#references) below: the
 scan starts the moment you press `M`, so it runs while you are still
 typing the destination.
 
+### When an item is in use
+
+A move, a cut and paste, a rename or a batch rename that fails with `EBUSY`
+says what is in the way, as far as that can be found out:
+
+- the folder is, or contains, the working directory of this Neovim: `:cd`
+  elsewhere first;
+- on Windows, the programs that hold the file, by name and PID;
+- on Windows, a folder nobody could be named for: usually a terminal that did
+  `cd` into it.
+
 - **Module:** `lua/filetree/features/fileops/move/`
 - **Keymaps:** `M`
 - **Commands:** `:Filetree move [destination]`
@@ -130,6 +141,11 @@ lane for renaming several files at once without one prompt per file.
 `r` renames the node under the cursor and updates every LSP reference to
 it project-wide, the same guarantee an IDE's "rename symbol" gives you,
 applied to a file/module rename instead of a variable.
+
+The prompt holds the present name. For a file with an extension the cursor
+stands right before the extension, so typing changes the name only; for a
+folder, a name without an extension and a dotfile like `.gitignore` it stands
+at the end.
 
 Whatever the language server does *not* rewrite — markdown links always,
 plus `require()`/`import` statements when no server handled the rename
