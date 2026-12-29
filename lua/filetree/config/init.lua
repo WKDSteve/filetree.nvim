@@ -443,7 +443,7 @@ local function normalize_values(cfg, out_issues)
       strings = strings
         and type(pattern) == "string"
         and pattern ~= ""
-        and pcall(vim.glob.to_lpeg, pattern)
+        and require("filetree.util.glob").is_valid(pattern)
     end
     if ignore ~= nil and not strings then
       out_issues[#out_issues + 1] =

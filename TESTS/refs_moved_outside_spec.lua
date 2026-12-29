@@ -170,6 +170,30 @@ config.setup({ refs = { scan = { ignore = { "a/", 3 } } } })
 t.eq("a pattern that is no text", config.get().refs.scan.ignore, nil)
 config.setup({ refs = { scan = { ignore = { "a/{b" } } } })
 t.eq("a pattern that is no glob", config.get().refs.scan.ignore, nil)
+-- Neovim 0.11 refuses no pattern: `to_lpeg` takes what is no glob
+local to_lpeg = vim.glob.to_lpeg
+---@diagnostic disable-next-line: duplicate-set-field
+vim.glob.to_lpeg = function()
+  return vim.lpeg.P(true)
+end
+local is_valid = require("filetree.util.glob").is_valid
+for pattern, want in pairs({
+  ["a/{b"] = false,
+  ["a}"] = false,
+  ["[a"] = false,
+  ["a]"] = false,
+  ["a\\"] = false,
+  ["*.{js,ts}"] = true,
+  ["{a,{b,c}}"] = true,
+  ["[{]x"] = true,
+  ["\\{a"] = true,
+  ["a/**"] = true,
+}) do
+  t.eq("without a check in Neovim: " .. pattern, is_valid(pattern), want)
+end
+config.setup({ refs = { scan = { ignore = { "a/{b" } } } })
+t.eq("there a pattern that is no glob is dropped, too", config.get().refs.scan.ignore, nil)
+vim.glob.to_lpeg = to_lpeg
 config.setup({ refs = { scan = { ignore = { "a/", "*.{js,ts}" } } } })
 t.eq("a good one stays", config.get().refs.scan.ignore, { "a/", "*.{js,ts}" })
 
