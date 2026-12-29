@@ -1061,6 +1061,11 @@ Providers (opt out per language):
   ts_js     import/export … from, dynamic import(), CJS require(), relative
             specifiers plus tsconfig `paths` aliases            (default OFF —
             tsserver does this better via willRenameFiles when it is running)
+  c         #include "x.h" and <x.h> of C and C++, from the folder of the file,
+            the project, the folders above the file and folders named include,
+            inc, src, source or lib                              (default on)
+  go        the import paths of a moved package folder, by the module path in
+            go.mod                                               (default on)
 
 What a moved file itself links to or imports is a switch of its own, off by
 default: `refs.outgoing_links = { enabled = true }`. It keeps the targets of
@@ -1081,7 +1086,8 @@ Config (one central block, not per feature): >lua
   require("filetree").setup({
     refs = {
       enabled   = true,
-      providers = { markdown = true, lua = true, python = true, ts_js = false },
+      providers = { markdown = true, lua = true, python = true, ts_js = false,
+                    c = true, go = true },
       on_rename = "ask",   -- "ask" | "auto" | "off"
       on_move   = "ask",
       on_delete = "ask",   -- trash: blank dangling links to REF!

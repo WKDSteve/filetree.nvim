@@ -21,6 +21,8 @@ return {
     -- Opt-in: without a tsconfig `paths` map, alias-heavy projects get little
     -- out of it, and tsserver already handles renames via willRenameFiles.
     ts_js = false,
+    c = true, -- `#include` of C and C++
+    go = true,
   },
 
   -- What happens after a mutation found references:

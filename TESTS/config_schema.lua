@@ -304,7 +304,9 @@ do
     config.get().refs.providers.lua,
     config.get().refs.providers.python,
     config.get().refs.providers.ts_js,
-  }, { false, false, false })
+    config.get().refs.providers.c,
+    config.get().refs.providers.go,
+  }, { false, false, false, false, false })
 
   -- An explicit `refs` setting wins over the deprecated option, per field.
   config.setup({

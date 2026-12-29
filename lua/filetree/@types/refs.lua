@@ -22,6 +22,7 @@
 ---@field provider   string   Name of the provider that produced this ref.
 ---@field source     string   Absolute path this reference points at (the moved item).
 ---@field display    string   Picker/quickfix display text.
+---@field start      string?  C: the include folder the path was read from.
 ---@field ignored    boolean?  `refs.scan.ignore` names the file: never rewritten.
 ---@field leaves     { module: string, text: string }?  Python: the name goes to another package, see `settle`.
 
@@ -151,6 +152,8 @@
 ---@field lua?      boolean
 ---@field python?   boolean
 ---@field ts_js?    boolean
+---@field c?        boolean
+---@field go?       boolean
 
 ---Config for the experimental `plaintext` provider: rewrite bare filesystem
 ---paths written as running text (prose or code comments), not just paths

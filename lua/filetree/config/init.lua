@@ -318,7 +318,7 @@ local function apply_legacy_refs(cfg, explicit)
     deprecated[#deprecated + 1] = "smart_rename.update_references"
     local explicit_providers = type(explicit.providers) == "table" and explicit.providers or {}
     refs.providers = refs.providers or {}
-    for _, provider in ipairs({ "lua", "python", "ts_js" }) do
+    for _, provider in ipairs({ "lua", "python", "ts_js", "c", "go" }) do
       if explicit_providers[provider] == nil then refs.providers[provider] = false end
     end
   end

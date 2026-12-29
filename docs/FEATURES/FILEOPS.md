@@ -815,7 +815,9 @@ rather than risk a wrong rewrite.
 | `markdown` | `[text](./path)`, `![img](…)`, reference definitions `[id]: …`, HTML `src=`/`href=`, optionally `[[wiki]]` links | on |
 | `lua` | `require("a.b")` / `require "a.b"`, including the submodule cascade when a directory moves | on |
 | `python` | `import a.b`, `from a.b import x`, relative `from .x import y`, and a module named behind `import` (`from . import mod`, also in a list over several lines), and after `import a.b` the uses `a.b.f()` in that file; absolute names start at the project, or at a `src/` or `pyproject.toml` below it | on |
-| `ts_js` | `import`/`export … from`, dynamic `import()`, CJS `require()`, relative specifiers plus `tsconfig`/`jsconfig` `paths` aliases | **off** |
+| `ts_js` | `import`/`export … from`, dynamic `import()`, CJS `require()`, `jest.mock()`/`vi.mock()`, `new URL(…, import.meta.url)`, relative specifiers plus `tsconfig`/`jsconfig` `paths` aliases | **off** |
+| `c` | `#include "x.h"` and `<x.h>` of C and C++: from the folder of the file, the project, the folders above the file, and folders named `include`, `inc`, `src`, `source` or `lib`. Two of them with such a header: the line stays | on |
+| `go` | import paths of a moved package folder, by the module path in `go.mod` | on |
 | `plaintext` | a bare filesystem path written as running text — `see ../Test/Tester.md for the format` in prose, or the same in a code comment — with no link/require/import syntax around it | **off** (experimental) |
 
 `ts_js` is opt-in: `tsserver` implements `willRenameFiles` and does a
@@ -855,7 +857,7 @@ One central `refs` block, not per feature:
 require("filetree").setup({
   refs = {
     enabled   = true,
-    providers = { markdown = true, lua = true, python = true, ts_js = false },
+    providers = { markdown = true, lua = true, python = true, ts_js = false, c = true, go = true },
     on_rename = "ask",    -- "ask" | "auto" | "off"
     on_move   = "ask",
     on_delete = "ask",

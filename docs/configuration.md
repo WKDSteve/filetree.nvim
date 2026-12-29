@@ -117,7 +117,7 @@ require("filetree").setup({
   -- fileops feature — see FEATURES/FILEOPS.md#references for the full story.
   refs = {
     enabled   = true,
-    providers = { markdown = true, lua = true, python = true, ts_js = false },
+    providers = { markdown = true, lua = true, python = true, ts_js = false, c = true, go = true },
     on_rename = "ask",    -- "ask" (chooser) | "auto" (just do it) | "off"
     on_move   = "ask",
     on_delete = "ask",    -- trash: offer to blank dangling links to REF!

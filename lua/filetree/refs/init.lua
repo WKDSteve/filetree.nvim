@@ -83,6 +83,8 @@ registry.register(require("filetree.refs.providers.markdown"))
 registry.register(require("filetree.refs.providers.lua"))
 registry.register(require("filetree.refs.providers.python"))
 registry.register(require("filetree.refs.providers.ts_js"))
+registry.register(require("filetree.refs.providers.c"))
+registry.register(require("filetree.refs.providers.go"))
 -- Experimental, self-gated: its `plan()` returns nil unless
 -- `refs.experimental.plaintext.enabled` is set, so registering it
 -- unconditionally is inert until asked for.
