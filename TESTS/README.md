@@ -72,6 +72,7 @@ Everything CI runs, plus the manual pass it cannot.
 | [`refs_moved_file_spec.lua`](refs_moved_file_spec.lua) | unit: a reference in a file that is moved in the same step as its target |
 | [`refs_own_imports_spec.lua`](refs_own_imports_spec.lua) | unit: the relative imports of a moved script or folder keep their targets |
 | [`refs_delete_code_spec.lua`](refs_delete_code_spec.lua) | unit: a delete names the code files that still refer to the file and leaves them alone |
+| [`refs_files_spec.lua`](refs_files_spec.lua) | unit: which files and buffers a rename rewrites (unsaved, locked, linked, `node_modules`), and that every other byte stays |
 | [`refs_module_names_spec.lua`](refs_module_names_spec.lua) | unit: which `require()` and import a rename rewrites, and to what: Lua modules, scripts, renamed folders |
 | [`refs_python_spec.lua`](refs_python_spec.lua) | unit: Python imports follow a renamed or moved module, and a moved file keeps its own |
 | [`refs_apply_bytes_spec.lua`](refs_apply_bytes_spec.lua) | unit: rewriting a reference changes the reference and no other byte (CRLF, BOM, last line) |

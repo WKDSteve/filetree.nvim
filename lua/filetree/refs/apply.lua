@@ -188,6 +188,19 @@ local function write_file(file, lines, form)
   return ok
 end
 
+---@internal
+---Replace one line of a buffer, also of one that is not 'modifiable' (`:view`, a plugin that locks what it
+---shows): an error here would end the whole update, with the other files left as they were.
+---@param bufnr integer
+---@param lineno integer
+---@param line string
+local function set_line(bufnr, lineno, line)
+  local locked = not vim.bo[bufnr].modifiable
+  if locked then vim.bo[bufnr].modifiable = true end
+  vim.api.nvim_buf_set_lines(bufnr, lineno - 1, lineno, false, { line })
+  if locked then vim.bo[bufnr].modifiable = false end
+end
+
 -- ── Public API ────────────────────────────────────────────────────────────────
 
 ---@internal
@@ -216,7 +229,7 @@ local function apply_file(file, by_line)
         if n > 0 then
           before[lineno] = line
           after[lineno] = new_line
-          vim.api.nvim_buf_set_lines(bufnr, lineno - 1, lineno, false, { new_line })
+          set_line(bufnr, lineno, new_line)
           file_applied = file_applied + n
         end
       end
@@ -401,7 +414,7 @@ local function undo_file(entry)
     for lineno, old_line in pairs(entry.lines) do
       local current = vim.api.nvim_buf_get_lines(bufnr, lineno - 1, lineno, false)[1]
       if current ~= nil and current == written[lineno] then
-        vim.api.nvim_buf_set_lines(bufnr, lineno - 1, lineno, false, { old_line })
+        set_line(bufnr, lineno, old_line)
         file_restored = file_restored + 1
       end
     end
