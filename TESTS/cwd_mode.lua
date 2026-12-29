@@ -13,6 +13,10 @@
 --
 -- Exit 0 = all passed, 1 = a check failed.
 
+-- never the Neovim folders of the person, also when started directly (TESTS/own_dirs.lua)
+local own_dirs =
+  dofile(vim.fn.fnamemodify(debug.getinfo(1, "S").source:sub(2), ":p:h") .. "/own_dirs.lua")
+
 local this = debug.getinfo(1, "S").source:sub(2)
 local root_dir = vim.fn.fnamemodify(this, ":p:h:h")
 vim.opt.rtp:prepend(root_dir)
@@ -34,7 +38,7 @@ for _, env in ipairs({ "FILETREE_LIB_NVIM", "LIB_NVIM_PATH" }) do
   if v and v ~= "" then lib_candidates[#lib_candidates + 1] = v end
 end
 lib_candidates[#lib_candidates + 1] = vim.fn.fnamemodify(root_dir, ":h") .. "/lib.nvim"
-lib_candidates[#lib_candidates + 1] = vim.fn.stdpath("data") .. "/lazy/lib.nvim"
+lib_candidates[#lib_candidates + 1] = own_dirs.data .. "/lazy/lib.nvim"
 for _, candidate in ipairs(lib_candidates) do
   if vim.fn.isdirectory(candidate .. "/lua/lib") == 1 then
     vim.opt.rtp:prepend(candidate)
@@ -51,7 +55,7 @@ for _, env in ipairs({ "FILETREE_UI_NVIM", "UI_NVIM_PATH" }) do
   if v and v ~= "" then ui_candidates[#ui_candidates + 1] = v end
 end
 ui_candidates[#ui_candidates + 1] = vim.fn.fnamemodify(root_dir, ":h") .. "/ui.nvim"
-ui_candidates[#ui_candidates + 1] = vim.fn.stdpath("data") .. "/lazy/ui.nvim"
+ui_candidates[#ui_candidates + 1] = own_dirs.data .. "/lazy/ui.nvim"
 for _, candidate in ipairs(ui_candidates) do
   if vim.fn.isdirectory(candidate .. "/lua/ui") == 1 then
     vim.opt.rtp:prepend(candidate)
