@@ -121,7 +121,11 @@ require("filetree").setup({
     on_rename = "ask",    -- "ask" (chooser) | "auto" (just do it) | "off"
     on_move   = "ask",
     on_delete = "ask",    -- trash: offer to blank dangling links to REF!
+                          -- (code that still refers to the file is only named)
     copy      = false,    -- a copy leaves the original in place: nothing breaks
+    outgoing_links = {    -- what a moved file or folder itself links to: markdown
+      enabled = false,    -- links and relative imports (Python; TS/JS with
+    },                    -- `providers.ts_js`) keep leading to the same files
     picker    = "auto",   -- "auto" (the engine of pickers.nvim, else telescope, fzf-lua, quickfix) | "telescope" | "fzf-lua" | "quickfix"
     prefer_lsp = true,    -- skip the textual code providers when a language
                           -- server already applied a workspace edit

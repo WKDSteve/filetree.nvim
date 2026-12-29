@@ -1066,6 +1066,9 @@ default: `refs.outgoing_links = { enabled = true }`. It keeps the targets of
 the markdown links and of the relative imports (Python, and with `ts_js` on
 TS/JS) in a moved file or folder.
 
+A delete changes no code that still refers to the file: its question names those
+files (TS/JS only with `providers.ts_js` on).
+
 A markdown file can link to any file type, so the markdown provider runs for
 every move: renaming foo.lua fixes the docs that link to it too.
 
