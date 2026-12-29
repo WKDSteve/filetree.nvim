@@ -560,7 +560,10 @@ the editor. A smaller change is applied synchronously, as before.
 Deleting is the mirror image: trash offers to blank the now-dangling
 markdown links to `REF!` before the file goes, so the break is visible
 instead of silent. Code references are deliberately left alone there —
-a `require("REF!")` is worse than an obviously stale one.
+a `require("REF!")` is worse than an obviously stale one. The question names
+the files that still hold one ("2 files still refer to it and will not be
+changed: a.py, b.py"), for every provider that is on, so for TS/JS only with
+`providers.ts_js`. "Delete all at once" on several files looks nothing up.
 
 Undoing that delete undoes both halves. A delete is two mutations — the
 file goes to the trash, and the references pointing at it become `REF!` —

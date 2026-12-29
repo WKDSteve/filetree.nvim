@@ -706,35 +706,49 @@ end
 ---Only providers that declare a `delete_target` take part: blanking a
 ---`require("…")` would leave code that no longer parses meaningfully, which is
 ---worse than an obviously dangling link, so the code providers deliberately
----sit this one out.
+---sit this one out. The files with such references are only named (`staying`).
 ---@param paths string[]
 ---@param opts? table
----@param cb fun(refs: FiletreeRef[], lower_bound: boolean, note: string?)  `lower_bound`: references may be
+---@param cb fun(refs: FiletreeRef[], lower_bound: boolean, note: string?, staying: string[]?)  `lower_bound`: references may be
 ---  missing (see `is_lower_bound`, or there is no project around `paths`), so a count of `refs` is "at
----  least"; `note`: what the search left out, to be said where the user decides
+---  least"; `note`: what the search left out, to be said where the user decides; `staying`: files that go
+---  on referring to `paths`, because nothing marks a reference like theirs as broken
 function M.for_delete(paths, opts, cb)
   opts = vim.tbl_extend("force", { op = "delete" }, opts or {})
 
   ---@param result FiletreeRefScanResult
-  ---@return FiletreeRef[] refs, boolean lower_bound, string? timed_out
+  ---@return FiletreeRef[] refs, boolean lower_bound, string? timed_out, string[] staying
   local function marked(result)
     warn_if_incomplete(result)
-    local out = {}
+    local out, others, marked_lines = {}, {}, {}
     for _, ref in ipairs(result.refs) do
       local provider = registry.get(ref.provider)
       local marker = provider and provider.delete_target
       if marker then
         ref.new_target = marker
         out[#out + 1] = ref
+        marked_lines[ref.file .. "\0" .. ref.line] = true
+      else
+        others[#others + 1] = ref
       end
     end
+    local function goes_too(file)
+      for _, path in ipairs(paths) do
+        if pathutil.same(file, path) or pathutil.under(file, path) then return true end
+      end
+      return false
+    end
+    others = vim.tbl_filter(function(ref)
+      return not marked_lines[ref.file .. "\0" .. ref.line] and not goes_too(ref.file)
+    end, others)
     local timed_out = result.timed_out and scan.timeout_text(result.timed_out) or nil
-    return out, M.is_lower_bound(result), timed_out
+    return out, M.is_lower_bound(result), timed_out, M.ui.unique_files(others)
   end
 
   if opts.root or #paths == 0 or not M.active("delete", opts.mode) then
     return M.scan(paths, opts, function(result)
-      cb(marked(result))
+      local out, lower_bound, timed_out, staying = marked(result)
+      cb(out, lower_bound, timed_out, staying)
     end)
   end
 
@@ -761,15 +775,16 @@ function M.for_delete(paths, opts, cb)
     end)
 
     scan_roots(paths, opts, roots, function(result)
-      local out, lower_bound, timed_out = marked(result)
+      local out, lower_bound, timed_out, staying = marked(result)
       if not chain then
-        return cb(out, true, "a folder does not answer: references may be missing")
+        return cb(out, true, "a folder does not answer: references may be missing", staying)
       end
       if delete_scope.unprojected(dirs, chain) then
-        return cb(out, true, delete_scope.no_project_text(root))
+        return cb(out, true, delete_scope.no_project_text(root), staying)
       end
-      if timed_out then return cb(out, lower_bound, timed_out) end
-      cb(out, lower_bound, scan.unread_note(delete_scope.outermost(dirs[1], chain) or root))
+      if timed_out then return cb(out, lower_bound, timed_out, staying) end
+      local unread = scan.unread_note(delete_scope.outermost(dirs[1], chain) or root)
+      cb(out, lower_bound, unread, staying)
     end)
   end)
 end

@@ -552,6 +552,27 @@ local function stay_note(kept)
   return (" (%d asset%s: %s)"):format(#kept, #kept == 1 and " stays" or "s stay", why)
 end
 
+-- So many files are named in the question, the others counted.
+local MAX_NAMED = 3
+
+---@internal
+---The files that go on referring to what is deleted, for the question; nil without one.
+---@param files string[]|nil
+---@param lower_bound boolean
+---@return string?
+local function staying_note(files, lower_bound)
+  if not files or #files == 0 then return nil end
+  local more = #files > MAX_NAMED and (" and %d more"):format(#files - MAX_NAMED) or ""
+  return ("%s%d file%s still refer%s to it and will not be changed: %s%s"):format(
+    lower_bound and "at least " or "",
+    #files,
+    #files == 1 and "" or "s",
+    #files == 1 and "s" or "",
+    table.concat(files, ", ", 1, math.min(#files, MAX_NAMED)),
+    more
+  )
+end
+
 ---@internal
 ---Delete every approved asset through the same trash/undo path as the
 ---primary file (`do_trash`, defined above) — not a plain `fs_unlink` — so
@@ -645,7 +666,8 @@ local function confirm_popup(path, cb, require_symlink)
   -- The reference search could not see everything (cut short, or a file it could not read): the
   -- counts below are then a lower bound and say so.
   local refs_lower_bound = false
-  -- what the search left out (`refs.for_delete`), said as part of the question
+  -- which code goes on referring to it and what the search left out (`refs.for_delete`), said as part of
+  -- the question
   ---@type string?
   local refs_note
   ---@param extra string?
@@ -961,8 +983,9 @@ local function confirm_popup(path, cb, require_symlink)
   end
 
   local function search()
-    refs.for_delete({ path }, nil, function(found, lower_bound, note)
-      refs_note = note
+    refs.for_delete({ path }, nil, function(found, lower_bound, note, staying)
+      local named = staying_note(staying, lower_bound)
+      refs_note = named and note and named .. "; " .. note or named or note
       incoming_refs = found
       refs_lower_bound = lower_bound == true
       pending = pending - 1

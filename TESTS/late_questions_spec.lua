@@ -142,6 +142,7 @@ t.eq("... which is the last one", vim.endswith(q.o.choices:gsub("&", ""), "Leave
 local refs = require("filetree.refs")
 -- the clock is a stand-in: on a busy machine a quick scan can take longer than the time that counts as late
 local found, delay, clock = {}, 0, 0
+local note, staying ---@type string|nil, string[]|nil
 local real_now = vim.uv.now
 vim.uv.now = function()
   return clock
@@ -149,7 +150,7 @@ end
 refs.for_delete = function(_, _, cb)
   vim.schedule(function()
     clock = clock + delay
-    cb(found)
+    cb(found, false, note, staying)
   end)
 end
 refs.outgoing_assets = function(_, _, cb)
@@ -181,6 +182,37 @@ delay = 400
 q = question(trash.delete_current)
 t.eq("`d`, a slow scan, references are cleaned up unasked", q.how, "ask")
 vim.uv.now = real_now
+
+-- ... code that goes on referring to it is named in the question
+delay, found, staying = 0, {}, { "x.py" }
+q = question(trash.delete_current)
+t.eq(
+  "`d` on a file that code refers to",
+  vim.inspect(q.o):find("1 file still refers to it and will not be changed: x.py", 1, true) ~= nil,
+  true
+)
+note, staying = "NOTE", { "a.py", "b.py", "c.py", "d.py", "e.py" }
+q = question(trash.delete_current)
+t.eq(
+  "... five of them",
+  vim.inspect(q.o):find(
+    "5 files still refer to it and will not be changed: a.py, b.py, c.py and 2 more; NOTE",
+    1,
+    true
+  ) ~= nil,
+  true
+)
+refs.mode = function()
+  return "ask"
+end
+found = { { file = t.path("to/a"), lnum = 1, raw = "x", provider = "markdown" } }
+q = question(trash.delete_current)
+t.eq(
+  "... beside links that can be marked",
+  vim.inspect(q.o):find("5 files still refer to it", 1, true) ~= nil,
+  true
+)
+note, staying = nil, nil
 
 -- ── `d` on several ─────────────────────────────────────────────────────────────
 delay, found = 0, {}
