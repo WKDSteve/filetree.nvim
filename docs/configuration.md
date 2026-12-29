@@ -64,6 +64,7 @@ require("filetree").setup({
   --   position = "left",        -- "left" | "right" | "top" | "bottom" | "float" | "current"
   --   width = 32,
   --   height = 15,              -- of a tree at the top or bottom
+  --   border = "rounded",       -- of a floating tree (BACKENDS.md)
   --   hijack_netrw = true,      -- `nvim <dir>` / `:edit <dir>` shows the tree in that window
   --   group_empty_dirs = true,  -- a/b/c/ as one line
   --   icons = true,

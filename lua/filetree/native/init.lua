@@ -23,6 +23,7 @@ local M = {}
 ---@field position? "left"|"right"|"top"|"bottom"|"float"|"current"  Where the tree opens by default (default "left").
 ---@field width? integer  Width of a side tree (default 32).
 ---@field height? integer  Height of a tree at the top or bottom (default 15).
+---@field border? string|(string|[string, string|integer])[]  Border of a floating tree, as `nvim_open_win` takes it (default "rounded").
 ---@field hijack_netrw? boolean  A folder opened as a buffer (`nvim <dir>`, `:edit <dir>`) shows the tree in that window (default true).
 ---@field group_empty_dirs? boolean  Draw a chain of folders that hold one folder each as one line (default true).
 ---@field icons? boolean  File and folder icons (default true; without a Nerd Font none are drawn).
@@ -51,6 +52,7 @@ local DEFAULTS = {
   position = "left",
   width = 32,
   height = 15,
+  border = "rounded",
   hijack_netrw = true,
   group_empty_dirs = true,
   icons = true,
@@ -287,6 +289,7 @@ function M.ensure(root)
     position = options.position,
     width = options.width,
     height = options.height,
+    border = options.border,
     group_empty = options.group_empty_dirs,
     icons = options.icons,
     max_entries = options.max_entries,
