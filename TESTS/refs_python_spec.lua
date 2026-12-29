@@ -358,13 +358,13 @@ used(
   { ["utils.py"] = "helpers.py" },
   "utils.f()\nfrom a import utils"
 )
-local text =
+local prose =
   'import utils\n"""The utils of it."""\nf(utils=1)\na.utils.f()\nmyutils.f()\nutils2.f()\nself.utils = 1'
 used(
   "something else",
-  text,
+  prose,
   { ["utils.py"] = "helpers.py" },
-  (text:gsub("^import utils", "import helpers"))
+  (prose:gsub("^import utils", "import helpers"))
 )
 used(
   "of a neighbour",
