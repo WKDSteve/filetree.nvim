@@ -290,6 +290,38 @@ do
   })
   eq("a legitimate configuration raises no issue", config.issues(), {})
 
+  -- native.border: what nvim_open_win takes. It would raise on the rest only when the tree opens.
+  local pieces = { { "+", "Special" }, "-", "+", "|" }
+  for _, border in ipairs({ "none", "", "double", "shadow", { "x" }, { "" }, { "a", "" }, pieces }) do
+    config.setup({ native = { border = border } })
+    eq("native.border takes " .. vim.inspect(border), {
+      config.issues(),
+      config.get().native.border,
+    }, { {}, border })
+  end
+  for _, border in ipairs({
+    "nope",
+    1,
+    false,
+    {},
+    { "a", "b", "c" },
+    { 1 },
+    { { 1 } },
+    { a = "x" },
+    { "ab" },
+    { "a", "漢" },
+    { { "x", "H", "y" } },
+    { {} },
+    { { "x", true } },
+    { "", "a" },
+  }) do
+    local user = { native = { border = border, width = 40 } }
+    config.setup(user)
+    has("native.border: refused " .. vim.inspect(border), joined(), "option 'native.border'")
+    eq("... the default applies, the rest stays", config.get().native, { width = 40 })
+    eq("... and the user's own table is left alone", user.native.border, border)
+  end
+
   -- The deprecated per-feature reference options are still a real, migrated
   -- part of the config: the schema must not swallow them as "unknown".
   config.setup({

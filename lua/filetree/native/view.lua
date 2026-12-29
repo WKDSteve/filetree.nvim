@@ -156,6 +156,7 @@ View.__index = View
 ---@field position? FiletreeTreePosition
 ---@field width? integer
 ---@field height? integer  Height of a tree at the top or bottom.
+---@field border? string|(string|[string, string|integer])[]  Border of a floating tree (unset: rounded, until 'winborder' is set).
 ---@field group_empty? boolean
 ---@field hide? fun(): fun(name: string, path: string): boolean  Answers the test for the names `hide_ignored` hides; asked once per listing.
 ---@field icons? boolean  false: no icons at all.
@@ -962,7 +963,7 @@ function View:open(position, focus)
       height = height,
       row = math.floor((vim.o.lines - height) / 2) - 1,
       col = math.floor((vim.o.columns - width) / 2),
-      border = require("lib.nvim.window.border")("rounded"),
+      border = self._opts.border or require("lib.nvim.window.border")("rounded"),
       title = " " .. list.basename(self.root) .. " ",
       title_pos = "center",
     })

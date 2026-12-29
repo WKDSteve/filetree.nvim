@@ -64,6 +64,7 @@ require("filetree").setup({
   --   position = "left",        -- "left" | "right" | "top" | "bottom" | "float" | "current"
   --   width = 32,
   --   height = 15,              -- of a tree at the top or bottom
+  --   border = nil,             -- of a floating tree (BACKENDS.md)
   --   hijack_netrw = true,      -- `nvim <dir>` / `:edit <dir>` shows the tree in that window
   --   group_empty_dirs = true,  -- a/b/c/ as one line
   --   icons = true,
@@ -629,3 +630,4 @@ dims those too.
 ## Window borders
 
 The floating tree has a rounded border. It is a default: set `'winborder'` (Neovim 0.11) and the tree gets that one.
+`native.border` names a border for this window and wins over `'winborder'`.

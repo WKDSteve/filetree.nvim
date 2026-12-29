@@ -752,6 +752,36 @@ do
   ok(("a new tree opens in under 150 ms (%.2f ms)"):format(cold), cold < 150)
 end
 
+-- ── the border of a floating tree ──────────────────────────────────────────────
+do
+  ---@param opts Filetree.Native.Opts
+  ---@return any border as nvim_win_get_config reports it
+  local function border_with(opts)
+    native.reset()
+    native.setup(opts)
+    adapter.toggle_at("float", { dir = dir })
+    local border = vim.api.nvim_win_get_config(adapter.get_winid()).border
+    adapter.close()
+    return border
+  end
+  eq("a floating tree has the rounded border", border_with({})[1], "╭")
+  eq("native.border picks another", border_with({ border = "double" })[1], "╔")
+  eq("... or its own characters", border_with({ border = { "x" } })[1], "x")
+  local none = border_with({ border = "none" })
+  ok("... or none", none == nil or none == "none")
+  if vim.fn.exists("&winborder") == 1 then
+    local winborder = vim.o.winborder
+    vim.o.winborder = "double"
+    local unset, single = border_with({}), border_with({ border = "single" })
+    local empty = border_with({ border = "" })
+    vim.o.winborder = winborder
+    eq("unset, 'winborder' decides", unset[1], "╔")
+    eq("native.border wins over 'winborder'", single[1], "┌")
+    ok("... an empty one too", empty == nil or empty == "none")
+  end
+  native.setup({})
+end
+
 native.reset()
 eq("reset closes the tree", { adapter.is_open() }, { false })
 vim.fn.delete(dir, "rf")
