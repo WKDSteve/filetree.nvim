@@ -156,9 +156,22 @@ t.eq(
   { { "b.md" }, { "keep/a.md" } }
 )
 
+p.project({ ["[id].ts"] = "", ["i.ts"] = "", ["x.ts"] = 'import a from "./[id]"' })
+assert(vim.uv.fs_rename(t.path("p/[id].ts"), t.path("p/[key].ts")))
+vim.cmd([[Filetree refs moved [id].ts [key].ts]])
+local function renamed()
+  return p.cat("x.ts") == 'import a from "./[key]"'
+end
+vim.wait(5000, renamed, 5)
+t.eq("a name with brackets is no pattern", p.cat("x.ts"), 'import a from "./[key]"')
+
 local config = require("filetree.config")
 config.setup({ refs = { scan = { ignore = { "a/", 3 } } } })
 t.eq("a pattern that is no text", config.get().refs.scan.ignore, nil)
+config.setup({ refs = { scan = { ignore = { "a/{b" } } } })
+t.eq("a pattern that is no glob", config.get().refs.scan.ignore, nil)
+config.setup({ refs = { scan = { ignore = { "a/", "*.{js,ts}" } } } })
+t.eq("a good one stays", config.get().refs.scan.ignore, { "a/", "*.{js,ts}" })
 
 p.done()
 t.finish("refs_moved_outside_spec")

@@ -366,6 +366,35 @@ used(
   { ["utils.py"] = "helpers.py" },
   (prose:gsub("^import utils", "import helpers"))
 )
+local JSON =
+  'import utils\nopen("utils.json")\n# utils.f()\n"""\nutils.f()\n"""\nprint(f"utils.x {utils.f()} {{utils.f()}}")'
+used(
+  "in strings and comments",
+  JSON,
+  { ["utils.py"] = "pkg/utils.py" },
+  (JSON:gsub("^import utils", "import pkg.utils"):gsub("{utils", "{pkg.utils", 1))
+)
+for _, other in ipairs({
+  "def f(a, utils):",
+  "utils = 1",
+  "for utils in x:",
+  "g = lambda utils: 1",
+  "with x as utils:",
+}) do
+  local shadowed = "import utils\n" .. other .. "\n    utils.f()"
+  used(
+    "another meaning: " .. other,
+    shadowed,
+    { ["utils.py"] = "helpers.py" },
+    (shadowed:gsub("^import utils", "import helpers"))
+  )
+end
+used(
+  "a default value",
+  "import utils\ndef f(x=utils):\n    utils.f()",
+  { ["utils.py"] = "helpers.py" },
+  "import helpers\ndef f(x=helpers):\n    helpers.f()"
+)
 used(
   "of a neighbour",
   "import pkg.util.other\npkg.util.other.f()\npkg.util.shared.f()",

@@ -306,4 +306,55 @@ function M.further_line(lines, lineno)
   return nil
 end
 
+---The lines with comments and the text of strings blanked, every column where it was. What an f-string
+---has in braces is code and stays.
+---@param lines string[]
+---@return string[]
+function M.code_of(lines)
+  local out = {}
+  local quote, raw, formatted = nil, false, false ---@type string|nil, boolean, boolean
+  local depth = 0
+  for i, line in ipairs(lines) do
+    local kept, pos = {}, 1
+    while pos <= #line do
+      local char = line:sub(pos, pos)
+      local keep, step = char, 1
+      if quote and depth == 0 then
+        keep = " "
+        if char == "\\" and not raw then
+          step = 2
+        elseif char == "\\" and line:sub(pos + 1, pos + 1) == quote:sub(1, 1) then
+          step = 2
+        elseif line:sub(pos, pos + #quote - 1) == quote then
+          step, quote = #quote, nil
+        elseif formatted and line:sub(pos, pos + 1) == "{{" then
+          step = 2
+        elseif formatted and char == "{" then
+          keep, depth = "{", 1
+        end
+      elseif quote then
+        if char == "{" then depth = depth + 1 end
+        if char == "}" then depth = depth - 1 end
+      elseif char == "#" then
+        keep, step = " ", #line - pos + 1
+      elseif char == '"' or char == "'" then
+        local three = char:rep(3)
+        quote = line:sub(pos, pos + 2) == three and three or char
+        local prefix = line:sub(1, pos - 1):match("%f[%w_](%a+)$") or ""
+        raw = prefix:lower():find("r", 1, true) ~= nil
+        formatted = prefix:lower():find("[ft]") ~= nil
+        keep, step, depth = " ", #quote, 0
+      end
+      kept[#kept + 1] = step == 1 and keep or (" "):rep(math.min(step, #line - pos + 1))
+      pos = pos + step
+    end
+    -- a string in single quotes ends with its line, unless that ends in a backslash
+    if quote and #quote == 1 and line:sub(-1) ~= "\\" then
+      quote, depth = nil, 0
+    end
+    out[i] = table.concat(kept)
+  end
+  return out
+end
+
 return M

@@ -440,7 +440,10 @@ local function normalize_values(cfg, out_issues)
     local ignore = refs.scan.ignore
     local strings = type(ignore) == "table" and vim.islist(ignore)
     for _, pattern in ipairs(strings and ignore or {}) do
-      strings = strings and type(pattern) == "string" and pattern ~= ""
+      strings = strings
+        and type(pattern) == "string"
+        and pattern ~= ""
+        and pcall(vim.glob.to_lpeg, pattern)
     end
     if ignore ~= nil and not strings then
       out_issues[#out_issues + 1] =

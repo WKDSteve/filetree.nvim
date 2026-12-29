@@ -712,7 +712,7 @@ local TREE = {
       if #args ~= 2 then
         return notify.warn("Usage: :Filetree refs moved <old> <new> (a blank in a path as \\ )")
       end
-      require("filetree.refs").moved(vim.fn.expand(args[1]), vim.fn.expand(args[2]))
+      require("filetree.refs").moved(vim.fs.normalize(args[1]), vim.fs.normalize(args[2]))
     end,
     undo = function(_)
       require("filetree.refs").undo()

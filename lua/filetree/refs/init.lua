@@ -678,6 +678,7 @@ function M.handle_result(result, moves, opts, done)
     cfg = _cfg,
     lsp_handled = opts.lsp_handled,
   }, function(edits)
+    if #(_cfg.scan and _cfg.scan.ignore or {}) == 0 then return continue_with_own_edits(edits) end
     continue_with_own_edits(vim.tbl_filter(function(edit)
       return not M.is_ignored(edit.file, opts.root or resolve_root(edit.file))
     end, edits))

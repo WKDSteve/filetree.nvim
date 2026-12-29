@@ -58,8 +58,8 @@ end
 
 ---@internal
 ---Walk the places where code uses the module it imported as `name`: "name.x" anywhere, and the bare name
----where it can only be a value ("reload(name)"). In running text a bare name is a word like any other.
----@param text string
+---where it can only be a value ("reload(name)").
+---@param text string  code alone, see `names.code_of`
 ---@param from integer  column to start at
 ---@param name string
 ---@param fn fun(col: integer)
@@ -75,6 +75,26 @@ local function each_use(text, from, name, fn)
     end
     s, e = text:find(word, e + 1)
   end
+end
+
+---@internal
+---Whether a line gives `name` another meaning: a parameter, a variable, a loop, an `as`. Which of the uses
+---then still mean the module is not to be told line by line.
+---@param code string
+---@param name string
+---@return boolean
+local function rebinds(code, name)
+  local word = "%f[%w_\128-\255]" .. vim.pesc(name) .. "%f[^%w_\128-\255]"
+  if not code:find(word) then return false end
+  if code:find("^%s*" .. word .. "%s*=[^=]") or code:find("^%s*" .. word .. "%s*:[^=]*=") then
+    return true
+  end
+  if code:find("%f[%w_]as%s+" .. word) or code:find("%f[%w_]global%s+" .. word) then return true end
+  if code:find("%f[%w_]for%s[^:]-" .. word .. "[^:]-%sin%s") then return true end
+  local params = code:match("%f[%w_]def%s+[^(]*(%(.*)$")
+  if params and params:find("[(,*]%s*" .. word .. "%s*[,):=]") then return true end
+  local args = code:match("%f[%w_]lambda%f[^%w_]([^:]*):")
+  return args ~= nil and ("," .. args .. ","):find("[,*]%s*" .. word .. "%s*[,=]") ~= nil
 end
 
 ---@class FiletreePythonStart
@@ -149,6 +169,7 @@ function M.plan(old_path, ctx)
   end
 
   local read_file, read_lines, read_names ---@type string|nil, string[], { name: string, start: FiletreePythonStart }[]|nil
+  local read_code = {} ---@type string[]
   ---The lines of the file that is searched right now, read once.
   ---@param file string
   ---@return string[]
@@ -167,7 +188,8 @@ function M.plan(old_path, ctx)
     local lines = lines_of(file)
     if read_names then return read_names end
     local found, seen = {}, {}
-    for _, line in ipairs(lines) do
+    read_code = names.code_of(lines)
+    for _, line in ipairs(read_code) do
       if line:find(last, 1, true) and line:match("^%s*import%s") then
         each_import(line, function(_, mod, plain)
           if not plain then return end
@@ -183,8 +205,13 @@ function M.plan(old_path, ctx)
         end)
       end
     end
-    read_names = found
-    return found
+    read_names = vim.tbl_filter(function(used)
+      for _, code in ipairs(read_code) do
+        if rebinds(code, used.name) then return false end
+      end
+      return true
+    end, found)
+    return read_names
   end
 
   return {
@@ -259,7 +286,7 @@ function M.plan(old_path, ctx)
         if text:match("^%s*import%s") then from = (text:find(";", 1, true) or #text) + 1 end
         if text:match("^%s*from%s") then from = #text + 1 end
         for _, used in ipairs(from <= #text and names_in(file) or {}) do
-          each_use(text, from, used.name, function(col)
+          each_use(read_code[lineno] or "", from, used.name, function(col)
             add(col, used.name, { start = used.start, resolved = stem })
           end)
         end
