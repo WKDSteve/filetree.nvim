@@ -64,12 +64,15 @@ Everything CI runs, plus the manual pass it cannot.
 | [`native_explorer_spec.lua`](native_explorer_spec.lua) | integration, own tree as an explorer of `lib.nvim.explorer`: who owns the tree buffer, the path under the cursor (files and buffers view, a row without a path), `reload_all()`, and `User FileopsChanged` of fileops.nvim (one folder read, the reload after it skipped; a move read by the reload) |
 | [`native_crossplugin_spec.lua`](native_crossplugin_spec.lua) | integration, own tree: the calls other plugins make, made their way: `adapter().open_reveal(path)` (gopath, ui.kit, images), `open_reveal(file, 0)`, a root provider and a name suggestion (casedesk), `:Filetree open <dir>` as a command table (tasks), with the tree open and closed, the filetype and the context-menu entries (ui), `filetree.refs` (fileops, gitsuite) |
 | [`fake_tree.lua`](fake_tree.lua) | not a spec: what the small feature specs share -- runtimepath, scratch folder, a stand-in adapter whose cursor the spec sets, the checks |
+| [`refs_project.lua`](refs_project.lua) | not a spec: what the specs of moved code share -- a small project, a move with its references |
 | [`move_source_stays_spec.lua`](move_source_stays_spec.lua) | unit: a move to another file system that cannot remove the source is reported, not counted as a move (Linux) |
 | [`paste_overwrite_spec.lua`](paste_overwrite_spec.lua) | unit: "Overwrite" never costs a file that nothing takes the place of: pasting into the own folder, links, two items of one name, a failed copy, and a target with something mounted in it (Linux) |
 | [`copy_tree_spec.lua`](copy_tree_spec.lua) | unit: copying a folder (`util/copy_tree`): into itself, and where it may not |
 | [`rename_batch_spec.lua`](rename_batch_spec.lua) | unit: the batch rename: what is typed into its buffer is what happens on disk |
 | [`refs_moved_file_spec.lua`](refs_moved_file_spec.lua) | unit: a reference in a file that is moved in the same step as its target |
 | [`refs_own_imports_spec.lua`](refs_own_imports_spec.lua) | unit: the relative imports of a moved script or folder keep their targets |
+| [`refs_delete_code_spec.lua`](refs_delete_code_spec.lua) | unit: a delete names the code files that still refer to the file and leaves them alone |
+| [`refs_module_names_spec.lua`](refs_module_names_spec.lua) | unit: which `require()` and import a rename rewrites, and to what: Lua modules, scripts, renamed folders |
 | [`refs_python_spec.lua`](refs_python_spec.lua) | unit: Python imports follow a renamed or moved module, and a moved file keeps its own |
 | [`refs_apply_bytes_spec.lua`](refs_apply_bytes_spec.lua) | unit: rewriting a reference changes the reference and no other byte (CRLF, BOM, last line) |
 | [`search_slow_root_spec.lua`](search_slow_root_spec.lua) | unit: find files, find directory, grep without a node and `:Filetree references` wait for the project root of a slow folder instead of searching the stand-in; in a fast folder nothing waits; search backends are stand-ins |

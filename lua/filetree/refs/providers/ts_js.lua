@@ -37,8 +37,18 @@ local EXTENSIONS = { "ts", "tsx", "js", "jsx", "mjs", "cjs", "mts", "cts" }
 
 M.extensions = EXTENSIONS
 
----Extension candidates tried when resolving an extensionless specifier.
+---Extension candidates tried when resolving an extensionless specifier. Node and TypeScript stop after
+---`PLAIN_EXTS` of them, a bundler may go on.
 local RESOLVE_EXTS = { ".ts", ".tsx", ".d.ts", ".js", ".jsx", ".mjs", ".cjs", ".mts", ".cts" }
+local PLAIN_EXTS = 5
+
+---What an extension that is written out can stand for in TypeScript.
+local WRITTEN_FOR = {
+  [".js"] = { ".ts", ".tsx", ".d.ts" },
+  [".jsx"] = { ".tsx" },
+  [".mjs"] = { ".mts" },
+  [".cjs"] = { ".cts" },
+}
 
 ---@internal
 ---@param p string
@@ -157,7 +167,8 @@ local function alias_candidates(spec, file)
       if spec:sub(1, #prefix) == prefix and (suffix == "" or spec:sub(-#suffix) == suffix) then
         local captured = spec:sub(#prefix + 1, #spec - #suffix)
         for _, t in ipairs(targets) do
-          out[#out + 1] = pathutil.abs(map.base .. "/" .. (t:gsub("%*", captured)))
+          out[#out + 1] =
+            pathutil.abs(map.base .. "/" .. (t:gsub("%*", (captured:gsub("%%", "%%%%")))))
         end
       end
     elseif spec == pattern then
@@ -200,9 +211,10 @@ end
 
 ---@internal
 ---Walk every module specifier in `text`, calling `fn(col, spec)` with the
----1-based byte column the specifier starts at (inside its quotes).
+---1-based byte column the specifier starts at (inside its quotes) and whether
+---something is appended to it (`require("./x" + name)`).
 ---@param text string
----@param fn fun(col: integer, spec: string)
+---@param fn fun(col: integer, spec: string, open: boolean)
 local function each_specifier(text, fn)
   -- The keyword forms that introduce a specifier. Each pattern ends right
   -- before the opening quote so the column arithmetic below is uniform.
@@ -219,9 +231,11 @@ local function each_specifier(text, fn)
       if not s or not e then break end
       local quote = text:sub(e, e)
       local close = text:find(quote, e + 1, true)
+      -- not the end of another name: myrequire(), $require()
+      local whole = s == 1 or not text:find("^[%w_$]", s - 1)
       if close then
         local spec = text:sub(e + 1, close - 1)
-        if spec ~= "" then fn(e + 1, spec) end
+        if whole and spec ~= "" then fn(e + 1, spec, text:find("^%s*%+", close + 1) ~= nil) end
         init = close + 1
       else
         init = e + 1
@@ -307,8 +321,8 @@ end
 ---@param dir string
 ---@return boolean
 local function has_file_beside(dir)
-  for _, ext in ipairs(RESOLVE_EXTS) do
-    if on_disk(dir .. ext) then return true end
+  for i = 1, PLAIN_EXTS do
+    if on_disk(dir .. RESOLVE_EXTS[i]) then return true end
   end
   return false
 end
@@ -327,7 +341,8 @@ end
 ---@param from_file string
 ---@param fn fun(col: integer, target: string, found: FiletreeRefOwnImport)
 function M.each_own_import(text, from_file, fn)
-  each_specifier(text, function(col, spec)
+  each_specifier(text, function(col, spec, open)
+    if open and not means_directory(spec) then return end
     -- a backslash starts an escape
     if not (spec .. "/"):match("^%.%.?/") or spec:find("\\", 1, true) then return end
     local resolved = pathutil.abs(ftpath.parent(from_file) .. "/" .. spec)
@@ -371,6 +386,35 @@ function M.retarget_link(link, dest, ctx)
   return rel
 end
 
+---@internal
+---The files a specifier may stand for, the one it means first.
+---@param path string   the specifier as a path
+---@param spec string
+---@param typed boolean  the importing file is TypeScript
+---@return string[]
+local function in_order(path, spec, typed)
+  local out = {}
+  local function add(base, from, to)
+    for i = from, to do
+      out[#out + 1] = base .. RESOLVE_EXTS[i]
+    end
+  end
+  if means_directory(spec) then
+    add(path .. "/index", 1, #RESOLVE_EXTS)
+    return out
+  end
+  out[1] = path
+  local ext = path:match("%.[cm]?jsx?$")
+  for i, other in ipairs(ext and WRITTEN_FOR[ext] or {}) do
+    table.insert(out, typed and i or #out + 1, path:sub(1, -#ext - 1) .. other)
+  end
+  add(path, 1, PLAIN_EXTS)
+  add(path .. "/index", 1, PLAIN_EXTS)
+  add(path, PLAIN_EXTS + 1, #RESOLVE_EXTS)
+  add(path .. "/index", PLAIN_EXTS + 1, #RESOLVE_EXTS)
+  return out
+end
+
 ---@param old_path string
 ---@param ctx FiletreeRefCtx
 ---@return FiletreeRefPlan|nil
@@ -391,12 +435,34 @@ function M.plan(old_path, ctx)
   local dir = ctx.is_dir and old_path or stem == "index" and ftpath.parent(old_path) or nil
   local beside = dir ~= nil and has_file_beside(dir)
 
+  local is_file = {} ---@type table<string, boolean>  asked once per path
+  ---@param path string
+  ---@return boolean
+  local function file_at(path)
+    if is_file[path] == nil then
+      local stat = vim.uv.fs_stat(path)
+      is_file[path] = stat ~= nil and stat.type ~= "directory"
+    end
+    return is_file[path]
+  end
+
   ---@param path string
   ---@param spec string
+  ---@param file string  the importing one
   ---@return string|nil
-  local function matches(path, spec)
-    if beside and pathutil.same(path, dir) and not means_directory(spec) then return nil end
-    return resolves_to(path, old_path, ctx.is_dir)
+  local function matches(path, spec, file)
+    if ctx.is_dir then
+      if beside and pathutil.same(path, dir) and not means_directory(spec) then return nil end
+      return resolves_to(path, old_path, true)
+    end
+    if not resolves_to(path, old_path, false) then return nil end
+    -- "./x.js" with an x.js names that one, whatever TypeScript reads for it
+    if not pathutil.same(path, old_path) and file_at(path) then return nil end
+    for _, candidate in ipairs(in_order(path, spec, file:match("%.[cm]?tsx?$") ~= nil)) do
+      if pathutil.same(candidate, old_path) then return candidate end
+      if file_at(candidate) then return nil end
+    end
+    return nil
   end
 
   return {
@@ -405,20 +471,26 @@ function M.plan(old_path, ctx)
 
     extract = function(file, lineno, text)
       local refs = {}
-      each_specifier(text, function(col, spec)
+      each_specifier(text, function(col, spec, open)
         local kind, matched
         if spec:sub(1, 1) == "." then
           local abs = pathutil.abs(ftpath.parent(file) .. "/" .. spec)
-          matched = matches(abs, spec)
+          matched = matches(abs, spec, file)
           kind = "relative"
         else
           for _, cand in ipairs(alias_candidates(spec, file)) do
-            matched = matches(cand, spec)
+            matched = matches(cand, spec, file)
             if matched then break end
           end
           kind = "alias"
         end
         if not matched then return end
+        -- the start of a path: known only when it leads into the folder
+        if
+          open and not (ctx.is_dir and (means_directory(spec) or pathutil.under(matched, old_path)))
+        then
+          return
+        end
 
         refs[#refs + 1] = {
           file = file,
@@ -448,10 +520,17 @@ function M.plan(old_path, ctx)
       local orig_ext = ref.target:match("(%.[cm]?[tj]sx?)$")
       local had_index = ref.target:match("/index$") ~= nil
 
+      ---@param base string
+      ---@return string|nil
       local function shape(base)
+        if base:find("[\\\"'`]") then return nil end -- it would end the string
         if orig_ext then return strip_ext(base) .. orig_ext end
         local out = strip_ext(base)
         if not had_index then out = out:gsub("/index$", "") end
+        -- "./x/" stays one, unless the new path is no folder
+        if ref.target:sub(-1) == "/" and (ctx.is_dir or strip_ext(base) ~= out) then
+          out = out .. "/"
+        end
         return out
       end
 
@@ -463,9 +542,9 @@ function M.plan(old_path, ctx)
       end
 
       local rel = pathutil.relative(dest, ftpath.parent(ref.file))
-      rel = shape(rel)
-      if rel:sub(1, 1) ~= "." then rel = "./" .. rel end
-      return rel
+      local out = shape(rel)
+      if out and not (out .. "/"):match("^%.%.?/") then out = "./" .. out end
+      return out
     end,
   }
 end

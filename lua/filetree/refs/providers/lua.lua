@@ -8,7 +8,9 @@
 --- Directory moves cascade: renaming `lua/app/rem/` to `lua/app/remolus/` also
 --- rewrites `require("app.rem.sub")` → `require("app.remolus.sub")`. The suffix
 --- must start with a literal "." so a same-prefix-different-module
---- (`app.rem_other`) is never touched.
+--- (`app.rem_other`) is never touched. `app/rem.lua` beside that folder is
+--- what `require("app.rem")` means, and an `init.lua` goes by the name of its
+--- folder; slashes (`require("app/rem")`) are kept.
 ---
 --- This is the textual fallback for the language whose server never offers
 --- `workspace/willRenameFiles` — lua_ls does not implement it, so without this
@@ -55,10 +57,11 @@ function M.module_name(abs_path)
 end
 
 ---@internal
----Walk every `require`d module string in `text`, calling `fn(col, module)`
+---Walk every `require`d module string in `text`, calling `fn(col, module, open)`
 ---with the 1-based byte column the module name starts at (inside the quotes).
+---`open`: something is appended to it (`require("a.b" .. name)`).
 ---@param text string
----@param fn fun(col: integer, mod: string)
+---@param fn fun(col: integer, mod: string, open: boolean)
 local function each_require(text, fn)
   local pos = 1
   while true do
@@ -79,12 +82,27 @@ local function each_require(text, fn)
       if quote == '"' or quote == "'" then
         local close = text:find(quote, q_pos + 1, true)
         if close then
-          fn(q_pos + 1, text:sub(q_pos + 1, close - 1))
+          fn(q_pos + 1, text:sub(q_pos + 1, close - 1), text:find("^%s*%.%.", close + 1) ~= nil)
           pos = close + 1
         end
       end
     end
   end
+end
+
+---@internal
+---The module name of `path`, nil when no require() finds it by that: another extension, or a dot in the
+---name of a file or folder, which would be read as a separator.
+---@param path string
+---@param is_dir boolean
+---@return string|nil
+local function requirable(path, is_dir)
+  if not is_dir and not path:match("%.lua$") then return nil end
+  local below = pathutil.abs(path):match(".*/lua/(.+)$")
+  if not below or (is_dir and below or below:gsub("%.lua$", "")):find(".", 1, true) then
+    return nil
+  end
+  return M.module_name(path)
 end
 
 ---@param old_path string
@@ -94,29 +112,46 @@ function M.plan(old_path, ctx)
   -- A path outside any `lua/` root has no module name, so nothing can require
   -- it — that is also what keeps this provider off a moved Python package or
   -- an arbitrary directory.
-  local old_mod = M.module_name(old_path)
+  local old_mod = requirable(old_path, ctx.is_dir)
   if not old_mod then return nil end
+  local is_init = not ctx.is_dir and old_path:match("/init%.lua$") ~= nil
+
+  -- foo.lua comes before foo/init.lua
+  local beside = false
+  if ctx.is_dir or is_init then
+    local dir = is_init and ftpath.parent(old_path) or old_path
+    beside = vim.uv.fs_stat(dir .. ".lua") ~= nil
+  end
+
+  ---@param mod string  with dots
+  ---@return boolean
+  local function names_it(mod)
+    if mod == old_mod then return not beside end
+    if ctx.is_dir then return mod:sub(1, #old_mod + 1) == old_mod .. "." end
+    return is_init and mod == old_mod .. ".init"
+  end
+
+  local needles = { old_mod }
+  if old_mod:find(".", 1, true) then needles[2] = (old_mod:gsub("%.", "/")) end
 
   return {
-    needles = { old_mod },
+    needles = needles,
     extensions = EXTENSIONS,
 
     extract = function(file, lineno, text)
       local refs = {}
-      each_require(text, function(col, mod)
-        local is_exact = mod == old_mod
-        local is_child = mod:sub(1, #old_mod + 1) == old_mod .. "."
-        if not (is_exact or is_child) then return end
-
+      each_require(text, function(col, written, open)
+        local mod = written:gsub("/", ".")
+        if not names_it(mod) or (open and #mod <= #old_mod) then return end
         refs[#refs + 1] = {
           file = file,
           line = lineno,
           col = col,
           text = text,
-          target = mod,
+          target = written,
           provider = M.name,
           source = old_path,
-          suffix = is_child and mod:sub(#old_mod + 1) or "",
+          suffix = written:sub(#old_mod + 1),
           display = string.format("%s:%d: %s", ftpath.relative(file), lineno, vim.trim(text)),
         }
       end)
@@ -124,8 +159,13 @@ function M.plan(old_path, ctx)
     end,
 
     retarget = function(ref, new_path)
-      local new_mod = M.module_name(new_path)
+      local new_mod = requirable(new_path, ctx.is_dir)
       if not new_mod then return nil end
+      if ref.target:find("/", 1, true) and not ref.target:find(".", 1, true) then
+        new_mod = new_mod:gsub("%.", "/")
+      end
+      -- ".init" goes when the file is no init.lua any more
+      if is_init and not new_path:match("/init%.lua$") then return new_mod end
       return new_mod .. (ref.suffix or "")
     end,
   }

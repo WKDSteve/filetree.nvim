@@ -94,7 +94,9 @@ function M.plan(old_path, ctx)
   ---@return string|nil resolved  nil: something else
   local function points_at(path)
     if pathutil.same(path, stem) then return importable and stem or nil end
-    return ctx.is_dir and pathutil.under(path, stem) and path or nil
+    if not ctx.is_dir or not pathutil.under(path, stem) then return nil end
+    -- json.decoder is not in a json/ full of data
+    return (importable or names.is_file(path) or vim.uv.fs_stat(path)) and path or nil
   end
 
   ---Every place the absolute name `mod` may stand for, the project first.
