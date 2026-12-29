@@ -5,6 +5,9 @@
 -- that exists, and a buffer with its filetype: what the features bind goes the same way as with the real
 -- one). Not a spec itself; loaded with `dofile`.
 
+-- never the Neovim folders of the person, also when started directly (TESTS/own_dirs.lua)
+dofile(vim.fn.fnamemodify(debug.getinfo(1, "S").source:sub(2), ":p:h") .. "/own_dirs.lua")
+
 local here = vim.fs.dirname(vim.fs.normalize(debug.getinfo(1, "S").source:sub(2)))
 local t = dofile(here .. "/fake_tree.lua")
 

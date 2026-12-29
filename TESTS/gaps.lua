@@ -17,6 +17,10 @@
 --
 -- Exit 0 = all passed, 1 = a check failed.
 
+-- never the Neovim folders of the person, also when started directly (TESTS/own_dirs.lua)
+local own_dirs =
+  dofile(vim.fn.fnamemodify(debug.getinfo(1, "S").source:sub(2), ":p:h") .. "/own_dirs.lua")
+
 -- never the clipboard of the machine, also when started directly (TESTS/fake_clipboard.lua)
 -- argv as the plugin names it, not the full path it starts: that is planted_program_spec.lua's business
 package.loaded["filetree.util.start_argv"] = nil
@@ -38,7 +42,7 @@ for _, env in ipairs({ "FILETREE_LIB_NVIM", "LIB_NVIM_PATH" }) do
   if v and v ~= "" then lib_candidates[#lib_candidates + 1] = v end
 end
 lib_candidates[#lib_candidates + 1] = vim.fn.fnamemodify(root, ":h") .. "/lib.nvim"
-lib_candidates[#lib_candidates + 1] = vim.fn.stdpath("data") .. "/lazy/lib.nvim"
+lib_candidates[#lib_candidates + 1] = own_dirs.data .. "/lazy/lib.nvim"
 for _, candidate in ipairs(lib_candidates) do
   if vim.fn.isdirectory(candidate .. "/lua/lib") == 1 then
     vim.opt.rtp:prepend(candidate)
@@ -55,7 +59,7 @@ for _, env in ipairs({ "FILETREE_UI_NVIM", "UI_NVIM_PATH" }) do
   if v and v ~= "" then ui_candidates[#ui_candidates + 1] = v end
 end
 ui_candidates[#ui_candidates + 1] = vim.fn.fnamemodify(root, ":h") .. "/ui.nvim"
-ui_candidates[#ui_candidates + 1] = vim.fn.stdpath("data") .. "/lazy/ui.nvim"
+ui_candidates[#ui_candidates + 1] = own_dirs.data .. "/lazy/ui.nvim"
 for _, candidate in ipairs(ui_candidates) do
   if vim.fn.isdirectory(candidate .. "/lua/ui") == 1 then
     vim.opt.rtp:prepend(candidate)

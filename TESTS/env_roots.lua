@@ -10,6 +10,10 @@
 --
 -- Exit 0 = all passed, 1 = a check failed.
 
+-- never the Neovim folders of the person, also when started directly (TESTS/own_dirs.lua)
+local own_dirs =
+  dofile(vim.fn.fnamemodify(debug.getinfo(1, "S").source:sub(2), ":p:h") .. "/own_dirs.lua")
+
 -- never the clipboard of the machine, also when started directly (TESTS/fake_clipboard.lua)
 dofile(vim.fn.fnamemodify(debug.getinfo(1, "S").source:sub(2), ":p:h") .. "/fake_clipboard.lua")
 
@@ -26,7 +30,7 @@ for _, env in ipairs({ "FILETREE_LIB_NVIM", "LIB_NVIM_PATH" }) do
 end
 for _, c in ipairs({
   vim.fn.fnamemodify(root_dir, ":h") .. "/lib.nvim",
-  vim.fn.stdpath("data") .. "/lazy/lib.nvim",
+  own_dirs.data .. "/lazy/lib.nvim",
 }) do
   if vim.fn.isdirectory(c .. "/lua/lib") == 1 then
     vim.opt.rtp:prepend(c)
@@ -42,7 +46,7 @@ for _, env in ipairs({ "FILETREE_UI_NVIM", "UI_NVIM_PATH" }) do
 end
 for _, c in ipairs({
   vim.fn.fnamemodify(root_dir, ":h") .. "/ui.nvim",
-  vim.fn.stdpath("data") .. "/lazy/ui.nvim",
+  own_dirs.data .. "/lazy/ui.nvim",
 }) do
   if vim.fn.isdirectory(c .. "/lua/ui") == 1 then
     vim.opt.rtp:prepend(c)

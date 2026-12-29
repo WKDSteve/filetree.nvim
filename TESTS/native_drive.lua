@@ -20,6 +20,10 @@
 ---@field files? string[]             Files of the project (relative), instead of the default ones.
 ---@field before_setup? fun(T: table) Runs after the fixture exists and before `filetree.setup`.
 
+-- never the Neovim folders of the person, also when started directly (TESTS/own_dirs.lua)
+local own_dirs =
+  dofile(vim.fn.fnamemodify(debug.getinfo(1, "S").source:sub(2), ":p:h") .. "/own_dirs.lua")
+
 ---@param opts NativeDriveOpts
 return function(opts)
   local this = debug.getinfo(1, "S").source:sub(2)
@@ -31,7 +35,7 @@ return function(opts)
       vim.env[dep:upper():gsub("%.", "_") .. "_DIR"] or "",
       vim.fn.fnamemodify(root, ":h") .. "/" .. dep,
       root .. "/.deps/" .. dep,
-      vim.fn.stdpath("data") .. "/lazy/" .. dep,
+      own_dirs.data .. "/lazy/" .. dep,
     }) do
       if candidate ~= "" and vim.fn.isdirectory(candidate .. "/lua") == 1 then
         vim.opt.rtp:prepend(candidate)

@@ -6,6 +6,10 @@
 --
 --   nvim --clean --headless -u NONE -l TESTS/native_parity_spec.lua
 
+-- never the Neovim folders of the person, also when started directly (TESTS/own_dirs.lua)
+local own_dirs =
+  dofile(vim.fn.fnamemodify(debug.getinfo(1, "S").source:sub(2), ":p:h") .. "/own_dirs.lua")
+
 local this = debug.getinfo(1, "S").source:sub(2)
 local root = vim.fn.fnamemodify(this, ":p:h:h")
 vim.opt.rtp:prepend(root)
@@ -14,7 +18,7 @@ for _, dep in ipairs({ "lib.nvim", "ui.nvim" }) do
     vim.env[dep:upper():gsub("%.", "_") .. "_DIR"] or "",
     vim.fn.fnamemodify(root, ":h") .. "/" .. dep,
     root .. "/.deps/" .. dep,
-    vim.fn.stdpath("data") .. "/lazy/" .. dep,
+    own_dirs.data .. "/lazy/" .. dep,
   }) do
     if candidate ~= "" and vim.fn.isdirectory(candidate .. "/lua") == 1 then
       vim.opt.rtp:prepend(candidate)
@@ -77,7 +81,7 @@ local defaults
 for _, candidate in ipairs({
   vim.env.NEO_TREE_DIR or "",
   vim.fn.fnamemodify(root, ":h") .. "/neo-tree.nvim",
-  vim.fn.stdpath("data") .. "/lazy/neo-tree.nvim",
+  own_dirs.data .. "/lazy/neo-tree.nvim",
 }) do
   local file = candidate .. "/lua/neo-tree/defaults.lua"
   if candidate ~= "" and vim.uv.fs_stat(file) then

@@ -6,6 +6,9 @@
 --
 -- Exit 0 = all passed, 1 = a check failed.
 
+-- never the Neovim folders of the person, also when started directly (TESTS/own_dirs.lua)
+dofile(vim.fn.fnamemodify(debug.getinfo(1, "S").source:sub(2), ":p:h") .. "/own_dirs.lua")
+
 local this = debug.getinfo(1, "S").source:sub(2)
 local root = vim.fn.fnamemodify(this, ":p:h:h")
 vim.opt.rtp:prepend(root)

@@ -8,6 +8,9 @@
 --
 -- prints the table.
 
+-- never the Neovim folders of the person, also when started directly (TESTS/own_dirs.lua)
+dofile(vim.fn.fnamemodify(debug.getinfo(1, "S").source:sub(2), ":p:h") .. "/own_dirs.lua")
+
 local here = vim.fn.fnamemodify(debug.getinfo(1, "S").source:sub(2), ":p:h")
 local M = {}
 

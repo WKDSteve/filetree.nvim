@@ -17,6 +17,10 @@
 -- Usage (from the repo root):
 --   nvim --clean --headless -u NONE -l TESTS/feature_setup_fresh_spec.lua
 
+-- never the Neovim folders of the person, also when started directly (TESTS/own_dirs.lua)
+local own_dirs =
+  dofile(vim.fn.fnamemodify(debug.getinfo(1, "S").source:sub(2), ":p:h") .. "/own_dirs.lua")
+
 local this = debug.getinfo(1, "S").source:sub(2)
 local root = vim.fn.fnamemodify(this, ":p:h:h")
 vim.opt.rtp:prepend(root)
@@ -28,7 +32,7 @@ local function prepend_first(envs, sibling, lazy_name, marker)
     if v and v ~= "" then candidates[#candidates + 1] = v end
   end
   candidates[#candidates + 1] = vim.fn.fnamemodify(root, ":h") .. "/" .. sibling
-  candidates[#candidates + 1] = vim.fn.stdpath("data") .. "/lazy/" .. lazy_name
+  candidates[#candidates + 1] = own_dirs.data .. "/lazy/" .. lazy_name
   for _, candidate in ipairs(candidates) do
     if vim.fn.isdirectory(candidate .. marker) == 1 then
       vim.opt.rtp:prepend(candidate)

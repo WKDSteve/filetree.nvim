@@ -15,6 +15,10 @@
 -- a pass whose tree plugin is missing prints an n/a line.
 -- Exit 0 = all passed (or skipped), 1 = a check failed.
 
+-- never the Neovim folders of the person, also when started directly (TESTS/own_dirs.lua)
+local own_dirs =
+  dofile(vim.fn.fnamemodify(debug.getinfo(1, "S").source:sub(2), ":p:h") .. "/own_dirs.lua")
+
 io.stdout:setvbuf("line")
 vim.opt.swapfile = false
 vim.opt.shortmess:append("A")
@@ -52,7 +56,7 @@ local function resolve(env, names, probe)
     candidates[#candidates + 1] = { root_dir .. "/.deps/" .. name, name }
     candidates[#candidates + 1] = { parent .. "/" .. name, name }
     candidates[#candidates + 1] = { parent .. "/.test-plugins/" .. name, name }
-    candidates[#candidates + 1] = { vim.fn.stdpath("data") .. "/lazy/" .. name, name }
+    candidates[#candidates + 1] = { own_dirs.data .. "/lazy/" .. name, name }
     local appdata, home = vim.env.LOCALAPPDATA, vim.env.HOME
     if appdata and appdata ~= "" then
       candidates[#candidates + 1] = { appdata .. "/nvim-data/lazy/" .. name, name }

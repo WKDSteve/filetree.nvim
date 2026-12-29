@@ -11,6 +11,10 @@
 --
 --   nvim --clean --headless -u NONE -l TESTS/feature_defaults_spec.lua
 
+-- never the Neovim folders of the person, also when started directly (TESTS/own_dirs.lua)
+local own_dirs =
+  dofile(vim.fn.fnamemodify(debug.getinfo(1, "S").source:sub(2), ":p:h") .. "/own_dirs.lua")
+
 local here = vim.fn.fnamemodify(debug.getinfo(1, "S").source:sub(2), ":p:h")
 local root = vim.fs.dirname(here)
 vim.opt.rtp:prepend(root)
@@ -18,7 +22,7 @@ for _, dep in ipairs({ { "LIB_NVIM_DIR", "lib.nvim" }, { "UI_NVIM_DIR", "ui.nvim
   for _, dir in ipairs({
     vim.env[dep[1]] or "",
     vim.fs.dirname(root) .. "/" .. dep[2],
-    vim.fn.stdpath("data") .. "/lazy/" .. dep[2],
+    own_dirs.data .. "/lazy/" .. dep[2],
   }) do
     if dir ~= "" and vim.fn.isdirectory(dir .. "/lua") == 1 then
       vim.opt.rtp:prepend(dir)

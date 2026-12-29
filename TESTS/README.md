@@ -64,6 +64,8 @@ Everything CI runs, plus the manual pass it cannot.
 | [`native_explorer_spec.lua`](native_explorer_spec.lua) | integration, own tree as an explorer of `lib.nvim.explorer`: who owns the tree buffer, the path under the cursor (files and buffers view, a row without a path), `reload_all()`, and `User FileopsChanged` of fileops.nvim (one folder read, the reload after it skipped; a move read by the reload) |
 | [`native_crossplugin_spec.lua`](native_crossplugin_spec.lua) | integration, own tree: the calls other plugins make, made their way: `adapter().open_reveal(path)` (gopath, ui.kit, images), `open_reveal(file, 0)`, a root provider and a name suggestion (casedesk), `:Filetree open <dir>` as a command table (tasks), with the tree open and closed, the filetype and the context-menu entries (ui), `filetree.refs` (fileops, gitsuite) |
 | [`fake_tree.lua`](fake_tree.lua) | not a spec: what the small feature specs share -- runtimepath, scratch folder, a stand-in adapter whose cursor the spec sets, the checks |
+| [`own_dirs.lua`](own_dirs.lua) | not a spec: points Neovim's data, state, cache and config folders at throwaway ones, so that a script started directly never writes your sessions or backups |
+| [`own_dirs_spec.lua`](own_dirs_spec.lua) | unit: every script that loads the plugin loads `own_dirs.lua` first; two of them, started directly, write nothing into the folders of the person |
 | [`refs_project.lua`](refs_project.lua) | not a spec: what the specs of moved code share -- a small project, a move with its references |
 | [`move_source_stays_spec.lua`](move_source_stays_spec.lua) | unit: a move to another file system that cannot remove the source is reported, not counted as a move (Linux) |
 | [`paste_overwrite_spec.lua`](paste_overwrite_spec.lua) | unit: "Overwrite" never costs a file that nothing takes the place of: pasting into the own folder, links, two items of one name, a failed copy, and a target with something mounted in it (Linux) |
@@ -160,6 +162,13 @@ bash scripts/test.sh --json ir.json       # also write the machine-readable resu
 sibling checkout `../<name>` or `stdpath("data")/lazy/<name>`, and exits 1
 when one is missing. A single file can still be run directly, e.g.
 `nvim -n --clean --headless -u NONE -l TESTS/keys.lua`.
+It then has no sandbox around it, so a script that loads `filetree` or `filetree.features` starts with
+[`own_dirs.lua`](own_dirs.lua) (`own_dirs_spec.lua` fails when one forgets it):
+
+```lua
+local own_dirs = dofile(vim.fn.fnamemodify(debug.getinfo(1, "S").source:sub(2), ":p:h") .. "/own_dirs.lua")
+-- your own data folder, for finding a plugin manager's checkouts: own_dirs.data .. "/lazy/lib.nvim"
+```
 
 All of them are headless and exit 0 on a pass. `.github/workflows/ci.yml`'s
 `test` job gates on every suite in the table, `refs/run.lua` and the test sheets. It
