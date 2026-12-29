@@ -70,6 +70,13 @@ lua(
   { ["lua/a/b-c/d.lua"] = "" }
 )
 
+local below = "the string in a line below"
+lua(below, 'local x = require(\n  "a.b"\n)', 'local x = require(\n  "a.c"\n)', B, C)
+lua(below, 'pcall(require,\n  "a.b")', 'pcall(require,\n  "a.c")', B, C)
+lua(below, "require( -- why\n\n  'a.b')", "require( -- why\n\n  'a.c')", B, C)
+lua("a string on its own", 'local t = {\n  "a.b",\n}', 'local t = {\n  "a.b",\n}', B, C)
+lua("... of another call", 'myrequire(\n  "a.b")', 'myrequire(\n  "a.b")', B, C)
+
 local BESIDE = { ["lua/foo/sub.lua"] = "", ["lua/foo.lua"] = "" }
 local both = 'require("foo"); require("foo.sub")'
 lua(

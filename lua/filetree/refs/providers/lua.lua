@@ -3,7 +3,9 @@
 ---
 --- Covers `require("foo.bar")`, `require "foo.bar"`, `require('foo.bar')` and
 --- anything that wraps them (`pcall(require, "foo.bar")` is just a `require`
---- token followed by a quoted string, so it matches too).
+--- token followed by a quoted string, so it matches too), also with the string
+--- in a line below. A name put together from strings (`"foo." .. "bar"`) is not
+--- found: no text search for `foo.bar` leads to it.
 ---
 --- Directory moves cascade: renaming `lua/app/rem/` to `lua/app/remolus/` also
 --- rewrites `require("app.rem.sub")` → `require("app.remolus.sub")`. The suffix
@@ -91,6 +93,27 @@ local function each_require(text, fn)
 end
 
 ---@internal
+---The string a line starts with, when a `require(` in the lines above waits for it.
+---@param file string
+---@param lineno integer
+---@param text string
+---@return integer|nil col, string|nil mod, boolean|nil open
+local function continued(file, lineno, text)
+  local lead, quote, mod, rest = text:match("^(%s*)([\"'])(.-)%2(.*)$")
+  if not lead or lineno < 2 then return nil end
+  local lines = require("filetree.refs.scan").lines_of(file) or {}
+  local above = lineno - 1
+  while above > 1 and (lines[above] or ""):match("^%s*$") do
+    above = above - 1
+  end
+  local code = (lines[above] or ""):gsub("%-%-.*$", "")
+  if not code:find("%f[%w_]require%s*%(?%s*$") and not code:find("%f[%w_]require%s*,%s*$") then
+    return nil
+  end
+  return #lead + #quote + 1, mod, rest:find("^%s*%.%.") ~= nil
+end
+
+---@internal
 ---The module name of `path`, nil when no require() finds it by that: another extension, or a dot in the
 ---name of a file or folder, which would be read as a separator.
 ---@param path string
@@ -140,7 +163,7 @@ function M.plan(old_path, ctx)
 
     extract = function(file, lineno, text)
       local refs = {}
-      each_require(text, function(col, written, open)
+      local function found(col, written, open)
         local mod = written:gsub("/", ".")
         if not names_it(mod) or (open and #mod <= #old_mod) then return end
         refs[#refs + 1] = {
@@ -154,7 +177,13 @@ function M.plan(old_path, ctx)
           suffix = written:sub(#old_mod + 1),
           display = string.format("%s:%d: %s", ftpath.relative(file), lineno, vim.trim(text)),
         }
-      end)
+      end
+      each_require(text, found)
+      -- asked only for a line that has the name in it
+      if text:find(needles[1], 1, true) or needles[2] and text:find(needles[2], 1, true) then
+        local col, written, open = continued(file, lineno, text)
+        if col then found(col, written, open) end
+      end
       return refs
     end,
 

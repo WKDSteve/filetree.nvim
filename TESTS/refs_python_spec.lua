@@ -315,6 +315,70 @@ check("a module is meant before a plain directory", {
   ["p/x.py"] = "from .u import f\nfrom .u.a import g",
 }, { ["p/u"] = "p/v" }, { ["p/x.py"] = "from .u import f\nfrom .v.a import g" })
 
+-- ── Uses of an imported module ────────────────────────────────────────────────
+
+local UTIL = { ["pkg/util/shared.py"] = "", ["pkg/util/other.py"] = "", ["utils.py"] = "" }
+local function used(title, code, moves, want)
+  check("uses, " .. title, files(UTIL, { ["x.py"] = code }), moves, { ["x.py"] = want })
+end
+local SHARED = { ["pkg/util/shared.py"] = "pkg/util/common.py" }
+used(
+  "by the path",
+  "import pkg.util.shared\npkg.util.shared.greet(pkg.util.shared.X)\nf(pkg.util.shared)",
+  SHARED,
+  "import pkg.util.common\npkg.util.common.greet(pkg.util.common.X)\nf(pkg.util.common)"
+)
+used(
+  "by the name",
+  "import os, utils\nutils.f()\nx = [utils, os]\nreturn utils",
+  { ["utils.py"] = "helpers.py" },
+  "import os, helpers\nhelpers.f()\nx = [helpers, os]\nreturn helpers"
+)
+used(
+  "into a package",
+  "import utils\nutils.f()",
+  { ["utils.py"] = "pkg/utils.py" },
+  "import pkg.utils\npkg.utils.f()"
+)
+used(
+  "in the line of the import",
+  "import utils; utils.f()",
+  { ["utils.py"] = "helpers.py" },
+  "import helpers; helpers.f()"
+)
+used(
+  "with a name of its own",
+  "import utils as u\nu.f(utils.g)",
+  { ["utils.py"] = "helpers.py" },
+  "import helpers as u\nu.f(utils.g)"
+)
+used(
+  "not imported",
+  "utils.f()\nfrom a import utils",
+  { ["utils.py"] = "helpers.py" },
+  "utils.f()\nfrom a import utils"
+)
+local text =
+  'import utils\n"""The utils of it."""\nf(utils=1)\na.utils.f()\nmyutils.f()\nutils2.f()\nself.utils = 1'
+used(
+  "something else",
+  text,
+  { ["utils.py"] = "helpers.py" },
+  (text:gsub("^import utils", "import helpers"))
+)
+used(
+  "of a neighbour",
+  "import pkg.util.other\npkg.util.other.f()\npkg.util.shared.f()",
+  SHARED,
+  "import pkg.util.other\npkg.util.other.f()\npkg.util.shared.f()"
+)
+used(
+  "below a renamed folder",
+  "import pkg.util.shared\npkg.util.shared.f()\npkg.f()",
+  { ["pkg/util"] = "pkg/tools" },
+  "import pkg.tools.shared\npkg.tools.shared.f()\npkg.f()"
+)
+
 -- ── A moved file's own imports ────────────────────────────────────────────────
 
 local OWN = {

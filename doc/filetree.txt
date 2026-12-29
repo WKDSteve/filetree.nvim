@@ -1056,7 +1056,8 @@ Providers (opt out per language):
   lua       require("a.b") / require "a.b", incl. the submodule cascade
             when a directory moves                               (default on)
   python    import a.b, from a.b import x, relative from .x, and a module
-            named behind import: from . import mod               (default on)
+            named behind import: from . import mod; after import a.b
+            also its uses, a.b.f()                               (default on)
   ts_js     import/export … from, dynamic import(), CJS require(), relative
             specifiers plus tsconfig `paths` aliases            (default OFF —
             tsserver does this better via willRenameFiles when it is running)

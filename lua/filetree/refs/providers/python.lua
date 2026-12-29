@@ -5,7 +5,8 @@
 --- `from a.b import x`), relative ones (`from .sibling import x`,
 --- `from ..pkg.mod import x`) and a module that is imported by its name from
 --- its package (`from . import mod`, `from pkg import mod`), also in a list
---- over several lines.
+--- over several lines. After `import a.b.c` the code goes on saying
+--- `a.b.c.f()`: those uses follow in the same file.
 ---
 --- Absolute module names start at the nearest project root, or below it at a
 --- `src/` or a directory with a `pyproject.toml`/`setup.py`. Relative imports
@@ -41,7 +42,7 @@ end
 ---@internal
 ---Walk the modules of an `import a.b, c as d` line.
 ---@param text string
----@param fn fun(col: integer, mod: string)
+---@param fn fun(col: integer, mod: string, plain: boolean)  `plain`: without an `as`
 local function each_import(text, fn)
   local _, _, prefix, list = text:find("^(%s*import%s+)([^#;]+)")
   if not prefix then return end
@@ -49,9 +50,30 @@ local function each_import(text, fn)
   while pos <= #list do
     local comma = list:find(",", pos, true)
     local chunk_end = (comma or #list + 1) - 1
-    local lead, mod = list:sub(pos, chunk_end):match("^(%s*)([%.%w_\128-\255]+)")
-    if mod then fn(#prefix + pos + #lead, mod) end
+    local lead, mod, rest = list:sub(pos, chunk_end):match("^(%s*)([%.%w_\128-\255]+)(.*)$")
+    if mod then fn(#prefix + pos + #lead, mod, rest:match("^%s+as%s") == nil) end
     pos = chunk_end + 2
+  end
+end
+
+---@internal
+---Walk the places where code uses the module it imported as `name`: "name.x" anywhere, and the bare name
+---where it can only be a value ("reload(name)"). In running text a bare name is a word like any other.
+---@param text string
+---@param from integer  column to start at
+---@param name string
+---@param fn fun(col: integer)
+local function each_use(text, from, name, fn)
+  local word = "%f[%w_\128-\255]" .. vim.pesc(name) .. "%f[^%w_\128-\255]"
+  local s, e = text:find(word, from)
+  while s do
+    local before, after = text:sub(1, s - 1), text:sub(e + 1)
+    if not before:match("%.%s*$") then
+      local value = (before:match("[%(%[{,=:]%s*$") or before:match("%f[%w_]return%s+$"))
+        and (after:match("^%s*[%)%]},]") or after:match("^%s*$") or after:match("^%s*#"))
+      if after:match("^%.[%a_\128-\255]") or value then fn(s) end
+    end
+    s, e = text:find(word, e + 1)
   end
 end
 
@@ -126,15 +148,43 @@ function M.plan(old_path, ctx)
     return code:find(word) ~= nil and not code:find("[^%w_,%s()\\\128-\255]")
   end
 
-  local read_file, read_lines ---@type string|nil, string[]
+  local read_file, read_lines, read_names ---@type string|nil, string[], { name: string, start: FiletreePythonStart }[]|nil
   ---The lines of the file that is searched right now, read once.
   ---@param file string
   ---@return string[]
   local function lines_of(file)
     if read_file ~= file then
       read_file, read_lines = file, require("filetree.refs.scan").lines_of(file) or {}
+      read_names = nil
     end
     return read_lines
+  end
+
+  ---The names a file uses the module or package by: those of its plain imports, as far as `old_path`.
+  ---@param file string
+  ---@return { name: string, start: FiletreePythonStart }[]
+  local function names_in(file)
+    local lines = lines_of(file)
+    if read_names then return read_names end
+    local found, seen = {}, {}
+    for _, line in ipairs(lines) do
+      if line:find(last, 1, true) and line:match("^%s*import%s") then
+        each_import(line, function(_, mod, plain)
+          if not plain then return end
+          each_reading(mod, file, function(path, start)
+            if not points_at(path) then return false end
+            local name = names.below(start.dir, stem)
+            if name and not seen[name] then
+              seen[name] = true
+              found[#found + 1] = { name = name, start = start }
+            end
+            return true
+          end)
+        end)
+      end
+    end
+    read_names = found
+    return found
   end
 
   return {
@@ -200,6 +250,18 @@ function M.plan(old_path, ctx)
               end)
             end
           end
+        end
+      end
+
+      -- what the imported module is used for; an import line only behind a ";"
+      if text:find(word) then
+        local from = 1
+        if text:match("^%s*import%s") then from = (text:find(";", 1, true) or #text) + 1 end
+        if text:match("^%s*from%s") then from = #text + 1 end
+        for _, used in ipairs(from <= #text and names_in(file) or {}) do
+          each_use(text, from, used.name, function(col)
+            add(col, used.name, { start = used.start, resolved = stem })
+          end)
         end
       end
 
