@@ -25,6 +25,7 @@ require("filetree").setup({
     position = "left",        -- "left" | "right" | "top" | "bottom" | "float" | "current"
     width = 32,               -- of a side tree
     height = 15,              -- of a tree at the top or bottom
+    border = nil,             -- of a floating tree (see below)
     hijack_netrw = true,      -- a folder opened as a buffer (nvim <dir>, :edit <dir>) shows the tree there
     group_empty_dirs = true,  -- a chain of folders holding one folder each is one line: a/b/c/
     icons = true,             -- file and folder icons; drawn only with a Nerd Font declared
@@ -48,6 +49,13 @@ require("filetree").setup({
   },
 })
 ```
+
+`native.border` is the border of a floating tree (`position = "float"`): a style
+name (`"none"`, `"single"`, `"double"`, `"rounded"`, `"solid"`, `"shadow"`, and
+`"bold"` where Neovim knows it) or a list of 1, 2, 4 or 8 border pieces, see
+`:help nvim_open_win()`. `"none"` also drops the title. Anything else is reported
+and counts as unset. Unset, the border is rounded until `'winborder'` (Neovim
+0.11) is set, then it is that one. A border of your own wins over `'winborder'`.
 
 ### How it is built
 
