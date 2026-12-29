@@ -794,8 +794,12 @@ outgoing links get the same treatment, while the original file — never
 touched by a copy — is guaranteed untouched by this either.
 
 **Off by default** (`refs.outgoing_links.enabled = false`), same opt-in
-posture as cascade-delete-assets above. Markdown-only today (the only
-provider with a `retarget_link` implementation); `[[wiki]]`-style links are
+posture as cascade-delete-assets above. It covers markdown links and, with
+`providers.ts_js` on, the relative imports of a moved script or of every
+script in a moved folder: `./y` becomes `../src/y`, imports between the files
+of the folder stay, and an import that already fits the new place is left
+alone (also when a language server took care of the move, see
+`refs.prefer_lsp`). `[[wiki]]`-style links are
 not rewritten by it even with `wiki_links = true` — no wikilink-specific
 retarget logic exists yet, so a `[[wiki]]` outgoing link is left as-is
 rather than risk a wrong rewrite.
@@ -812,7 +816,8 @@ rather than risk a wrong rewrite.
 
 `ts_js` is opt-in: `tsserver` implements `willRenameFiles` and does a
 better job when it is running, so the textual provider is there for
-projects without it.
+projects without it. The imports *inside* a moved script need
+`outgoing_links.enabled` as well, see above.
 
 `plaintext` is opt-in **and experimental** (`refs.experimental.plaintext`,
 so it is clear it is new and its config shape may still move). A bare token
@@ -871,7 +876,8 @@ require("filetree").setup({
       -- roots      = { "assets" }  -- override the default asset-folder name(s)
       -- extensions = { "png", … }  -- override the default extension allowlist
     },
-    -- Rewrite a moved/renamed/copied file's OWN outgoing links. Opt-in,
+    -- Rewrite a moved/renamed/copied file's OWN outgoing links (markdown,
+    -- and the relative imports of a script with `ts_js` on). Opt-in,
     -- independent of everything above.
     outgoing_links = {
       enabled  = false,

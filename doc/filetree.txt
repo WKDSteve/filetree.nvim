@@ -1060,6 +1060,11 @@ Providers (opt out per language):
             specifiers plus tsconfig `paths` aliases            (default OFF —
             tsserver does this better via willRenameFiles when it is running)
 
+What a moved file itself links to or imports is a switch of its own, off by
+default: `refs.outgoing_links = { enabled = true }`. It keeps the targets of
+the markdown links and, with `ts_js` on, of the relative imports in a moved
+file or folder.
+
 A markdown file can link to any file type, so the markdown provider runs for
 every move: renaming foo.lua fixes the docs that link to it too.
 

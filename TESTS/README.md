@@ -69,6 +69,7 @@ Everything CI runs, plus the manual pass it cannot.
 | [`copy_tree_spec.lua`](copy_tree_spec.lua) | unit: copying a folder (`util/copy_tree`): into itself, and where it may not |
 | [`rename_batch_spec.lua`](rename_batch_spec.lua) | unit: the batch rename: what is typed into its buffer is what happens on disk |
 | [`refs_moved_file_spec.lua`](refs_moved_file_spec.lua) | unit: a reference in a file that is moved in the same step as its target |
+| [`refs_own_imports_spec.lua`](refs_own_imports_spec.lua) | unit: the relative imports of a moved script or folder keep their targets |
 | [`refs_apply_bytes_spec.lua`](refs_apply_bytes_spec.lua) | unit: rewriting a reference changes the reference and no other byte (CRLF, BOM, last line) |
 | [`search_slow_root_spec.lua`](search_slow_root_spec.lua) | unit: find files, find directory, grep without a node and `:Filetree references` wait for the project root of a slow folder instead of searching the stand-in; in a fast folder nothing waits; search backends are stand-ins |
 | [`refs_slow_root_spec.lua`](refs_slow_root_spec.lua) | unit: `d`, the cascade of linked assets and `refs unused` wait for the project root of a slow folder and delete nothing while it is unknown; the slowness is a gate in front of `uv.fs_scandir`, trash programs are stand-ins |

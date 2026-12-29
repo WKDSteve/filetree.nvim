@@ -70,19 +70,26 @@ end
 ---batch — e.g. a folder moved together with an asset it links to. Remap it
 ---to its own new location too, rather than only re-anchoring the link from
 ---the referrer's new position.
----@param resolved_old string
+---@param link FiletreeOutgoingLink
 ---@param flat table<string, string>
 ---@param dirs { old: string, new: string }[]
----@return string
-local function remap_if_also_moved(resolved_old, flat, dirs)
-  local hit = flat[pathutil.key(resolved_old)]
-  if hit then return hit end
+---@return string path, boolean moved
+local function remap_if_also_moved(link, flat, dirs)
+  local resolved_old = link.resolved
+  -- an import without an extension: the first file it may stand for
+  for _, path in ipairs(next(flat) and link.candidates or { resolved_old }) do
+    local hit = flat[pathutil.key(path)]
+    if hit then return hit, true end
+  end
   for _, d in ipairs(dirs) do
-    if pathutil.under(resolved_old, d.old) then
-      return pathutil.remap_under(resolved_old, d.old, d.new)
+    if
+      pathutil.under(resolved_old, d.old)
+      and not (link.beside and pathutil.same(resolved_old, d.old))
+    then
+      return pathutil.remap_under(resolved_old, d.old, d.new), true
     end
   end
-  return resolved_old
+  return resolved_old, false
 end
 
 ---@internal
@@ -156,13 +163,21 @@ end
 local function process_one(pr, opts, flat, dirs, retargetable, out)
   local ok, err = pcall(function()
     local file_root = opts.root or outgoing.resolve_root(pr.new)
-    outgoing.scan(pr.new, { root = file_root, base = pr.old, env = opts.env }, function(links)
+    outgoing.scan(pr.new, {
+      root = file_root,
+      base = pr.old,
+      env = opts.env,
+      imports = true,
+    }, function(links)
       for _, link in ipairs(links) do
         local provider = retargetable[link.provider]
         if provider then
-          local final_abs = remap_if_also_moved(link.resolved, flat, dirs)
-          local rok, new_target =
-            pcall(provider.retarget_link, link, final_abs, { root = file_root, env = opts.env })
+          local final_abs, target_moved = remap_if_also_moved(link, flat, dirs)
+          local rok, new_target = pcall(provider.retarget_link, link, final_abs, {
+            root = file_root,
+            env = opts.env,
+            target_moved = target_moved,
+          })
           if
             rok
             and type(new_target) == "string"
@@ -192,9 +207,8 @@ end
 
 ---Outgoing-link edit records for every file in `moves`, after its own move —
 ---each already resolved and retargeted. Providers without a `retarget_link`
----(every code provider today — see `filetree.refs.outgoing`'s own doc
----comment for why) contribute nothing here, same as they contribute nothing
----to `filetree.refs.outgoing` itself.
+---contribute nothing here, and neither does one whose language a server has
+---just taken care of (`opts.lsp_handled`, see `refs.prefer_lsp`).
 ---
 ---Always asynchronous (even a small batch is handed to `cb` via one
 ---`vim.schedule`, matching `refs/scan.lua`'s own small-case convention) — a
@@ -204,7 +218,7 @@ end
 ---shape as `refs/scan.lua`'s ripgrep-free fallback walk, so this never
 ---freezes the editor for the whole batch.
 ---@param moves table<string, string>  old path -> new path (already landed on disk)
----@param opts { op: "rename"|"move"|"copy", root?: string, cfg: FiletreeRefsConfig }
+---@param opts { op: "rename"|"move"|"copy", root?: string, cfg: FiletreeRefsConfig, lsp_handled?: boolean }
 ---@param cb fun(edits: FiletreeRef[])
 function M.collect(moves, opts, cb)
   cb = cb or function() end
@@ -221,7 +235,8 @@ function M.collect(moves, opts, cb)
   ---@type table<string, FiletreeRefProvider>
   local retargetable = {}
   for _, p in ipairs(registry.enabled(cfg)) do
-    if type(p.retarget_link) == "function" then retargetable[p.name] = p end
+    local by_server = opts.lsp_handled and cfg.prefer_lsp and not p.lsp_exempt
+    if type(p.retarget_link) == "function" and not by_server then retargetable[p.name] = p end
   end
   -- Scheduled, not called inline: every other exit from this function calls
   -- `cb` from inside a `vim.schedule` (see below), and a caller (handle_result)

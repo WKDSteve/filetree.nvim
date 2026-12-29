@@ -35,6 +35,8 @@ M.name = "ts_js"
 ---Files that can hold JS/TS imports.
 local EXTENSIONS = { "ts", "tsx", "js", "jsx", "mjs", "cjs", "mts", "cts" }
 
+M.extensions = EXTENSIONS
+
 ---Extension candidates tried when resolving an extensionless specifier.
 local RESOLVE_EXTS = { ".ts", ".tsx", ".d.ts", ".js", ".jsx", ".mjs", ".cjs", ".mts", ".cts" }
 
@@ -261,6 +263,106 @@ local function resolves_to(resolved, wanted, is_dir)
   local base = strip_ext(resolved)
   if base ~= resolved then return try(base) end
   return nil
+end
+
+-- ── A moved file's own imports ────────────────────────────────────────────────
+
+---@internal
+---@param path string
+---@return boolean
+local function on_disk(path)
+  return vim.uv.fs_stat(path) ~= nil
+end
+
+---@internal
+---The files a path without an extension may stand for, `./x.js` for `x.ts` included.
+---@param path string
+---@return string[]
+local function files_of(path)
+  local out = { path }
+  local function add(base)
+    for _, ext in ipairs(RESOLVE_EXTS) do
+      out[#out + 1] = base .. ext
+      out[#out + 1] = base .. "/index" .. ext
+    end
+  end
+  add(path)
+  local stem = strip_ext(path)
+  if stem ~= path then add(stem) end
+  return out
+end
+
+---@internal
+---@param path string
+---@return boolean
+local function leads_somewhere(path)
+  for _, file in ipairs(files_of(path)) do
+    if on_disk(file) then return true end
+  end
+  return false
+end
+
+---@internal
+---Whether a specifier can only mean a directory: ".", "..", "../", "./x/".
+---@param spec string
+---@return boolean
+local function means_directory(spec)
+  return ("/" .. spec):match("/%.?%.?$") ~= nil
+end
+
+---Walk the relative imports in one line of a file that was at `from_file` when they were written.
+---Packages and aliases do not depend on where the file is.
+---@param text string
+---@param from_file string
+---@param fn fun(col: integer, target: string, found: FiletreeRefOwnImport)
+function M.each_own_import(text, from_file, fn)
+  each_specifier(text, function(col, spec)
+    -- a backslash starts an escape
+    if not (spec .. "/"):match("^%.%.?/") or spec:find("\\", 1, true) then return end
+    local resolved = pathutil.abs(ftpath.parent(from_file) .. "/" .. spec)
+    local beside = false
+    if not means_directory(spec) then
+      for _, ext in ipairs(RESOLVE_EXTS) do
+        beside = beside or on_disk(resolved .. ext)
+      end
+    end
+    fn(col, spec, { resolved = resolved, candidates = files_of(resolved), beside = beside })
+  end)
+end
+
+---The import `link` of a moved file, written for where the file is now.
+---@param link FiletreeOutgoingLink
+---@param dest string  where its target is now
+---@param ctx { target_moved?: boolean }
+---@return string|nil  nil: it stays
+function M.retarget_link(link, dest, ctx)
+  local spec, dir = link.target, ftpath.parent(link.file)
+  local now = pathutil.abs(dir .. "/" .. spec)
+  if resolves_to(now, dest, false) then return nil end
+  -- A language server was faster, or the target came along another way: the import fits where it is.
+  if not ctx.target_moved and not leads_somewhere(dest) and leads_somewhere(now) then return nil end
+
+  -- `dest` is the path as it is written, or a file on disk when the target was moved, too
+  if ctx.target_moved and not pathutil.same(dest, link.resolved) then
+    local ext = spec:match("(%.[cm]?[tj]sx?)$")
+    if ext then
+      dest = strip_ext(dest) .. ext
+    elseif strip_ext(dest) ~= dest then
+      dest = strip_ext(dest)
+      if not spec:match("/index$") then dest = dest:gsub("/index$", "") end
+    end
+  end
+
+  local rel = pathutil.relative(dest, dir)
+  if rel:sub(1, 1) == "/" or rel:match("^%a:") then return nil end -- another drive
+  if not means_directory(spec) and ("/" .. rel):match("/%.%.?$") then
+    -- "." and ".." only mean a directory, "../foo" can be foo.ts beside it
+    rel = (rel .. "/../" .. ftpath.basename(dest)):gsub("^%./", "")
+  end
+  if rel ~= "." and rel ~= ".." and rel:sub(1, 3) ~= "../" then rel = "./" .. rel end
+  if spec:sub(-1) == "/" then rel = rel .. "/" end
+  if rel:find("[\\\"'`]") then return nil end
+  return rel
 end
 
 ---@param old_path string

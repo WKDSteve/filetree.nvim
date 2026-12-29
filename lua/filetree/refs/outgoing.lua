@@ -88,16 +88,19 @@ end
 ---@internal
 ---Registered, enabled providers that can walk their own outgoing link
 ---targets. Deliberately reads `each_link_target` presence rather than a
----fixed name list: only `markdown` implements it today (a code
----provider — lua/python/ts_js — never will: their outgoing "references" are
----require()/import statements pointing at code, not at binary assets), but a future provider opts in the
----same way `plan`/`delete_target` already work.
+---fixed name list, so a future provider opts in the same way
+---`plan`/`delete_target` already work. The imports of a code provider
+---(`each_own_import`) only count when they are asked for: the callers that
+---look for assets to delete must not take an imported file for one.
 ---@param cfg FiletreeRefsConfig
+---@param imports? boolean
 ---@return FiletreeRefProvider[]
-local function providers_for(cfg)
+local function providers_for(cfg, imports)
   local out = {}
   for _, p in ipairs(registry.enabled(cfg)) do
-    if type(p.each_link_target) == "function" then out[#out + 1] = p end
+    if type(p.each_link_target) == "function" or (imports and p.each_own_import) then
+      out[#out + 1] = p
+    end
   end
   return out
 end
@@ -110,7 +113,8 @@ end
 ---classifier (assets-folder + extension allowlist) and the incoming-safety
 ---recheck land on top of this and genuinely need to be async.
 ---@param path string
----@param opts? { root?: string, base?: string, env?: FiletreeRefEnvRoots }
+---@param opts? { root?: string, base?: string, env?: FiletreeRefEnvRoots, imports?: boolean }
+---  `imports`: the relative imports of code files, too.
 ---  `base` (default `path`): resolve a relative target against THIS file
 ---  instead of `path` — needed by `filetree.refs.own_links`, which scans a
 ---  file at its NEW location but whose relative link text was written when
@@ -122,7 +126,7 @@ function M.scan(path, opts, cb)
   local cfg = require("filetree.refs").config()
   local ext = extension_of(path)
   local providers = {}
-  for _, p in ipairs(providers_for(cfg)) do
+  for _, p in ipairs(providers_for(cfg, opts.imports)) do
     if provider_handles_extension(p, ext) then providers[#providers + 1] = p end
   end
 
@@ -138,16 +142,35 @@ function M.scan(path, opts, cb)
 
   for _, provider in ipairs(providers) do
     for lineno, text in ipairs(lines) do
+      ---@param col integer
+      ---@param target string
+      ---@param found FiletreeRefOwnImport
+      local function add_import(col, target, found)
+        out[#out + 1] = {
+          file = path,
+          line = lineno,
+          col = col,
+          text = text,
+          target = target,
+          resolved = found.resolved,
+          candidates = found.candidates,
+          beside = found.beside,
+          exists = vim.uv.fs_stat(found.resolved) ~= nil,
+          provider = provider.name,
+          kind = "import",
+          display = string.format("%s:%d: %s", ftpath.relative(path), lineno, vim.trim(text)),
+        }
+      end
       -- Guarded the same way `refs/init.lua`'s `M.prefetch` guards
       -- `provider.plan`: one bad line (or a future provider's edge case)
       -- must not abort the whole classification — the caller (`refs.assets`,
       -- and through it the delete confirm dialog) would otherwise never get
       -- its callback invoked at all.
-      local ok, err = pcall(
-        provider.each_link_target,
-        text,
-        cfg,
-        function(col, target, decoded, kind)
+      local ok, err
+      if not provider.each_link_target then
+        ok, err = pcall(provider.each_own_import, text, base, add_import)
+      else
+        ok, err = pcall(provider.each_link_target, text, cfg, function(col, target, decoded, kind)
           local resolved, exists, style = resolve_one(decoded, base, root, opts.env)
           out[#out + 1] = {
             file = path,
@@ -162,8 +185,8 @@ function M.scan(path, opts, cb)
             style = style,
             display = string.format("%s:%d: %s", ftpath.relative(resolved), lineno, vim.trim(text)),
           }
-        end
-      )
+        end)
+      end
       if not ok then
         notify.debug(
           string.format(

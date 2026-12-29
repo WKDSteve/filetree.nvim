@@ -71,17 +71,15 @@ return {
     -- roots      = { "assets" }
     -- extensions = { "png", "jpg", "jpeg", "gif", "svg", "webp", "bmp", "ico", "mp4", "mov" }
 
-    -- No separate `providers` toggle here: the top-level `providers` table
-    -- above already governs whether markdown takes part at all (it gates
-    -- both the incoming-refs and the outgoing-links path through the same
-    -- registry), and it is the only provider that implements outgoing links
-    -- today (see `filetree.refs.outgoing`). A second, independent switch
-    -- would have nothing to switch yet.
+    -- No separate `providers` toggle here: only `markdown` links to assets,
+    -- and the top-level `providers` table above already governs whether it
+    -- takes part at all.
   },
 
   -- Rewrite the OUTGOING links found INSIDE a moved/renamed/copied file's own
   -- content, so they still resolve correctly from its new location (`../x.png`
-  -- in a markdown file that just moved a directory level). The mirror of the
+  -- in a markdown file that just moved a directory level, `./x` in a script
+  -- when `providers.ts_js` is on). The mirror of the
   -- main incoming-refs pipeline above (which fixes OTHER files that point AT
   -- the moved file), hence its own on/off switch — a user may want one
   -- direction without the other, same reasoning as `outgoing_assets`. Opt-in

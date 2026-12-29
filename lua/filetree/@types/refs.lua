@@ -62,7 +62,11 @@
 ---                              are require()/import statements pointing at code, never
 ---                              at binary assets, so it has nothing to contribute here.
 ---                              Set by markdown; used by `filetree.refs.outgoing`.
----@field retarget_link? fun(link: FiletreeOutgoingLink, new_target_abs: string, ctx: { root: string, env?: FiletreeRefEnvRoots }): string|nil
+---@field each_own_import? fun(text: string, from_file: string, fn: fun(col: integer, target: string, found: FiletreeRefOwnImport))
+---                              Walk the imports in one line of code that depend on where
+---                              the file is; `from_file` is where it was when they were
+---                              written. Set by ts_js; used by `filetree.refs.own_links`.
+---@field retarget_link? fun(link: FiletreeOutgoingLink, new_target_abs: string, ctx: { root: string, env?: FiletreeRefEnvRoots, target_moved?: boolean }): string|nil
 ---                              Re-render one outgoing link (found via `each_link_target`)
 ---                              after ITS OWN containing file moved, or after `new_target_abs`
 ---                              (its resolved target) moved too — the outgoing counterpart of
@@ -70,8 +74,14 @@
 ---                              specific moved path; this re-renders a link found while
 ---                              scanning a file's own content, whatever it points at). Returns
 ---                              nil to leave the link untouched (e.g. a link kind this
----                              provider does not support retargeting for). Set by markdown;
----                              used by `filetree.refs.own_links`.
+---                              provider does not support retargeting for). Set by markdown
+---                              and ts_js; used by `filetree.refs.own_links`.
+
+---What one import of a file led to before the file moved.
+---@class FiletreeRefOwnImport
+---@field resolved   string    The path as it is written, absolute (`./x` has no extension).
+---@field candidates string[]  The files it may stand for, the path itself included.
+---@field beside     boolean   A file of that name lies beside a directory of it, and is what is meant.
 
 ---One outgoing link found while scanning a file's own content for
 ---`filetree.refs.outgoing` — see that module for how it differs from `FiletreeRef`
@@ -86,8 +96,10 @@
 ---@field resolved string   Absolute path the target resolves to (best-effort).
 ---@field exists   boolean  Whether `resolved` names a file that exists on disk right now.
 ---@field provider string   Name of the provider that produced this link ("markdown").
----@field kind     string   Provider-specific link kind ("inline"|"refdef"|"html"|"wiki").
+---@field kind     string   Provider-specific link kind ("inline"|"refdef"|"html"|"wiki"|"import").
 ---@field style?   string   How `target` was read to reach `resolved` ("env"|"fs"|"root"|"relative") — set by `filetree.refs.outgoing`, used by `retarget_link` to reproduce the same style.
+---@field candidates? string[]  Imports only: the files `resolved` may stand for.
+---@field beside?  boolean  Imports only, see `FiletreeRefOwnImport`.
 ---@field display  string   Picker/quickfix display text.
 
 ---One outgoing link, classified for the cascade-delete-assets concept

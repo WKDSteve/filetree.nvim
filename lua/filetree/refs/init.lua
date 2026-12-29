@@ -617,6 +617,7 @@ function M.handle_result(result, moves, opts, done)
     op = op,
     root = opts.root,
     cfg = _cfg,
+    lsp_handled = opts.lsp_handled,
   }, continue_with_own_edits)
   if not ok then
     notify.debug("own_links.collect failed: " .. tostring(err))
