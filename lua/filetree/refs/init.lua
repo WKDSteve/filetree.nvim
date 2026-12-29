@@ -428,7 +428,7 @@ end
 ---@internal
 ---One entry per place: a file and the folder it lies in, both renamed, each name the same link, and
 ---only the more specific one knows where the file is now. `own` (edits of `own_links`) gives way to
----`refs` in the same place.
+---`refs` in the same place, also when that one covers more of the line.
 ---@param refs FiletreeRef[]
 ---@param own FiletreeRef[]?
 ---@return FiletreeRef[]
@@ -447,8 +447,20 @@ local function one_per_place(refs, own)
   for _, ref in ipairs(refs) do
     add(ref, true)
   end
+  local covered = {} ---@type table<string, integer[][]>
+  for _, ref in ipairs(own and #own > 0 and refs or {}) do
+    if (ref.col or 0) > 0 then
+      local line = ("%s\0%d"):format(ref.file, ref.line)
+      covered[line] = covered[line] or {}
+      table.insert(covered[line], { ref.col, ref.col + #ref.target - 1 })
+    end
+  end
   for _, ref in ipairs(own or {}) do
-    add(ref, false)
+    local inside = false
+    for _, range in ipairs(covered[("%s\0%d"):format(ref.file, ref.line)] or {}) do
+      inside = inside or (ref.col >= range[1] and ref.col <= range[2])
+    end
+    if not inside then add(ref, false) end
   end
   return out
 end
@@ -489,12 +501,24 @@ function M.resolve(result, moves, opts)
       -- before `retarget`: a relative target is counted from the file it stands in
       ref.file = file_after(ref.file, moved, moves)
       local ok, target = pcall(plan.retarget, ref, new_path)
-      if ok and type(target) == "string" and target ~= "" and target ~= ref.target then
+      -- a name that goes to another package may keep its spelling
+      local changes = target ~= ref.target or ref.leaves ~= nil
+      if ok and type(target) == "string" and target ~= "" and changes then
         ref.new_target = target
         out[#out + 1] = ref
       elseif not ok or target == nil then
         unresolved = unresolved + 1
       end
+    end
+  end
+
+  for _, provider in ipairs(registry.enabled(_cfg)) do
+    if provider.settle and #out > 0 then
+      local mine, rest = {}, {}
+      for _, ref in ipairs(out) do
+        table.insert(ref.provider == provider.name and mine or rest, ref)
+      end
+      out = vim.list_extend(rest, provider.settle(mine))
     end
   end
 

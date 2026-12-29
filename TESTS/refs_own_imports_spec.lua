@@ -2,65 +2,13 @@
 --
 --   nvim --clean --headless -u NONE -l TESTS/refs_own_imports_spec.lua
 
-local t =
-  dofile(vim.fn.fnamemodify(debug.getinfo(1, "S").source:sub(2), ":p:h") .. "/fake_tree.lua")
-local refs = require("filetree.refs")
--- no ripgrep and no git: the walk finds the same files without starting a program
-local real_executable = vim.fn.executable
-vim.fn.executable = function(name)
-  if name == "rg" or name == "git" then return 0 end
-  return real_executable(name)
-end
+local p =
+  dofile(vim.fn.fnamemodify(debug.getinfo(1, "S").source:sub(2), ":p:h") .. "/refs_project.lua")
+local t, refs, project, move, cat = p.t, p.refs, p.project, p.move, p.cat
 
 ---@param own boolean|nil
 local function setup(own)
-  refs.setup({
-    on_move = "auto",
-    providers = { ts_js = true },
-    scan = { root = "cwd" },
-    outgoing_links = { enabled = own ~= false },
-  })
-end
-
----A fresh project with `files` as the working directory.
----@param files table<string, string>
-local function project(files)
-  vim.cmd.cd(vim.fn.fnameescape(t.work))
-  vim.fn.delete(t.path("p"), "rf")
-  for rel, text in pairs(files) do
-    t.put("p/" .. rel, vim.split(text, "\n"))
-  end
-  vim.cmd.cd(vim.fn.fnameescape(t.path("p")))
-end
-
----Move every `old` to its `new`, references included.
----@param pairs_ table<string, string>
----@param opts table|nil
-local function move(pairs_, opts)
-  local moves, old = {}, {}
-  for from, to in pairs(pairs_) do
-    moves[t.path("p/" .. from)] = t.path("p/" .. to)
-    old[#old + 1] = t.path("p/" .. from)
-  end
-  local handle = refs.prefetch(old, { op = "move" })
-  for from, to in pairs(moves) do
-    vim.fn.mkdir(vim.fs.dirname(to), "p")
-    assert(vim.uv.fs_rename(from, to))
-  end
-  local done = false
-  refs.handle_move(handle, moves, vim.tbl_extend("force", { op = "move" }, opts or {}), function()
-    done = true
-  end)
-  assert(
-    vim.wait(10000, function()
-      return done
-    end, 5),
-    "the move did not end"
-  )
-end
-
-local function cat(rel)
-  return (t.cat("p/" .. rel):gsub("|", "\n"))
+  p.setup({ providers = { ts_js = true }, outgoing_links = { enabled = own ~= false } })
 end
 
 ---The specifier of src/x.ts after it was moved to `new`.
@@ -142,7 +90,24 @@ t.eq("an import through the name of its own folder", cat("knobs/a.ts"), 'import 
 
 project({ ["ui/a.ts"] = 'import u from "../ui"', ["ui.ts"] = "" })
 move({ ["ui"] = "sub/knobs" })
-t.eq("a file beside the folder has its name", cat("sub/knobs/a.ts"), 'import u from "../../ui"')
+t.eq(
+  "a file beside the folder has its name, inside of it",
+  cat("sub/knobs/a.ts"),
+  'import u from "../../ui"'
+)
+
+for old, new in pairs({ ["ui"] = "knobs", ["ui/index.ts"] = "ui/main.ts" }) do
+  project({ ["x.ts"] = 'import u from "./ui"', ["ui/index.ts"] = "", ["ui.ts"] = "" })
+  move({ [old] = new })
+  t.eq("... and outside: " .. old, cat("x.ts"), 'import u from "./ui"')
+  project({ ["x.ts"] = 'import u from "./ui"', ["ui/index.ts"] = "" })
+  move({ [old] = new })
+  t.eq(
+    "without that file: " .. old,
+    cat("x.ts"),
+    ('import u from "./%s"'):format((new:gsub("%.ts$", "")))
+  )
+end
 
 project({
   ["src/a.ts"] = 'import b from "./b"\nimport c from "./c.js"\nimport d from "./d"',
@@ -192,6 +157,5 @@ refs.outgoing(t.path("p/src/x.ts"), {}, function(found)
 end)
 t.eq("an import is no link to an asset that goes with the file", #links, 0)
 
-vim.fn.executable = real_executable
-vim.cmd.cd("/")
+p.done()
 t.finish("refs_own_imports_spec")

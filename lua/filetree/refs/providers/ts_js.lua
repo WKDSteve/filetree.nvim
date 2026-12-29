@@ -303,6 +303,17 @@ local function leads_somewhere(path)
 end
 
 ---@internal
+---Whether a script beside a directory has its name: "./foo" is foo.ts before foo/index.ts.
+---@param dir string
+---@return boolean
+local function has_file_beside(dir)
+  for _, ext in ipairs(RESOLVE_EXTS) do
+    if on_disk(dir .. ext) then return true end
+  end
+  return false
+end
+
+---@internal
 ---Whether a specifier can only mean a directory: ".", "..", "../", "./x/".
 ---@param spec string
 ---@return boolean
@@ -320,12 +331,7 @@ function M.each_own_import(text, from_file, fn)
     -- a backslash starts an escape
     if not (spec .. "/"):match("^%.%.?/") or spec:find("\\", 1, true) then return end
     local resolved = pathutil.abs(ftpath.parent(from_file) .. "/" .. spec)
-    local beside = false
-    if not means_directory(spec) then
-      for _, ext in ipairs(RESOLVE_EXTS) do
-        beside = beside or on_disk(resolved .. ext)
-      end
-    end
+    local beside = not means_directory(spec) and has_file_beside(resolved)
     fn(col, spec, { resolved = resolved, candidates = files_of(resolved), beside = beside })
   end)
 end
@@ -381,6 +387,18 @@ function M.plan(old_path, ctx)
 
   M.reset_cache()
 
+  -- the directory a specifier may name, unless a script beside it has that name
+  local dir = ctx.is_dir and old_path or stem == "index" and ftpath.parent(old_path) or nil
+  local beside = dir ~= nil and has_file_beside(dir)
+
+  ---@param path string
+  ---@param spec string
+  ---@return string|nil
+  local function matches(path, spec)
+    if beside and pathutil.same(path, dir) and not means_directory(spec) then return nil end
+    return resolves_to(path, old_path, ctx.is_dir)
+  end
+
   return {
     needles = { needle },
     extensions = EXTENSIONS,
@@ -391,11 +409,11 @@ function M.plan(old_path, ctx)
         local kind, matched
         if spec:sub(1, 1) == "." then
           local abs = pathutil.abs(ftpath.parent(file) .. "/" .. spec)
-          matched = resolves_to(abs, old_path, ctx.is_dir)
+          matched = matches(abs, spec)
           kind = "relative"
         else
           for _, cand in ipairs(alias_candidates(spec, file)) do
-            matched = resolves_to(cand, old_path, ctx.is_dir)
+            matched = matches(cand, spec)
             if matched then break end
           end
           kind = "alias"

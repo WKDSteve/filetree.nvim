@@ -1055,15 +1055,16 @@ Providers (opt out per language):
             optionally [[wiki]] links                            (default on)
   lua       require("a.b") / require "a.b", incl. the submodule cascade
             when a directory moves                               (default on)
-  python    import a.b, from a.b import x, relative from .x      (default on)
+  python    import a.b, from a.b import x, relative from .x, and a module
+            named behind import: from . import mod               (default on)
   ts_js     import/export … from, dynamic import(), CJS require(), relative
             specifiers plus tsconfig `paths` aliases            (default OFF —
             tsserver does this better via willRenameFiles when it is running)
 
 What a moved file itself links to or imports is a switch of its own, off by
 default: `refs.outgoing_links = { enabled = true }`. It keeps the targets of
-the markdown links and, with `ts_js` on, of the relative imports in a moved
-file or folder.
+the markdown links and of the relative imports (Python, and with `ts_js` on
+TS/JS) in a moved file or folder.
 
 A markdown file can link to any file type, so the markdown provider runs for
 every move: renaming foo.lua fixes the docs that link to it too.

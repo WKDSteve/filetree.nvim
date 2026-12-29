@@ -78,8 +78,8 @@ return {
 
   -- Rewrite the OUTGOING links found INSIDE a moved/renamed/copied file's own
   -- content, so they still resolve correctly from its new location (`../x.png`
-  -- in a markdown file that just moved a directory level, `./x` in a script
-  -- when `providers.ts_js` is on). The mirror of the
+  -- in a markdown file that just moved a directory level, `from .x` in
+  -- Python, `./x` in a script when `providers.ts_js` is on). The mirror of the
   -- main incoming-refs pipeline above (which fixes OTHER files that point AT
   -- the moved file), hence its own on/off switch — a user may want one
   -- direction without the other, same reasoning as `outgoing_assets`. Opt-in

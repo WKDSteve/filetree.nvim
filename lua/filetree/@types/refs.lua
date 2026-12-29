@@ -22,6 +22,7 @@
 ---@field provider   string   Name of the provider that produced this ref.
 ---@field source     string   Absolute path this reference points at (the moved item).
 ---@field display    string   Picker/quickfix display text.
+---@field leaves     { module: string, text: string }?  Python: the name goes to another package, see `settle`.
 
 ---Everything a provider needs to know about one pending mutation.
 ---@class FiletreeRefCtx
@@ -45,6 +46,8 @@
 ---@field lsp_exempt? boolean  This provider's language never gets a `willRenameFiles`
 ---                            rewrite from a server, so `refs.prefer_lsp` must not skip
 ---                            it. Set by the markdown and lua providers.
+---@field settle? fun(refs: FiletreeRef[]): FiletreeRef[]  Put edits together that can only be
+---                              made as one, once every `retarget` is done. Set by python.
 ---@field delete_target? string  What a reference to a *deleted* file is rewritten to, so
 ---                              the dangling link stays visible. Only providers that
 ---                              declare one take part in `refs.for_delete`.
@@ -65,8 +68,8 @@
 ---@field each_own_import? fun(text: string, from_file: string, fn: fun(col: integer, target: string, found: FiletreeRefOwnImport))
 ---                              Walk the imports in one line of code that depend on where
 ---                              the file is; `from_file` is where it was when they were
----                              written. Set by ts_js; used by `filetree.refs.own_links`.
----@field retarget_link? fun(link: FiletreeOutgoingLink, new_target_abs: string, ctx: { root: string, env?: FiletreeRefEnvRoots, target_moved?: boolean }): string|nil
+---                              written. Set by ts_js and python; used by `filetree.refs.own_links`.
+---@field retarget_link? fun(link: FiletreeOutgoingLink, new_target_abs: string, ctx: { root: string, env?: FiletreeRefEnvRoots, target_moved?: boolean, moved_to?: fun(path: string): string|nil }): string|nil
 ---                              Re-render one outgoing link (found via `each_link_target`)
 ---                              after ITS OWN containing file moved, or after `new_target_abs`
 ---                              (its resolved target) moved too — the outgoing counterpart of
@@ -74,13 +77,15 @@
 ---                              specific moved path; this re-renders a link found while
 ---                              scanning a file's own content, whatever it points at). Returns
 ---                              nil to leave the link untouched (e.g. a link kind this
----                              provider does not support retargeting for). Set by markdown
----                              and ts_js; used by `filetree.refs.own_links`.
+---                              provider does not support retargeting for). Set by markdown,
+---                              ts_js and python; used by `filetree.refs.own_links`.
 
 ---What one import of a file led to before the file moved.
 ---@class FiletreeRefOwnImport
 ---@field resolved   string    The path as it is written, absolute (`./x` has no extension).
 ---@field candidates string[]  The files it may stand for, the path itself included.
+---@field base?      string    Python: where the dots alone led to.
+---@field modules?   string[][]  Python: per imported name the paths of a module of that name.
 ---@field beside     boolean   A file of that name lies beside a directory of it, and is what is meant.
 
 ---One outgoing link found while scanning a file's own content for
@@ -98,8 +103,7 @@
 ---@field provider string   Name of the provider that produced this link ("markdown").
 ---@field kind     string   Provider-specific link kind ("inline"|"refdef"|"html"|"wiki"|"import").
 ---@field style?   string   How `target` was read to reach `resolved` ("env"|"fs"|"root"|"relative") — set by `filetree.refs.outgoing`, used by `retarget_link` to reproduce the same style.
----@field candidates? string[]  Imports only: the files `resolved` may stand for.
----@field beside?  boolean  Imports only, see `FiletreeRefOwnImport`.
+---@field import?  FiletreeRefOwnImport  Imports only: what it led to.
 ---@field display  string   Picker/quickfix display text.
 
 ---One outgoing link, classified for the cascade-delete-assets concept

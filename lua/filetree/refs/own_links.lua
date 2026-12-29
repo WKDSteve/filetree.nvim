@@ -70,21 +70,21 @@ end
 ---batch — e.g. a folder moved together with an asset it links to. Remap it
 ---to its own new location too, rather than only re-anchoring the link from
 ---the referrer's new position.
----@param link FiletreeOutgoingLink
+---@param link { resolved: string, import?: FiletreeRefOwnImport }
 ---@param flat table<string, string>
 ---@param dirs { old: string, new: string }[]
 ---@return string path, boolean moved
 local function remap_if_also_moved(link, flat, dirs)
   local resolved_old = link.resolved
   -- an import without an extension: the first file it may stand for
-  for _, path in ipairs(next(flat) and link.candidates or { resolved_old }) do
+  for _, path in ipairs(next(flat) and link.import and link.import.candidates or { resolved_old }) do
     local hit = flat[pathutil.key(path)]
     if hit then return hit, true end
   end
   for _, d in ipairs(dirs) do
     if
       pathutil.under(resolved_old, d.old)
-      and not (link.beside and pathutil.same(resolved_old, d.old))
+      and not (link.import and link.import.beside and pathutil.same(resolved_old, d.old))
     then
       return pathutil.remap_under(resolved_old, d.old, d.new), true
     end
@@ -177,6 +177,10 @@ local function process_one(pr, opts, flat, dirs, retargetable, out)
             root = file_root,
             env = opts.env,
             target_moved = target_moved,
+            moved_to = function(path)
+              local new, moved = remap_if_also_moved({ resolved = path }, flat, dirs)
+              return moved and new or nil
+            end,
           })
           if
             rok

@@ -795,8 +795,9 @@ touched by a copy — is guaranteed untouched by this either.
 
 **Off by default** (`refs.outgoing_links.enabled = false`), same opt-in
 posture as cascade-delete-assets above. It covers markdown links and, with
-`providers.ts_js` on, the relative imports of a moved script or of every
-script in a moved folder: `./y` becomes `../src/y`, imports between the files
+`providers.python` (on) or `providers.ts_js` on, the relative imports of a moved script or of every
+script in a moved folder: `./y` becomes `../src/y` (in Python `from .y` becomes
+`from ..y`, or the absolute name when no package holds both), imports between the files
 of the folder stay, and an import that already fits the new place is left
 alone (also when a language server took care of the move, see
 `refs.prefer_lsp`). `[[wiki]]`-style links are
@@ -810,7 +811,7 @@ rather than risk a wrong rewrite.
 |---|---|---|
 | `markdown` | `[text](./path)`, `![img](…)`, reference definitions `[id]: …`, HTML `src=`/`href=`, optionally `[[wiki]]` links | on |
 | `lua` | `require("a.b")` / `require "a.b"`, including the submodule cascade when a directory moves | on |
-| `python` | `import a.b`, `from a.b import x`, and relative `from .x import y` | on |
+| `python` | `import a.b`, `from a.b import x`, relative `from .x import y`, and a module named behind `import` (`from . import mod`, also in a list over several lines); absolute names start at the project, or at a `src/` or `pyproject.toml` below it | on |
 | `ts_js` | `import`/`export … from`, dynamic `import()`, CJS `require()`, relative specifiers plus `tsconfig`/`jsconfig` `paths` aliases | **off** |
 | `plaintext` | a bare filesystem path written as running text — `see ../Test/Tester.md for the format` in prose, or the same in a code comment — with no link/require/import syntax around it | **off** (experimental) |
 
@@ -877,7 +878,7 @@ require("filetree").setup({
       -- extensions = { "png", … }  -- override the default extension allowlist
     },
     -- Rewrite a moved/renamed/copied file's OWN outgoing links (markdown,
-    -- and the relative imports of a script with `ts_js` on). Opt-in,
+    -- and the relative imports of Python, and of a script with `ts_js` on). Opt-in,
     -- independent of everything above.
     outgoing_links = {
       enabled  = false,
