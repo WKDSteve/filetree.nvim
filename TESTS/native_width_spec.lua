@@ -84,4 +84,17 @@ view.position = "float"
 eq("a floating tree does not", view:cycle_width(), nil)
 view.position = "left"
 
+-- the float draws our border until 'winborder' is set
+if vim.fn.exists("&winborder") == 1 then
+  local winborder, seen = vim.o.winborder, {}
+  for _, option in ipairs({ "", "double" }) do
+    vim.o.winborder = option
+    view:open("float")
+    seen[#seen + 1] = vim.api.nvim_win_get_config(view.win).border[1]
+    view:close()
+  end
+  vim.o.winborder = winborder
+  eq("the border of the float", seen, { "╭", "╔" })
+end
+
 T.finish()

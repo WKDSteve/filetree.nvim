@@ -619,3 +619,7 @@ dims those too.
 | Adapter | Key | Action |
 |---------|-----|--------|
 | neo-tree | `H` | `toggle_hidden` — shows/hides all filtered items |
+
+## Window borders
+
+The floating tree has a rounded border. It is a default: set `'winborder'` (Neovim 0.11) and the tree gets that one.

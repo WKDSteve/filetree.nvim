@@ -962,7 +962,7 @@ function View:open(position, focus)
       height = height,
       row = math.floor((vim.o.lines - height) / 2) - 1,
       col = math.floor((vim.o.columns - width) / 2),
-      border = "rounded",
+      border = require("lib.nvim.window.border")("rounded"),
       title = " " .. list.basename(self.root) .. " ",
       title_pos = "center",
     })
