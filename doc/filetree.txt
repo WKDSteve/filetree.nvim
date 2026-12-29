@@ -1090,6 +1090,7 @@ Config (one central block, not per feature): >lua
       wiki_links = false,
       scan = {
         root = "project", respect_gitignore = true,
+        -- ignore = { "vendor/", "*.min.js" },  -- never rewritten
         max_files = 5000, timeout_ms = 3000,
       },
       undo = true,
@@ -1124,8 +1125,16 @@ before the trash, the assets of a deleted document) names the `build/`,
 when no project is found (no root marker or git repository above the files):
 "no project found, searched only in <folder>".
 
+`refs.scan.ignore` names files that stay as they are: a pattern without a "/"
+counts at any depth, one with a "/" from the project root, and a folder stands
+for everything below it. A delete names them when they refer to the file, and
+what offers something for deletion counts the links in them.
+
 Commands:
   :Filetree refs undo      Revert the last reference rewrite
+  :Filetree refs moved <old> <new>
+                           Update the references of what was moved outside of
+                           the tree (a shell, `git mv`)
   :Filetree refs status    Modes, providers, ripgrep, pending undo
   :Filetree references [path]
                            Where the file is referenced (popup or picker,
@@ -3811,6 +3820,8 @@ References ~
       / --popup); a directory runs refs unused
   :Filetree refs list [path]
       List where the file under the cursor (or a path) is referenced
+  :Filetree refs moved <old> <new>
+      Update the references of a path that was moved outside of the tree
   :Filetree refs undo
       Revert the last reference rewrite
   :Filetree refs status

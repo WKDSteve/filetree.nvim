@@ -74,6 +74,7 @@ Everything CI runs, plus the manual pass it cannot.
 | [`refs_delete_code_spec.lua`](refs_delete_code_spec.lua) | unit: a delete names the code files that still refer to the file and leaves them alone |
 | [`refs_files_spec.lua`](refs_files_spec.lua) | unit: which files and buffers a rename rewrites (unsaved, locked, linked, `node_modules`), and that every other byte stays |
 | [`refs_module_names_spec.lua`](refs_module_names_spec.lua) | unit: which `require()` and import a rename rewrites, and to what: Lua modules, scripts, renamed folders |
+| [`refs_moved_outside_spec.lua`](refs_moved_outside_spec.lua) | unit: `:Filetree refs moved` after a move in a shell, and the files `refs.scan.ignore` keeps as they are |
 | [`refs_python_spec.lua`](refs_python_spec.lua) | unit: Python imports follow a renamed or moved module, and a moved file keeps its own |
 | [`refs_apply_bytes_spec.lua`](refs_apply_bytes_spec.lua) | unit: rewriting a reference changes the reference and no other byte (CRLF, BOM, last line) |
 | [`search_slow_root_spec.lua`](search_slow_root_spec.lua) | unit: find files, find directory, grep without a node and `:Filetree references` wait for the project root of a slow folder instead of searching the stand-in; in a fast folder nothing waits; search backends are stand-ins |

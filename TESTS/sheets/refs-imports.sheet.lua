@@ -95,6 +95,18 @@ return {
       note = "nothing was saved behind the user's back",
     },
 
+    -- moved by another program
+    {
+      lua = [[assert(vim.uv.fs_rename(B.path("z.ts"), B.path("src/z.ts"))) B.focus()]],
+      note = "z.ts is moved outside of the tree",
+    },
+    { keys = ":Filetree refs moved z.ts src/z.ts<CR>", note = ":Filetree refs moved" },
+    {
+      wait = [[(B.cat("lib/ui/page.ts") or ""):find('import { z } from "../../src/z"', 1, true) ~= nil]],
+      timeout = 10000,
+      note = "the import of it follows",
+    },
+
     -- delete
     { lua = [[B.focus() B.at("src/y.ts")]] },
     { input = "d", note = "d on src/y.ts" },

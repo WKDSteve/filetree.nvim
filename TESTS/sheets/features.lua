@@ -249,6 +249,7 @@ return {
     surface = {
       "command:Filetree references",
       "command:Filetree refs list",
+      "command:Filetree refs moved",
       "command:Filetree refs status",
       "command:Filetree refs undo",
       "command:Filetree refs unused",

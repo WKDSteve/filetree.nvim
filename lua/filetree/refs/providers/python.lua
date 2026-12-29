@@ -71,13 +71,14 @@ function M.plan(old_path, ctx)
   if last == "" or pathutil.same(stem, root) then return nil end
 
   -- Asked once, while the path is still there: `retarget` runs after the move.
-  local is_package = names.is_package(stem)
+  local place = ctx.now_at and names.stem(pathutil.abs(ctx.now_at)) or stem
+  local is_package = names.is_package(place)
   local file_beside = names.is_file(stem)
   -- A directory without Python in it is not what is imported: "import json" has nothing to do with a renamed
   -- json/ full of data. A module comes before a plain directory of its name, a package before the module.
   local importable
   if ctx.is_dir then
-    importable = is_package or (not file_beside and names.holds_modules(stem))
+    importable = is_package or (not file_beside and names.holds_modules(place))
   else
     importable = not is_package or old_path:match("/__init__%.pyi?$") ~= nil
   end

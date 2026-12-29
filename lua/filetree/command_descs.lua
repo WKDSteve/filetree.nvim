@@ -87,6 +87,7 @@ return {
   ["quickpick cwd"] = "Number the tree's entries with the tree rooted at the cwd",
   ["references"] = "List where the file under the cursor (or a path) is referenced; a directory runs refs unused",
   ["refs list"] = "List where the file under the cursor (or a path) is referenced",
+  ["refs moved"] = "Update the references of a path that was moved outside of the tree: <old> <new>",
   ["refs status"] = "Show engine state: modes, providers, ripgrep, pending undo",
   ["refs undo"] = "Revert the last reference rewrite",
   ["refs unused"] = "List unreferenced asset files under a dir (--all: any file); pick to trash",

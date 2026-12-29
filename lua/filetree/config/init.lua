@@ -437,6 +437,16 @@ local function normalize_values(cfg, out_issues)
   if type(refs) == "table" and type(refs.scan) == "table" then
     degrade_number(refs.scan, "max_files", "refs.scan.max_files", 5000, 1, out_issues)
     degrade_number(refs.scan, "timeout_ms", "refs.scan.timeout_ms", 3000, 1, out_issues)
+    local ignore = refs.scan.ignore
+    local strings = type(ignore) == "table" and vim.islist(ignore)
+    for _, pattern in ipairs(strings and ignore or {}) do
+      strings = strings and type(pattern) == "string" and pattern ~= ""
+    end
+    if ignore ~= nil and not strings then
+      out_issues[#out_issues + 1] =
+        "option 'refs.scan.ignore' must be a list of glob patterns -- ignoring it"
+      refs.scan.ignore = nil
+    end
   end
 end
 

@@ -212,6 +212,13 @@ for before, want in pairs({
   ['myrequire("./u")'] = 'myrequire("./u")',
   ['$require("./u")'] = '$require("./u")',
   ['require("./uu")'] = 'require("./uu")',
+  ['require.resolve("./u")'] = 'require.resolve("./v")',
+  ['import.meta.resolve("./u.js")'] = 'import.meta.resolve("./v.js")',
+  ['jest.mock("./u", () => ({}))'] = 'jest.mock("./v", () => ({}))',
+  ['await vi.importActual("./u")'] = 'await vi.importActual("./v")',
+  ['new URL("./u.js", import.meta.url)'] = 'new URL("./v.js", import.meta.url)',
+  ['new URL("./u.js", document.baseURI)'] = 'new URL("./u.js", document.baseURI)',
+  ['myjest.mock("./u")'] = 'myjest.mock("./u")',
 }) do
   check("js: " .. before, { "x.js", before, want }, "u.js", "v.js")
 end

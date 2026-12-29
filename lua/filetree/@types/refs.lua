@@ -22,12 +22,14 @@
 ---@field provider   string   Name of the provider that produced this ref.
 ---@field source     string   Absolute path this reference points at (the moved item).
 ---@field display    string   Picker/quickfix display text.
+---@field ignored    boolean?  `refs.scan.ignore` names the file: never rewritten.
 ---@field leaves     { module: string, text: string }?  Python: the name goes to another package, see `settle`.
 
 ---Everything a provider needs to know about one pending mutation.
 ---@class FiletreeRefCtx
 ---@field root   string   Search root (project root or cwd).
 ---@field is_dir boolean  Whether the moved item is a directory.
+---@field now_at? string  Where the item is when it was moved before the search (`refs.moved`).
 ---@field cfg    FiletreeRefsConfig
 
 ---A provider's per-path plan: the search recipe plus the two callbacks that
@@ -138,6 +140,7 @@
 ---@class FiletreeRefsScanConfig
 ---@field root              "project"|"cwd"  Search root (default "project").
 ---@field respect_gitignore boolean          Honour gitignore: ripgrep's ignore rules, and `git ls-files` for the fallback walk inside a git work tree (default true).
+---@field ignore?           string[]         Files no reference is rewritten in: globs, without a "/" at any depth, with one from the project root; a folder stands for all below it. What offers something for deletion still counts their links.
 ---@field max_files         integer          Cap for the fallback walk: no ripgrep, or a failed/timed-out run (default 5000).
 ---@field timeout_ms        integer          Per-scan timeout (default 3000).
 ---@field rg_timeout_ms?    integer          Internal, not a user option: the limit of the ripgrep runs alone, for a search that may take longer. What blocks the editor (`git`, the fallback walk) keeps `timeout_ms`.

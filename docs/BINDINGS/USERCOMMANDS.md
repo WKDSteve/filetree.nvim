@@ -216,6 +216,7 @@ Default: `Filetree`, with `Ft` registered automatically as an alias.
 ### References
 | Command | Action |
 |---------|--------|
+| `:Filetree refs moved <old> <new>` | Update the references of a file or folder that was moved outside of the tree (a shell, `git mv`) |
 | `:Filetree refs undo` | Revert the last reference rewrite |
 | `:Filetree refs status` | Show engine state: modes, providers, ripgrep, pending undo |
 | `:Filetree references [path]` | List where the file under the cursor (or `path`) is referenced; `<CR>` jumps to the site. `--picker` / `--popup` override `refs.report.view`. Same as `:Filetree refs list`. Given a directory it runs `refs unused` |

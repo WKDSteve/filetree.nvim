@@ -175,16 +175,18 @@ local function resolve_root(path)
 end
 
 ---@param path string
----@param opts? { root?: string, cfg?: FiletreeRefsConfig }  `cfg`: for this search, instead of the
----  configured one
+---@param opts? { root?: string, cfg?: FiletreeRefsConfig, now_at?: string }  `cfg`: for this search,
+---  instead of the configured one; `now_at`: where `path` was moved to already
 ---@return FiletreeRefCtx
 local function make_ctx(path, opts)
+  local now_at = opts and opts.now_at
   return {
     root = (opts and opts.root) or resolve_root(path),
     -- Computed while the path still exists — a moved-away directory would
     -- otherwise report as "not a directory" and silently disable the
     -- prefix matching every provider needs for a directory move.
-    is_dir = vim.fn.isdirectory(path) == 1,
+    is_dir = vim.fn.isdirectory(now_at or path) == 1,
+    now_at = now_at,
     cfg = (opts and opts.cfg) or _cfg,
   }
 end
@@ -211,6 +213,36 @@ function M.context(path, opts)
   return make_ctx(path, opts)
 end
 
+---@type { from: string[], globs: table[] }|nil
+local _ignore = nil
+
+---Whether `refs.scan.ignore` keeps `file` as it is. A pattern without a "/" counts at any depth, one with
+---a "/" from `root`; a folder stands for everything below it.
+---@param file string
+---@param root string
+---@return boolean
+function M.is_ignored(file, root)
+  local patterns = _cfg.scan and _cfg.scan.ignore
+  if type(patterns) ~= "table" or #patterns == 0 then return false end
+  if not _ignore or _ignore.from ~= patterns then
+    _ignore = { from = patterns, globs = {} }
+    for _, pattern in ipairs(patterns) do
+      local anchored = pattern:gsub("/+$", ""):find("/", 1, true) ~= nil
+      local glob = (anchored and "" or "**/") .. pattern:gsub("^/+", ""):gsub("/+$", "")
+      for _, one in ipairs({ glob, glob .. "/**" }) do
+        local ok, compiled = pcall(vim.glob.to_lpeg, one)
+        if ok then _ignore.globs[#_ignore.globs + 1] = compiled end
+      end
+    end
+  end
+  if not pathutil.under(file, root) then return false end
+  local rel = pathutil.relative(file, root)
+  for _, glob in ipairs(_ignore.globs) do
+    if glob:match(rel) then return true end
+  end
+  return false
+end
+
 -- ── Scan ──────────────────────────────────────────────────────────────────────
 
 ---How many searches of one `prefetch` run at the same time.
@@ -226,7 +258,7 @@ local SYNC_PLANS = 50
 ---Call this the moment the user triggers the action (while the files still
 ---exist), and perform the mutation inside `await`.
 ---@param paths string[]
----@param opts? { op?: "rename"|"move"|"delete"|"copy", mode?: "ask"|"auto"|"off", root?: string, cfg?: FiletreeRefsConfig }
+---@param opts? { op?: "rename"|"move"|"delete"|"copy", mode?: "ask"|"auto"|"off", root?: string, cfg?: FiletreeRefsConfig, now_at?: string }
 ---@return { await: fun(cb: fun(result: FiletreeRefScanResult)) }
 function M.prefetch(paths, opts)
   opts = opts or {}
@@ -317,7 +349,10 @@ function M.prefetch(paths, opts)
               result.unreadable[#result.unreadable + 1] = file
             end
             for _, r in ipairs(refs) do
-              result.refs[#result.refs + 1] = r
+              -- a search with a `cfg` of its own counts what may be deleted: there every link matters
+              r.ignored = not opts.cfg and M.is_ignored(r.file, job.ctx.root) or nil
+              -- a delete names them, everything else has no use for them
+              if not r.ignored or opts.op == "delete" then result.refs[#result.refs + 1] = r end
             end
             pending, running = pending - 1, running - 1
             if pending == 0 then return finish(result) end
@@ -642,11 +677,45 @@ function M.handle_result(result, moves, opts, done)
     root = opts.root,
     cfg = _cfg,
     lsp_handled = opts.lsp_handled,
-  }, continue_with_own_edits)
+  }, function(edits)
+    continue_with_own_edits(vim.tbl_filter(function(edit)
+      return not M.is_ignored(edit.file, opts.root or resolve_root(edit.file))
+    end, edits))
+  end)
   if not ok then
     notify.debug("own_links.collect failed: " .. tostring(err))
     continue_with_own_edits({})
   end
+end
+
+---Update the references of something that was moved or renamed already, outside of the tree (a shell,
+---`git mv`, another program), like a move in the tree does.
+---@param old string  where it was
+---@param new string  where it is
+---@param done? fun(applied: integer)
+function M.moved(old, new, done)
+  done = done or function() end
+  old, new = pathutil.abs(old), pathutil.abs(new)
+  local why
+  if pathutil.same(old, new) then
+    why = "both paths are the same"
+  elseif not vim.uv.fs_stat(new) then
+    why = "there is nothing at " .. ftpath.relative(new)
+  elseif vim.uv.fs_lstat(old) then
+    why = ftpath.relative(old) .. " is still there"
+  elseif not M.active("move") and M.outgoing_links_mode("move") == "off" then
+    why = "refs.enabled or refs.on_move is off"
+  end
+  if why then
+    notify.warn("No references updated: " .. why)
+    return done(0)
+  end
+  M.prefetch({ old }, { op = "move", now_at = new }).await(function(result)
+    M.handle_result(result, { [old] = new }, { op = "move" }, function(applied)
+      if applied == 0 then notify.info("No references to update for " .. ftpath.relative(new)) end
+      done(applied)
+    end)
+  end)
 end
 
 ---Await `handle` and hand its result to `handle_result` — the shorthand for
@@ -724,7 +793,7 @@ function M.for_delete(paths, opts, cb)
     for _, ref in ipairs(result.refs) do
       local provider = registry.get(ref.provider)
       local marker = provider and provider.delete_target
-      if marker then
+      if marker and not ref.ignored then
         ref.new_target = marker
         out[#out + 1] = ref
         marked_lines[ref.file .. "\0" .. ref.line] = true

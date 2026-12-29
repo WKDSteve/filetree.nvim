@@ -3,7 +3,10 @@
 ---
 --- Covers every spelling that carries a specifier: `import x from "…"`,
 --- `import "…"`, `export … from "…"`, dynamic `import("…")` and CommonJS
---- `require("…")`.
+--- `require("…")`, and besides them `require.resolve("…")`,
+--- `import.meta.resolve("…")`, the module functions of Jest and Vitest
+--- (`jest.mock("…")`, `vi.importActual("…")`) and
+--- `new URL("…", import.meta.url)`.
 ---
 --- Two kinds of specifier are resolved:
 ---
@@ -209,6 +212,9 @@ end
 
 -- ── Specifier scanning ────────────────────────────────────────────────────────
 
+-- A path only when the script itself is the base, which `each_specifier` checks.
+local NEW_URL = "new%s+URL%s*%(%s*[\"']"
+
 ---@internal
 ---Walk every module specifier in `text`, calling `fn(col, spec)` with the
 ---1-based byte column the specifier starts at (inside its quotes) and whether
@@ -223,6 +229,11 @@ local function each_specifier(text, fn)
     "import%s*[\"']",
     "import%s*%(%s*[\"']",
     "require%s*%(%s*[\"']",
+    "require%.resolve%s*%(%s*[\"']",
+    "import%.meta%.resolve%s*%(%s*[\"']",
+    "jest%.%a+%s*%(%s*[\"']",
+    "vi%.%a+%s*%(%s*[\"']",
+    NEW_URL,
   }
   for _, lead in ipairs(leads) do
     local init = 1
@@ -235,6 +246,9 @@ local function each_specifier(text, fn)
       local whole = s == 1 or not text:find("^[%w_$]", s - 1)
       if close then
         local spec = text:sub(e + 1, close - 1)
+        if lead == NEW_URL and not text:find("^%s*,%s*import%.meta%.url", close + 1) then
+          whole = false
+        end
         if whole and spec ~= "" then fn(e + 1, spec, text:find("^%s*%+", close + 1) ~= nil) end
         init = close + 1
       else

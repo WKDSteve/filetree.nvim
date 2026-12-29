@@ -891,6 +891,7 @@ require("filetree").setup({
     scan = {
       root              = "project",  -- "project" (nearest root) | "cwd"
       respect_gitignore = true,
+      -- ignore         = { "vendor/", "*.min.js" },  -- files no reference is rewritten in
       max_files         = 5000,       -- cap for the ripgrep-free fallback walk
       timeout_ms        = 3000,
     },
@@ -938,11 +939,22 @@ require("filetree.refs").register({
 })
 ```
 
+`refs.scan.ignore` names files that stay as they are: a pattern without a `/`
+counts at any depth, one with a `/` from the project root, and a folder stands
+for everything below it. A delete names them when they refer to the file, and
+what offers something for deletion (`refs unused`, the assets of a deleted
+document) counts the links in them.
+
+Something was moved in a shell or with `git mv`:
+`:Filetree refs moved <old> <new>` updates its references afterwards, with the
+same question as a move in the tree.
+
 See `lua/filetree/@types/refs.lua` for the full contract and
 `lua/filetree/refs/providers/` for four worked examples.
 
 - **Module:** `lua/filetree/refs/`
 - **Commands:** `:Filetree refs undo`, `:Filetree refs status`,
+  `:Filetree refs moved <old> <new>`,
   `:Filetree references` (`refs list`), `:Filetree refs unused`
 
 ## Open Replace

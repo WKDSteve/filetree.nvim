@@ -707,6 +707,13 @@ local TREE = {
       local path, opts = parse_report_args(args)
       require("filetree.refs.report").unused(path, opts)
     end,
+    -- :Filetree refs moved <old> <new>  → update the references of what was moved outside of the tree
+    moved = function(args)
+      if #args ~= 2 then
+        return notify.warn("Usage: :Filetree refs moved <old> <new> (a blank in a path as \\ )")
+      end
+      require("filetree.refs").moved(vim.fn.expand(args[1]), vim.fn.expand(args[2]))
+    end,
     undo = function(_)
       require("filetree.refs").undo()
     end,

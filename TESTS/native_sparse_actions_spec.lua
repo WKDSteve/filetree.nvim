@@ -199,10 +199,10 @@ local FREE = [[
 action ask breadcrumbs_update clipboard_clear clipboard_show collapse copymove_dry-run cwd_forget cwd_lock cwd_mode
 cwd_scope cwd_status cwd_toggle cwd_unlock diff_close diff_marked filter_clear git_refresh handles health helper_build
 helper_cancel hooks_clear hooks_events info_close keys marks_all marks_clear marks_show mdlink_marked mdrefs_cancel
-mdrefs_confirm quickpick_cancel quickpick_cwd refs_status refs_undo rename renamebatch_dry-run resize reveal_pause
-reveal_resume safety_dry-run safety_list search_clear session_clear session_restore session_save size_refresh
-sort_reverse source_debug source_next source_pick source_prev symlink_checkall symlink_repairall toggle trash_dry-run
-trash_history trash_undo traverse_goto traverse_up watcher_enter watcher_exit]]
+mdrefs_confirm quickpick_cancel quickpick_cwd refs_moved refs_status refs_undo rename renamebatch_dry-run resize
+reveal_pause reveal_resume safety_dry-run safety_list search_clear session_clear session_restore session_save
+size_refresh sort_reverse source_debug source_next source_pick source_prev symlink_checkall symlink_repairall toggle
+trash_dry-run trash_history trash_undo traverse_goto traverse_up watcher_enter watcher_exit]]
 local free = {}
 for word in FREE:gmatch("%S+") do
   free[(word:gsub("_", " "))] = true

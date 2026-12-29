@@ -139,6 +139,7 @@ require("filetree").setup({
     scan = {
       root              = "project",  -- "project" (nearest root) | "cwd"
       respect_gitignore = true,
+      -- ignore = { "vendor/", "*.min.js" },  -- files no reference is rewritten in
       max_files         = 5000,       -- cap for the ripgrep-free fallback walk
       timeout_ms        = 3000,
     },
