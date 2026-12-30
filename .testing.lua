@@ -114,6 +114,7 @@ return {
     "NUI_NVIM_DIR",
     "PLENARY_NVIM_DIR",
     -- The real-neo-tree suites (adapter_lines.lua, ...): a neo-tree / nvim-tree checkout to use.
+    -- nvim-tree: 2b781106f4 or newer for Neovim 0.13 on Windows (header of TESTS/adapter_lines.lua).
     "FILETREE_NEOTREE",
     "FILETREE_NVIMTREE",
     "FT_CODE",

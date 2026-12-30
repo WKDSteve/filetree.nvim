@@ -19,6 +19,10 @@
 --   nvim --clean --headless -u NONE -l TESTS/adapter_lines.lua
 --
 -- $FILETREE_ADAPTER_LINES limits it to one backend, e.g. "nvimtree".
+-- On Neovim 0.13 under Windows the nvim-tree checkout needs commit 2b781106f4
+-- or newer (nvim-tree issue 3423): an older one never returns when the tree opens
+-- in a git repository with changed or new files, and this suite runs into its
+-- time limit.
 -- Exit 0 = all passed (or skipped), 1 = a check failed.
 
 -- never the Neovim folders of the person, also when started directly (TESTS/own_dirs.lua)
