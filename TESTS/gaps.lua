@@ -2483,6 +2483,28 @@ do
     alt_file
   )
 
+  -- Windows spells the name of a buffer with "\\" or "/", by version and 'shellslash'; elsewhere "\\" belongs to the name.
+  do
+    local reveal_alt = require("filetree.features.nav.reveal_alt")
+    local platform = require("filetree.util.platform")
+    local expand, is_windows = vim.fn.expand, platform.is_windows
+    ---@diagnostic disable-next-line: duplicate-set-field
+    vim.fn.expand = function()
+      return "C:\\work/a\\b.txt"
+    end
+    local spelled = {}
+    for _, windows in ipairs({ true, false }) do
+      ---@diagnostic disable-next-line: duplicate-set-field
+      platform.is_windows = function()
+        return windows
+      end
+      spelled[windows] = reveal_alt.alternate(stub)
+    end
+    vim.fn.expand, platform.is_windows = expand, is_windows
+    eq("reveal_alt: the alternate is spelled with / on Windows", spelled[true], "C:/work/a/b.txt")
+    eq("reveal_alt: a backslash in a name stays one elsewhere", spelled[false], "C:\\work/a\\b.txt")
+  end
+
   -- The alternate resolves to a real path, but the file vanished meanwhile --
   -- filereadable() must catch it before open_reveal is ever called. Switched
   -- in via bufadd()+:buffer (existing buffer numbers, no new-buffer-reuse

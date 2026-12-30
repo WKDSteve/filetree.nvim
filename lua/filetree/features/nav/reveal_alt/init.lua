@@ -15,6 +15,8 @@
 
 local notify = require("filetree.util.notify").create("[filetree.reveal_alt]")
 local bind = require("filetree.util.bind")
+local path_util = require("filetree.util.path")
+local platform = require("filetree.util.platform")
 
 local M = {}
 
@@ -32,11 +34,13 @@ M.SCHEMA = {
 ---tree (the buffer it was split off from, or nothing at all, in which case `expand()` throws E194),
 ---never the file the user had open before the current one.
 ---@param adapter FiletreeAdapter
----@return string  Absolute path, "" when there is none.
+---@return string  Absolute path, on Windows with `/` whatever the Neovim version writes; "" when there is none.
 function M.alternate(adapter)
   local function read()
     local ok, alt = pcall(vim.fn.expand, "#:p")
-    return ok and type(alt) == "string" and alt or ""
+    if not ok or type(alt) ~= "string" then return "" end
+    -- elsewhere a backslash is a character of the name
+    return platform.is_windows() and path_util.slashify(alt) or alt
   end
   local tree_win = adapter.get_winid and adapter.get_winid() or nil
   if tree_win and tree_win <= 0 then tree_win = nil end
