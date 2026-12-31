@@ -1640,9 +1640,15 @@ by now (`not saved` for a buffer), and one question follows: Cancel (the
 default) or Rename the file only. The servers are taken one after the other
 and the first failure ends it, so nothing more is changed before the answer;
 what is changed already stays so, also after Cancel. Without a UI the file is
-not renamed, and `rename_current(on_done)` hands the reason to `on_done`. A
-server that answers with an error or not at all has changed nothing: the file
-is renamed, with a warning.
+not renamed, and `rename_current(on_done)` hands the reason to `on_done`.
+
+When a server answers with an error, or not within ten seconds, nothing is
+changed yet, and one question for all servers follows: Cancel (the default)
+or Rename anyway. After Cancel nothing is renamed and no file is changed.
+After Rename anyway the edits of the other servers are applied and the file is
+renamed; references only the failed server knows of may keep the old name.
+Without a UI the file is not renamed here either. Without a server that updates
+references on a rename there is no question.
 
 Keymaps: r
 

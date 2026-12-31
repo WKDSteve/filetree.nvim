@@ -108,6 +108,23 @@ local function there(rel)
   end, 10)
   return vim.uv.fs_stat(t.path(rel)) ~= nil
 end
+local no_uis = vim.api.nvim_list_uis
+vim.api.nvim_list_uis = function()
+  return { {} }
+end
+---Rename and wait until the caller is told: nil after a second without that.
+local function told(rel, name)
+  local got
+  new_name = name
+  t.at(rel)
+  smart_rename.rename_current(function(err)
+    got = err or "renamed"
+  end)
+  vim.wait(1000, function()
+    return got ~= nil
+  end, 10)
+  return got
+end
 smart_rename.LSP_TIMEOUT_MS = 50
 local silent = server("utf-16", "one.ts", 0, 3, "xxx")
 local late
@@ -115,11 +132,29 @@ silent.request = function(_, _, _, handler)
   late = handler
   return true
 end
+silent.name = "sleepy"
 clients = { silent }
-rename("neu.ts", "n1.ts")
-t.eq("a server that hangs does not keep the file from being renamed", there("n1.ts"), true)
+t.answer, questions = "Cancel", {}
+local reason = told("neu.ts", "n1.ts") or ""
+t.eq(
+  "a server that hangs: asked once, not renamed after Cancel",
+  { #questions, t.cat("neu.ts") ~= nil, t.cat("n1.ts") },
+  { 1, true, nil }
+)
+t.eq("... the reason names it", reason:find("sleepy did not answer in time", 1, true) ~= nil, true)
 if late then late(nil, { documentChanges = {} }) end
-t.eq("... and its late answer changes nothing", there("n1.ts"), true)
+t.eq("... and its late answer changes nothing", { #questions, t.cat("n1.ts") }, { 1, nil })
+-- the answer comes while the question is open, and the tree is gone by then
+questions, t.answer = {}, "Rename anyway"
+meanwhile = function()
+  late(nil, { documentChanges = {} })
+  smart_rename.teardown()
+end
+t.eq("... renamed after a yes, also when the tree is gone", told("neu.ts", "n1.ts"), "renamed")
+meanwhile = nil
+t.eq("... with one question", { #questions, there("n1.ts") }, { 1, true })
+smart_rename.setup({ enabled = true, use_safety = false, keymap = false }, t.adapter)
+vim.api.nvim_list_uis = no_uis
 
 smart_rename.LSP_TIMEOUT_MS = 60000
 silent.request = function()
@@ -317,16 +352,77 @@ t.eq(
   true
 )
 
-local refusing = changes("refuses", {})
-refusing.request = function(_, _, _, handler)
-  handler({ code = -32603, message = "no project" }, nil)
-  return true
+-- ── a server that answers with an error ───────────────────────────────────────
+
+local function refusing(name, message)
+  local s = changes(name, {})
+  s.request = function(_, _, _, handler)
+    handler({ code = -32603, message = message }, nil)
+    return true
+  end
+  return s
 end
-attempt("a.ts", "b.ts", nil, { refusing })
+local function state()
+  return { is_there("a.ts"), is_there("b.ts") }
+end
+vim.fn.delete(t.path("b.ts"))
+attempt("a.ts", "b.ts", "Rename anyway", { refusing("refuses", "no project") })
 t.eq(
-  "a server that answers with an error: renamed, and said",
-  { result, t.heard("no project") },
-  { "renamed", true }
+  "a refusal without a UI: no question, not renamed, the caller gets the reason",
+  { #questions, state(), result:find("no project", 1, true) ~= nil },
+  { 0, { true, false }, true }
+)
+vim.api.nvim_list_uis = function()
+  return { {} }
+end
+for _, answer in ipairs({ "Cancel", "dismissed" }) do
+  attempt("a.ts", "b.ts", answer ~= "dismissed" and answer or nil, {
+    changes("fine", { change_of("u1.ts", "new", 0) }),
+    refusing("refuses", "no project\nstack trace"),
+    refusing("too", "busy"),
+  })
+  t.eq(answer .. ": not renamed", state(), { true, false })
+  t.eq("... one question for all servers", #questions, 1)
+  t.eq("... and no file is changed", line_of("u1.ts"), "old")
+  t.eq("... the caller gets the reason", result:find("a.ts is not renamed", 1, true) ~= nil, true)
+end
+asked = questions[1] or { text = "", choices = {}, opts = {} }
+t.eq("... it names both servers, without the stack trace", {
+  asked.text:find("refuses refused to update the references: no project\n", 1, true) ~= nil,
+  asked.text:find("too refused to update the references: busy", 1, true) ~= nil,
+  asked.text:find("stack trace", 1, true),
+}, { true, true, nil })
+t.eq("... Cancel has the focus", asked.choices[asked.opts.default], "Cancel")
+t.eq("... and a key meant for the tree is no answer", asked.opts.unprompted, true)
+
+attempt("a.ts", "b.ts", "Rename anyway", {
+  refusing("refuses", "no project"),
+  changes("fine", { change_of("u1.ts", "new", 0) }),
+})
+t.eq("a yes: renamed", { state(), result }, { { false, true }, "renamed" })
+t.eq("... with the edits of the other server", line_of("u1.ts"), "new")
+vim.fn.delete(t.path("b.ts"))
+
+attempt(
+  "a.ts",
+  "b.ts",
+  "Rename anyway",
+  { refusing("refuses", "no project"), changes("broken", { BROKEN }) }
+)
+t.eq(
+  "a yes covers an edit that then fails: no second question, but said",
+  { #questions, result, t.heard("broken could not update the references") },
+  { 1, "renamed", true }
+)
+vim.fn.delete(t.path("b.ts"))
+
+local without = refusing("without", "never asked")
+without.server_capabilities = { workspace = { fileOperations = {} } }
+attempt("a.ts", "b.ts", "Cancel", { without })
+t.eq(
+  "a server without the capability: renamed without a question",
+  { #questions, result },
+  { 0, "renamed" }
 )
 vim.api.nvim_list_uis = uis
 vim.fn.delete(t.path("b.ts"))
