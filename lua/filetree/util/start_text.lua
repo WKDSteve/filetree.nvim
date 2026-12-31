@@ -32,10 +32,4 @@ function M.jobstart(argv, opts)
   return started(vim.fn.jobstart, argv, opts or vim.empty_dict())
 end
 
----`termopen`, with a raised error that names the program.
----@return integer
-function M.termopen(argv, opts)
-  return started(vim.fn.termopen, argv, opts or vim.empty_dict())
-end
-
 return M
