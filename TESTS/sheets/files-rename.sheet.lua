@@ -3,6 +3,7 @@
 -- Automated, in a child editor with a UI attached: `<Esc>` in the prompt renames nothing, a new name renames the file
 -- and its open buffer; for a name that is taken it asks, and only "Overwrite" replaces. The batch buffer lists the
 -- names on the screen; dropped it changes nothing, written it renames what was edited, and two equal names are refused.
+-- A language server that answers with an error: it asks, and only "Rename anyway" renames.
 return {
   id = "filetree.files-rename",
   title = "filetree.nvim: rename an entry of the tree, or many at once in a buffer",
@@ -118,6 +119,48 @@ return {
     { input = ":w<CR>" },
     { wait = [[B.heard("bottom.md")]], note = "it says what it would do" },
     { expect = [[B.disk() == "lib/ lib/b.md lib/d.md top.md"]], note = "and does nothing" },
+
+    -- a language server that cannot update the references: no, yes
+    {
+      lua = [[vim.lsp.start({
+        name = "refuser",
+        cmd = function()
+          local closing = false
+          return {
+            request = function(method, _, answer)
+              if method == "initialize" then
+                answer(nil, { capabilities = { workspace = { fileOperations = { willRename = { filters = {} } } } } })
+              elseif method == "workspace/willRenameFiles" then
+                answer({ code = -32603, message = "no project" })
+              else
+                answer(nil, nil)
+              end
+              return true, 1
+            end,
+            notify = function() return true end,
+            is_closing = function() return closing end,
+            terminate = function() closing = true end,
+          }
+        end,
+      }, { attach = false })]],
+      note = "a language server that answers a rename with an error",
+    },
+    { wait = [[#vim.lsp.get_clients({ name = "refuser" }) == 1]] },
+    { lua = [[B.at("top.md")]] },
+    { input = "r" },
+    { wait = [[B.prompts("Rename to")]] },
+    { input = "<End><C-u><C-u>up.md<CR>" },
+    { wait = [[B.ripe("Rename anyway?")]], timeout = 10000, note = "it asks" },
+    { input = "<CR>", note = "Enter takes what is focused: Cancel" },
+    { wait = [[not B.see("Rename anyway?")]] },
+    { expect = [[B.disk() == "lib/ lib/b.md lib/d.md top.md"]], note = "nothing was renamed" },
+    { lua = [[B.at("top.md")]] },
+    { input = "r" },
+    { wait = [[B.prompts("Rename to")]] },
+    { input = "<End><C-u><C-u>up.md<CR>" },
+    { wait = [[B.ripe("Rename anyway?")]], timeout = 10000 },
+    { input = "r", note = "Rename anyway" },
+    { wait = [[B.disk() == "lib/ lib/b.md lib/d.md up.md"]], timeout = 10000 },
     { expect = [[vim.v.errmsg == ""]], note = "and nothing raised" },
   },
 }

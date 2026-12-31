@@ -5,8 +5,10 @@
 --- workspace/willRenameFiles → (file move) → workspace/didRenameFiles
 --- protocol sequence so that servers can update cross-file references.
 ---
---- When a server's edit cannot be applied, nothing further is changed and the
---- user is asked once whether to rename the file only (see `do_rename`).
+--- When a server answers with an error or not in time, nothing is changed and
+--- the user is asked once whether to rename anyway. When a server's edit cannot
+--- be applied, nothing further is changed and the user is asked whether to
+--- rename the file only, unless they said "anyway" before (see `do_rename`).
 ---
 --- Falls back gracefully when no LSP servers support file renames. Everything
 --- an LSP client did *not* rewrite — markdown links always, plus require()/
@@ -85,8 +87,8 @@ M.SCHEMA = {
 ---@type FiletreeAdapter?
 local _adapter = nil
 
----How long a rename waits for the language servers (ms). One that hangs or was stopped never answers,
----and the rename would never happen.
+---How long a rename waits for the language servers (ms). One that hangs or was stopped never answers:
+---after this time the user is asked whether to rename without it.
 M.LSP_TIMEOUT_MS = 10000
 
 -- ── LSP helpers ───────────────────────────────────────────────────────────────
@@ -112,7 +114,8 @@ end
 ---and two servers' edits (both lists of changes) cannot be merged key by key.
 ---@param old_path string
 ---@param new_path string
----@param cb fun(edits: Filetree.SmartRename.Edit[])
+---@param cb fun(edits: Filetree.SmartRename.Edit[], problems: string[])  `problems`: one line per server
+---  that answered with an error or not in time, so that the references it knows of would stay old.
 local function lsp_will_rename(old_path, new_path, cb)
   local params = make_rename_files_params(uri(old_path), uri(new_path))
   local clients = {}
@@ -123,31 +126,33 @@ local function lsp_will_rename(old_path, new_path, cb)
   end
 
   if #clients == 0 then
-    cb({})
+    cb({}, {})
     return
   end
 
   local pending = #clients
-  local edits = {}
+  local waiting = {} ---@type table<integer, boolean>  by the index in `clients`
+  local edits, problems = {}, {}
   local answered = false
   local function finish()
     if answered then return end
     answered = true
-    cb(edits)
+    cb(edits, problems)
   end
-  local function one_done()
-    pending = pending - 1
-    if pending == 0 then finish() end
-  end
-  for _, client in ipairs(clients) do
+  for i, client in ipairs(clients) do
+    waiting[i] = true
+    local function one_done()
+      waiting[i] = nil
+      pending = pending - 1
+      if pending == 0 then finish() end
+    end
     local sent = client:request("workspace/willRenameFiles", params, function(err, result)
       if answered then return end
       if err then
-        notify.warn(
-          ("%s refused to update the references, renaming without them: %s"):format(
-            client.name or "?",
-            type(err) == "table" and err.message or tostring(err)
-          )
+        local why = tostring(type(err) == "table" and err.message or err)
+        problems[#problems + 1] = ("%s refused to update the references: %s"):format(
+          client.name or "?",
+          why:match("^[^\r\n]*") -- some servers send a stack trace along
         )
       elseif type(result) == "table" and next(result) ~= nil then
         edits[#edits + 1] = {
@@ -164,7 +169,11 @@ local function lsp_will_rename(old_path, new_path, cb)
   if answered then return end
   vim.defer_fn(function()
     if answered then return end
-    notify.warn("A language server did not answer in time: renaming without its reference updates")
+    for i, client in ipairs(clients) do
+      if waiting[i] then
+        problems[#problems + 1] = ("%s did not answer in time"):format(client.name or "?")
+      end
+    end
     finish()
   end, M.LSP_TIMEOUT_MS)
 end
@@ -226,6 +235,7 @@ local function changed_list(files, max)
 end
 
 local FILE_ONLY = "Rename the file only"
+local ANYWAY = "Rename anyway"
 
 ---@internal
 ---@param old_path string
@@ -330,29 +340,63 @@ local function do_rename(old_path, new_path, scan_result, overwrite, done, asked
     end
   end
 
-  lsp_will_rename(old_path, new_path, function(edits)
-    if taken() then return end
-
-    -- Apply workspace edit from LSP (reference updates) before the move
-    local problem, changed = apply_edits(edits)
-    if not problem then return move(#edits > 0) end
-
-    local name = vim.fn.fnamemodify(old_path, ":t")
-    local msg = ("%s is not renamed: %s"):format(name, problem)
-    notify.error(msg .. changed_list(changed))
-    if #vim.api.nvim_list_uis() == 0 then return done(msg .. changed_list(changed)) end
+  ---Say why the file is not renamed, and ask whether to do it nevertheless. Without a UI nobody can
+  ---answer, and it stays.
+  ---@param problem string
+  ---@param changed string[]  Files the servers have changed by now.
+  ---@param question string
+  ---@param yes string  The button that goes on.
+  ---@param go fun()
+  local function ask(problem, changed, question, yes, go)
+    local msg = ("%s is not renamed: %s"):format(vim.fn.fnamemodify(old_path, ":t"), problem)
+      .. changed_list(changed)
+    notify.error(msg)
+    if #vim.api.nvim_list_uis() == 0 then return done(msg) end
     -- "Cancel" first: the answer of a stray <CR>, in the kit and in a plain vim.ui.select
     confirm_choice(
-      ("%s\n%s\nRename the file although its references may stay as they are?"):format(
-        problem,
-        changed_list(changed, ASK_FILES)
-      ),
-      { "Cancel", FILE_ONLY },
+      ("%s\n%s\n%s"):format(problem, changed_list(changed, ASK_FILES), question),
+      { "Cancel", yes },
       function(choice)
-        if choice ~= FILE_ONLY then return done(msg .. changed_list(changed)) end
-        if not taken() then move(false) end
+        if choice ~= yes then return done(msg) end
+        if not taken() then go() end
       end,
       { unprompted = true, default = 1 }
+    )
+  end
+
+  ---Apply the servers' edits (reference updates), then move.
+  ---@param edits Filetree.SmartRename.Edit[]
+  ---@param anyway boolean  The user has agreed to references that stay as they are: no second question.
+  local function apply_and_move(edits, anyway)
+    local problem, changed = apply_edits(edits)
+    if not problem then return move(#edits > 0) end
+    if anyway then
+      notify.error(problem .. changed_list(changed))
+      return move(false)
+    end
+    ask(
+      problem,
+      changed,
+      "Rename the file although its references may stay as they are?",
+      FILE_ONLY,
+      function()
+        move(false)
+      end
+    )
+  end
+
+  lsp_will_rename(old_path, new_path, function(edits, problems)
+    if taken() then return end
+    if #problems == 0 then return apply_and_move(edits, false) end
+    -- before the edits of the other servers: after a "Cancel" nothing at all is changed
+    ask(
+      table.concat(problems, "\n"),
+      {},
+      "Rename anyway? References to it may keep the old name.",
+      ANYWAY,
+      function()
+        apply_and_move(edits, true)
+      end
     )
   end)
 end
