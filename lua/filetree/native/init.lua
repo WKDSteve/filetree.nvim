@@ -30,6 +30,7 @@ local M = {}
 ---@field watch? boolean  Follow changes on disk while the tree is shown and read only the folders that changed (default true).
 ---@field search_max? integer  Hits a search shows at most; a last line says how many more there are (default 1000).
 ---@field view_bar? boolean  Show the views as tabs in the winbar of the tree window, clickable (default true; with one view there is no bar).
+---@field row_icon_color? boolean  The icon of a row takes the color its source gave the row, a red test its red sign (default true); false: a sign in the normal text color, a file type in its own.
 ---@field name_float? boolean  A name too long for the window is drawn cut; while the cursor is on such a line, show the full name in a small float next to it (default true).
 ---@field ai? Filetree.Ai.Opts  Words to tree actions through ai.nvim: `:Filetree ask <text>` and a microphone in the view bar (default off: `enabled = false`).
 ---@field width_key? string|false  The key that cycles the width of a side tree through three steps (default "e"; false: no key, `:Filetree action cycle_width` stays).
@@ -59,6 +60,7 @@ local DEFAULTS = {
   search_max = 1000,
   view_bar = true,
   name_float = true,
+  row_icon_color = true,
   expand_all_max = 200,
   width_key = "e",
   sticky_parents = 3,
@@ -297,6 +299,7 @@ function M.ensure(root)
     views = M.views,
     view_bar = options.view_bar,
     name_float = options.name_float,
+    row_icon_color = options.row_icon_color,
     expand_all_max = options.expand_all_max,
     sticky_parents = options.sticky_parents,
   })

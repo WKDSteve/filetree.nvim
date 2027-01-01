@@ -283,6 +283,114 @@ else
 end
 adapter.close()
 
+-- ── a source: the color of its icons, a label that goes first ──────────────────
+-- What is drawn on the line whose text holds `part`: the group of the icon, the items on the right, the cut.
+local function source_line(part)
+  local b, w = adapter.get_bufnr(), adapter.get_winid()
+  local out = { right = {}, groups = {} }
+  local lnum, text
+  for i, l in ipairs(vim.api.nvim_buf_get_lines(b, 0, -1, false)) do
+    if l:find(part, 1, true) then
+      lnum, text = i, l
+    end
+  end
+  local real = vim.api.nvim_buf_set_extmark
+  ---@diagnostic disable-next-line: duplicate-set-field
+  vim.api.nvim_buf_set_extmark = function(_, _, _, col, opts)
+    if opts.virt_text_pos == "right_align" then
+      for _, chunk in ipairs(opts.virt_text) do
+        out.right[#out.right + 1] = vim.trim(chunk[1])
+      end
+    elseif opts.virt_text_pos == "overlay" then
+      out.cut = true
+    elseif opts.hl_group and opts.end_col then
+      out.groups[text:sub(col + 1, opts.end_col)] = opts.hl_group
+    end
+    return 0
+  end
+  local okay, err = pcall(view_mod.decorate_line, b, lnum - 1, w)
+  vim.api.nvim_buf_set_extmark = real
+  if not okay then error(err, 0) end
+  return out
+end
+
+local remove_source = filetree.source({
+  name = "spec_rows",
+  title = "Rows",
+  root = function()
+    return {
+      id = "rows",
+      label = "Rows",
+      children = {
+        { id = "r1", label = "red step", icon = "✗", hl = "DiagnosticError" },
+        { id = "r2", label = "plain step", icon = "·" },
+        {
+          id = "r3",
+          label = "unused variable 'x'",
+          columns = { "lua/x.lua:1" },
+          label_first = true,
+        },
+        { id = "r4", label = "unused variable 'y'", columns = { "lua/y.lua:1" } },
+        { id = "r5", label = "of a file.lua", kind = "file", icon = "✓", hl = "DiagnosticOk" },
+        {
+          id = "r6",
+          label = "typed.lua",
+          kind = "file",
+          hl = "DiagnosticOk",
+          path = dir .. "/typed.lua",
+        },
+        {
+          id = "r7",
+          label = "said.lua",
+          kind = "note_of",
+          hl = "DiagnosticError",
+          path = dir .. "/said.lua",
+        },
+      },
+    }
+  end,
+})
+local function show_rows(opts)
+  native.reset()
+  native.setup(opts or {})
+  vim.g.have_nerd_font = true
+  require("lib.nvim.ui.nerd_font").available = function()
+    return true
+  end
+  adapter.toggle_at("left", { dir = dir })
+  adapter.show_view("spec_rows")
+  vim.api.nvim_win_set_width(adapter.get_winid(), 32)
+end
+local function icon_group(part)
+  local groups = source_line(part).groups
+  for text, group in pairs(groups) do
+    if not text:find("%w") and group ~= "FiletreeExpander" and group ~= "FiletreeIndent" then
+      return group
+    end
+  end
+end
+
+show_rows()
+eq("a sign takes the color of its row", icon_group("red step"), "DiagnosticError")
+eq("... none when the row has none", icon_group("plain step"), nil)
+eq("... on a file too, when the source chose the sign", icon_group("of a file"), "DiagnosticOk")
+ok("a file keeps the color of its type", icon_group("typed.lua") ~= "DiagnosticOk")
+eq("a message about a file has the color of the message", icon_group("said.lua"), "DiagnosticError")
+d = source_line("variable 'x'")
+eq("label_first: the column gives way", d.right, {})
+eq("... and the label is not cut", d.cut, nil)
+d = source_line("variable 'y'")
+eq("without it the column stays", d.right, { "lua/y.lua:1" })
+eq("... and the label is cut", d.cut, true)
+vim.api.nvim_win_set_width(adapter.get_winid(), 60)
+eq("label_first with room for both: both", source_line("variable 'x'").right, { "lua/x.lua:1" })
+adapter.close()
+show_rows({ row_icon_color = false })
+eq("row_icon_color = false: the sign has no color", icon_group("red step"), nil)
+ok("... and a file type its own", icon_group("said.lua") ~= "DiagnosticError")
+adapter.close()
+remove_source()
+
 -- ── switched off ───────────────────────────────────────────────────────────────
 native.reset()
 native.setup({ name_float = false })

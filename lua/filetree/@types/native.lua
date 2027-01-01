@@ -13,6 +13,10 @@
 ---- `data`: belongs to the source; the tree never touches it. `data.chain` (string[]): the ids of the folders a merged line `a/b/c` stands for, outermost first. Read when the node is opened: `data.bufnr` (integer, the buffer to show instead of a file), `data.lnum` and `data.col` (1-based line, 0-based column to go to)
 ---@alias Filetree.Node Lib.Tree.Node
 
+---What a source of this tree can set besides; lib.nvim hands it through.
+---@class Lib.Tree.Node
+---@field label_first? boolean the label is what the row is for (a message): columns and badges give way before it is cut, not only below its 12 columns
+
 ---The tree core with the two calls its own types leave out (lib.nvim has both).
 ---@class Filetree.Tree : Lib.Tree
 ---@field merge_children fun(self: Lib.Tree, id: any, list: Lib.Tree.Node[], opts?: { deep?: boolean }): Lib.Tree.Splice[]

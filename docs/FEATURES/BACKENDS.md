@@ -32,6 +32,7 @@ require("filetree").setup({
     watch = true,             -- follow changes on disk and read only the folders that changed
     search_max = 1000,        -- hits a search shows at most; a last line says how many more
     view_bar = true,          -- the views as tabs in the winbar of the tree window
+    row_icon_color = true,    -- an icon takes the color its source gave the row (a red test, a red sign)
     name_float = true,        -- the full name next to the cursor line while that name is drawn cut
     expand_all_max = 200,     -- folders "expand all" (E) opens at most
     width_key = "e",          -- cycles the width of a side tree in three steps (false: no key)
@@ -91,6 +92,12 @@ flowchart TB
   to it (`native.name_float = false` turns that off; highlight
   `FiletreeNameFloat`). A window scrolled sideways (`zl`) shows the text as it
   is.
+- **A source decides what gives way.** A node with `label_first = true` (the
+  text of a finding) keeps its label whole as long as the window has room for
+  it: its columns and badges go first.
+- **An icon has the color of its row.** When a source colors a row (`hl`: a red
+  test, a diagnostic), its icon takes that color; a file and a folder keep the
+  color of their type. `native.row_icon_color = false` turns that off.
 - **The folders the top row lies in stay on top.** While the tree is scrolled,
   the folders of the first visible row are pinned over the first lines of the
   window: one line each, the nearest three (`native.sticky_parents`; `0` or
