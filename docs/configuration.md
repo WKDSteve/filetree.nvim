@@ -71,6 +71,7 @@ require("filetree").setup({
   --   watch = true,             -- follow the disk, read only what changed
   --   search_max = 1000,        -- hits a search (filter) shows at most
   --   view_bar = true,          -- the views (files, buffers, git ...) as tabs in the winbar
+  --   row_icon_color = true,    -- an icon takes the color its source gave the row (a red test, a red sign)
   --   name_float = true,        -- full name in a float while the cursor is on a cut name
   --   expand_all_max = 200,     -- folders `E` (expand all) opens at most
   --   width_key = "e",          -- cycles the width in three steps (false: no key)

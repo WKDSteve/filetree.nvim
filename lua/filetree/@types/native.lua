@@ -10,6 +10,7 @@
 ---@class Filetree.Node : Lib.Tree.Node
 ---@field path? string absolute path, `/`-separated, drive letter upper case
 ---@field data? table belongs to the source; the tree never touches it. `data.chain` (string[]): the ids of the folders a merged line `a/b/c` stands for, outermost first. Read when the node is opened: `data.bufnr` (integer, the buffer to show instead of a file), `data.lnum` and `data.col` (1-based line, 0-based column to go to)
+---@field label_first? boolean the label is what the row is for (a message): columns and badges give way before it is cut, not only below its 12 columns
 --- `hl`, `open`, `lazy` and `expandable` are declared on `Lib.Tree.Node` (lib.nvim).
 
 ---What a source, a decorator or an action is called with.

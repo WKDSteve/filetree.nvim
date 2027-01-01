@@ -164,6 +164,7 @@ View.__index = View
 ---@field search_tier? "fd"|"rg"|"lua"  Force how a search lists files (specs).
 ---@field views? fun(): Filetree.View.Spec[]  The views there are, in the order of the view bar (default: the files only).
 ---@field view_bar? boolean  Show the views as tabs in the winbar of the tree window (default true).
+---@field row_icon_color? boolean  The icon of a row takes the color its source gave the row (default true).
 ---@field name_float? boolean  Show the full name next to the cursor line while that name is drawn cut (default true).
 ---@field expand_all_max? integer  Folders "expand all" opens at most (default 200).
 ---@field sticky_parents? integer|false  Folders pinned on top while the tree is scrolled, at most (default 0: none).
@@ -218,11 +219,27 @@ local function icon_of(row)
   return glyph, group
 end
 
+---The icon of a row in the color its source gave the row (`node.hl`): a red row has a red sign. A file
+---or a folder keeps the color of its type unless the source chose the glyph itself.
+---@param row Lib.Tree.Row
+---@return string|nil glyph
+---@return string|nil hl
+local function row_colored_icon(row)
+  local glyph, group = icon_of(row)
+  local node = row.node
+  if glyph and type(node.hl) == "string" and node.hl ~= "" and node.kind ~= "hidden" then
+    local own = type(node.icon) == "string" and node.icon ~= ""
+    if own or (node.kind ~= "file" and node.kind ~= "dir") then return glyph, node.hl end
+  end
+  return glyph, group
+end
+
 ---@param self Filetree.View
 ---@return Filetree.LineOpts
 local function line_opts(self)
+  local icon = self._opts.row_icon_color ~= false and row_colored_icon or icon_of
   return {
-    icon = self._opts.icons ~= false and icon_of or nil,
+    icon = self._opts.icons ~= false and icon or nil,
     trailing_slash = true,
   }
 end
@@ -2303,7 +2320,15 @@ local function measure(view, row, win)
   local node = row.node
   local badges = QUIET[node.kind] and {} or decor.badges(node, row.expandable or node.kind == "dir")
   local right = QUIET[node.kind] and {} or right_of(row, badges, line)
-  local layout = columns.layout(width_of(win), vim.fn.strdisplaywidth(line.text), right)
+  local text_width_full = vim.fn.strdisplaywidth(line.text)
+  -- `label_first`: the label is what the row is for (the text of a finding), so what stands right of
+  -- it gives way before one character of it is cut
+  local layout = columns.layout(
+    width_of(win),
+    text_width_full,
+    right,
+    node.label_first == true and { min_name = text_width_full } or nil
+  )
   return line, badges, layout, cut_of(line, layout.name_width)
 end
 
