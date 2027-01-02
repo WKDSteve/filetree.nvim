@@ -219,6 +219,8 @@ function M.builtins()
       key = "R",
       desc = "Read the folders again, or ask the sources of the view again",
       run = function(_, ctx)
+        -- asked for by hand: an answer of git from before the key is no answer
+        require("filetree.util.git_status").changed()
         view_of(ctx):refresh()
       end,
     },

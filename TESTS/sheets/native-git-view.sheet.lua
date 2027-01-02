@@ -2,8 +2,9 @@
 -- Automated, in a child editor with a UI attached, git run for real: a repository with one commit, one
 -- committed file changed and one new file. `"` goes from the files to the view git: the changed file
 -- under "Changes", the new one under "Untracked". `ga` on the new file stages it (`git add`): it moves
--- to "Staged" and the index has it. `gu` takes it out again (`git reset`).
--- Left for a person: a real repository with conflicts and a long list, and `gd`/`gB` with gitsuite.nvim.
+-- to "Staged" and the index has it. `gu` takes it out again (`git reset`). At last two branches that
+-- changed the same line are merged: the file stands under "Conflicts".
+-- Left for a person: a real repository with a long list, and `gd`/`gB` with gitsuite.nvim.
 return {
   id = "filetree.native-git-view",
   title = "filetree.nvim: the view git of the own tree, staging and unstaging a file from it",
@@ -122,9 +123,25 @@ return {
       expect = "_G.git('diff', '--cached', '--name-only') == ''",
       note = "and the index is empty",
     },
+    {
+      lua = [[_G.git("add", ".")
+      _G.git("commit", "-q", "-m", "second")
+      _G.git("checkout", "-q", "-b", "other")
+      vim.fn.writefile({ "one", "from other" }, _G.work .. "/src/kept.lua")
+      _G.git("commit", "-q", "-a", "-m", "other")
+      _G.git("checkout", "-q", "-")
+      vim.fn.writefile({ "one", "from here" }, _G.work .. "/src/kept.lua")
+      _G.git("commit", "-q", "-a", "-m", "here")
+      assert(not pcall(_G.git, "merge", "-q", "other"), "the merge has to stop at a conflict")]],
+      timeout = 60000, -- git is started several times
+      note = "two branches that changed the same line of src/kept.lua, merged",
+    },
+    { keys = "R", note = "ask again, right after the last status" },
+    {
+      wait = "_G.group_of('kept.lua') == 'Conflicts'",
+      timeout = 10000,
+      note = "the file is under Conflicts",
+    },
     { expect = "vim.v.errmsg == ''", note = "and nothing raised" },
-  },
-  manual = {
-    "A real repository with a merge conflict: the file is under Conflicts",
   },
 }
