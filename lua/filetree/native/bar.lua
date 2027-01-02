@@ -5,7 +5,8 @@
 --- carry statuses, a view whose source cannot load dimmed with `[!]`. A click shows the view; so do
 --- the tree's keys for the next and the previous one. With a Nerd Font a view shows its icon (of
 --- `native.views`, else of its source); when the bar is too narrow for the titles, the views that are
---- not on screen keep the icon alone, where without one they are cut to three letters, then one.
+--- not on screen keep the icon alone, where without one they are cut to three letters, then one, and
+--- last the `[!]` goes.
 ---
 --- Key responsibilities:
 --- - `items(view)`: what the bar says, as data (specs and `:checkhealth` read this)
@@ -116,7 +117,7 @@ local function escaped(text)
   return (text:gsub("%%", "%%%%"))
 end
 
----The text of one tab at a level of shortening: 0 the title, 1 three characters, 2 one. A view
+---The text of one tab at a level of shortening: 0 the title, 1 three characters, 2 and 3 one. A view
 ---with an icon shows it in front of its title, and the icon alone once the bar has to shorten.
 ---@param item Filetree.Bar.Item
 ---@param level integer
@@ -140,19 +141,22 @@ local function build(items, level)
     local group = item.current and "FiletreeBarCurrent"
       or (item.available and "FiletreeBarOther" or "FiletreeBarDim")
     local text = " " .. label_of(item, level)
-    if not item.available then text = text .. " [!]" end
+    -- the last level leaves it to the dimmed colour
+    if not item.available and level < 3 then text = text .. " [!]" end
     local count = (item.count and item.count > 0) and (" " .. item.count) or ""
     plain[#plain + 1] = text .. count .. " "
     line[#line + 1] = ("%%%d@v:lua.__filetree_bar_click@%%#%s#%s"):format(i, group, escaped(text))
     if count ~= "" then line[#line + 1] = "%#FiletreeBarCount#" .. count end
     line[#line + 1] = ("%%#%s# %%X"):format(group)
+    -- still too wide: Neovim cuts here, behind the view on screen, and not its title in front
+    if level == 3 and item.current and i < #items then line[#line + 1] = "%<" end
   end
   line[#line + 1] = "%#FiletreeBar#"
   return table.concat(plain), table.concat(line)
 end
 
 ---The winbar string for a list of views. The titles of the views that are not on screen are cut to
----three characters, then to one, as long as the bar is wider than the window.
+---three characters, then to one, then the `[!]` goes, as long as the bar is wider than the window.
 ---@param items Filetree.Bar.Item[]
 ---@param width integer  Columns of the window.
 ---@return string line  The winbar string ("" when there is nothing to switch between).
@@ -160,7 +164,7 @@ end
 function M.render(items, width)
   if #items < 2 then return "", "" end
   local plain, line = "", ""
-  for level = 0, 2 do
+  for level = 0, 3 do
     plain, line = build(items, level)
     if vim.fn.strdisplaywidth(plain) <= width then break end
   end

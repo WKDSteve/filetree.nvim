@@ -4,7 +4,8 @@
 -- tree starts on the files. `"` shows the next view, the buffers: the two open files as its rows, the
 -- title marked in the bar. A click on "Files" in the bar brings the files back, with the folder that
 -- was open still open and the cursor where it was. `!` goes back one view (to the last one of the
--- bar). A view whose source is not there says why in one line and does not raise.
+-- bar). A view whose source is not there says why in one line and does not raise. The sidebar made
+-- narrower and wide again: the bar is cut, stays one line and comes back.
 -- Left for a person: how the bar reads at the widths of a real sidebar, and the views of the real
 -- config (git in a real repository, symbols with a real language server).
 return {
@@ -106,6 +107,35 @@ return {
     { expect = "vim.v.errmsg == ''", note = "and nothing raised" },
     { lua = "_G.adapter.show_view('files')" },
     { wait = "_G.adapter.get_view() == 'files'" },
+    {
+      lua = [[---The bar as it stands on the screen.
+      _G.bar = function()
+        vim.cmd.redraw()
+        local at = vim.fn.win_screenpos(_G.win)
+        local cells = {}
+        for col = at[2], at[2] + vim.api.nvim_win_get_width(_G.win) - 1 do
+          cells[#cells + 1] = vim.fn.screenstring(at[1], col)
+        end
+        return vim.trim(table.concat(cells))
+      end
+      ---The first row of the files on the screen stands right below the bar.
+      _G.one_line = function()
+        local info = vim.fn.getwininfo(_G.win)[1]
+        return info.winbar == 1 and vim.fn.screenpos(_G.win, info.topline, 1).row == info.winrow + 1
+      end
+      vim.api.nvim_win_set_width(_G.win, 40)
+      _G.wide = _G.bar()
+      vim.api.nvim_win_set_width(_G.win, 20)]],
+      note = "the sidebar from 40 columns to 20",
+    },
+    {
+      wait = "_G.bar() ~= _G.wide and _G.bar():find('Files', 1, true) ~= nil",
+      note = "the bar is cut, the view on screen is still named",
+    },
+    { expect = "_G.one_line()", note = "and it is one line" },
+    { lua = "vim.api.nvim_win_set_width(_G.win, 40)", note = "back to 40" },
+    { wait = "_G.bar() == _G.wide", note = "the bar is what it was" },
+    { expect = "_G.one_line() and vim.v.errmsg == ''" },
   },
   judge = {
     "In the snapshot the bar reads well at the width of the sidebar: the view on screen is marked, the others are cut in a way one can still tell them apart",
@@ -113,6 +143,5 @@ return {
   manual = {
     "In the real config: the view git in a real repository shows changed files in their groups, and a click on one opens it",
     "In the real config: the view symbols follows the cursor of the editor with a real language server",
-    "Dragging the sidebar narrower and wider: the bar is cut and comes back without a wrap",
   },
 }

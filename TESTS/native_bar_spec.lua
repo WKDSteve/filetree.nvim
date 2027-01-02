@@ -97,6 +97,12 @@ eq(
   " Files  Buf  Git 3  Sym [!]  Dia "
 )
 eq("... then to one", plain(five, 26), " Files  B  G 3  S [!]  D ")
+eq("... then without the [!], which the colour says too", plain(five, 22), " Files  B  G 3  S  D ")
+ok(
+  "narrower still: Neovim cuts behind the view on screen, not its title",
+  bar.render(five, 12):find("Files%#FiletreeBarCurrent# %X%<", 1, true)
+)
+ok("... and only then", not bar.render(five, 26):find("%<", 1, true))
 five[1].current, five[3].current = false, true
 eq("the view on screen keeps its title", plain(five, 34), " Fil  Buf  Git 3  Sym [!]  Dia ")
 eq(
