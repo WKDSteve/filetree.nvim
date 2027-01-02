@@ -409,7 +409,10 @@ end
 
 function M.teardown()
   bufevents.unregister("cwd_sync")
+  -- not only called off: what setup() scheduled for the next tick would start it again
   if _debounce then _debounce.cancel() end
+  _debounce = nil
+  _adapter = nil
   _resolve_target_dir = nil
   _active = false
   if _augroup then
