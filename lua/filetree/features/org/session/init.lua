@@ -165,8 +165,15 @@ local function save_store(key)
   -- Prune oldest if over limit
   local keys = vim.tbl_keys(_sessions)
   if #keys > _cfg.max_sessions then
+    -- persisted data is untrusted: what is no entry, or has no time, goes first
+    ---@param key_ string
+    ---@return number
+    local function saved_at(key_)
+      local entry = _sessions[key_]
+      return type(entry) == "table" and tonumber(entry.saved_at) or 0
+    end
     table.sort(keys, function(a, b)
-      return (_sessions[a].saved_at or 0) < (_sessions[b].saved_at or 0)
+      return saved_at(a) < saved_at(b)
     end)
     for i = 1, #keys - _cfg.max_sessions do
       _sessions[keys[i]] = nil
@@ -398,7 +405,7 @@ end
 ---@param gen integer  The restore this belongs to, see `_restore_gen`.
 local function restore_key(key, gen)
   local entry = _sessions[key]
-  if not entry then return end
+  if type(entry) ~= "table" then return end
 
   -- Only restore if adapter matches
   if entry.adapter and entry.adapter ~= _adapter.name then return end
