@@ -16,6 +16,7 @@
 
 local notify = require("filetree.util.notify").create("[filetree.window_size_cycler]")
 local bind = require("filetree.util.bind")
+local window = require("filetree.util.window")
 
 local M = {}
 
@@ -60,7 +61,7 @@ end
 
 local function apply_width(w)
   local winid = get_winid()
-  if winid > 0 and vim.api.nvim_win_is_valid(winid) then vim.api.nvim_win_set_width(winid, w) end
+  if winid > 0 and vim.api.nvim_win_is_valid(winid) then window.set_width(winid, w) end
 end
 
 local function nearest_idx()

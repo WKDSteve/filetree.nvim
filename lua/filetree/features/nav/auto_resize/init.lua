@@ -24,6 +24,7 @@
 
 local au = require("filetree.util.autocmd")
 local tree_attach = require("filetree.util.tree_attach")
+local window = require("filetree.util.window")
 local M = {}
 
 ---@type FiletreeAutoResizeConfig
@@ -84,7 +85,7 @@ end
 local function apply_width(w)
   if not _adapter then return end
   local winid = _adapter.get_winid and _adapter.get_winid() or -1
-  if winid > 0 and vim.api.nvim_win_is_valid(winid) then vim.api.nvim_win_set_width(winid, w) end
+  if winid > 0 and vim.api.nvim_win_is_valid(winid) then window.set_width(winid, w) end
 end
 
 -- ── Public API ────────────────────────────────────────────────────────────────

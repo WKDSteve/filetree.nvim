@@ -113,4 +113,33 @@ function M.open_editor_window(adapter, opts)
   return ok and new_win or nil
 end
 
+-- ── Size ──────────────────────────────────────────────────────────────────────
+
+---`nvim_win_resize` from Neovim 0.13 on, which deprecates the two it replaces; they are all there is
+---before that.
+---@param winid integer
+---@param width integer   -1: as it is
+---@param height integer  -1: as it is
+local function resize(winid, width, height)
+  if vim.api.nvim_win_resize then
+    vim.api.nvim_win_resize(winid, width, height)
+    return
+  end
+  local api = vim.api --[[@as table<string, fun(winid: integer, size: integer)>]]
+  if width >= 0 then api.nvim_win_set_width(winid, width) end
+  if height >= 0 then api.nvim_win_set_height(winid, height) end
+end
+
+---@param winid integer
+---@param width integer
+function M.set_width(winid, width)
+  resize(winid, width, -1)
+end
+
+---@param winid integer
+---@param height integer
+function M.set_height(winid, height)
+  resize(winid, -1, height)
+end
+
 return M
