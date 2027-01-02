@@ -21,6 +21,7 @@
 --- - `applicable(view)`: the actions for the node under the cursor (cheatsheet, menu)
 --- - `selection(view)`: the marked nodes of this view, else the node under the cursor
 
+local sticky = require("filetree.native.sticky")
 local tbl = require("filetree.native.action.table")
 local notify = require("filetree.util.notify").create("[filetree.native]")
 
@@ -462,6 +463,7 @@ end
 function M.run_key(view, lhs)
   local t = view.actions
   if not t then return end
+  if lhs == "<2-LeftMouse>" and sticky.double_click(view, vim.fn.getmousepos()) then return end
   -- An action that presses its own key again while it runs (a feature that wraps what was on the key
   -- before it, like preview's <CR>) reaches the next action of the key, not itself once more.
   view._running = view._running or {}

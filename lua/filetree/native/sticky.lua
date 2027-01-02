@@ -233,6 +233,10 @@ function M.row_at(view, pos)
   return index and state.rows[index] or nil
 end
 
+---When a pinned row of a view was clicked last.
+---@type table<Filetree.View, integer>
+local clicked = setmetatable({}, { __mode = "k" })
+
 ---A click on a pinned row: put the cursor on that folder. The move itself is scheduled, this may be
 ---called from an expression mapping.
 ---@param view Filetree.View
@@ -243,11 +247,24 @@ function M.click(view, pos)
   if not row then return false end
   local target = view.tree:row(row)
   local id = target and target.id
+  clicked[view] = vim.uv.now()
   vim.schedule(function()
     local at = id ~= nil and view.tree:row_of(id) or nil
     if at and view.win and api.nvim_win_is_valid(view.win) then view:set_cursor(at) end
   end)
   return true
+end
+
+---The second click of a double click. The first one may have gone to the window alone, which had not the focus: then
+---the row under the mouse is still pinned, and the line it covers is not what was clicked. After a first click that
+---jumped, the double click is for the folder the cursor is on by now.
+---@param view Filetree.View
+---@param pos table  `getmousepos()` result.
+---@return boolean handled  false when the key has to do what it does on the row of the cursor.
+function M.double_click(view, pos)
+  local at = clicked[view]
+  if at and vim.uv.now() - at <= vim.o.mousetime then return false end
+  return M.click(view, pos)
 end
 
 return M

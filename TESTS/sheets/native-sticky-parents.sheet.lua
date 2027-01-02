@@ -4,7 +4,8 @@
 -- project with a deep folder of forty files, everything open. Not scrolled: nothing is pinned. Scrolled
 -- with the keyboard: the three nearest folders stand on top, drawn as their rows, and the cursor is
 -- not under them. Scrolled on with the wheel: still pinned. A click on the first pinned row puts the
--- cursor on that folder. Scrolled back to the top: the pinned rows are gone.
+-- cursor on that folder; from another window the first click focuses the tree, the second one jumps.
+-- Scrolled back to the top: the pinned rows are gone.
 -- Left for a person: how it reads (the pinned rows against the rows below), and a real terminal with a
 -- touchpad.
 return {
@@ -109,6 +110,49 @@ return {
       wait = "(_G.adapter.get_current_node() or {}).path == _G.work .. '/deep'",
       note = "the cursor is on the folder that was pinned first",
     },
+    {
+      lua = [[---One or two clicks on the first pinned row, from the window of the file.
+      _G.click = function(times)
+        local row = (vim.fn.getwininfo(_G.win)[1] or {}).winbar or 0
+        for _ = 1, times do
+          vim.api.nvim_input_mouse("left", "press", "", 0, row, 5)
+          vim.api.nvim_input_mouse("left", "release", "", 0, row, 5)
+        end
+      end
+      _G.leave = function()
+        vim.cmd("wincmd p")
+        assert(vim.api.nvim_get_current_win() ~= _G.win, "the tree still has the focus")
+        -- the clicks before count no more for a double click
+        vim.wait(vim.o.mousetime + 50, function() return false end)
+      end]],
+    },
+    { keys = "gg10<C-e>", note = "scroll down again" },
+    { wait = "_G.pinned() ~= nil" },
+    { lua = "_G.leave(); _G.click(1)", note = "from the window of the file: one click" },
+    { wait = "vim.api.nvim_get_current_win() == _G.win", note = "the tree has the focus" },
+    {
+      expect = "_G.pinned() ~= nil and (_G.adapter.get_current_node() or {}).path ~= _G.work .. '/deep'",
+      note = "and did not jump yet",
+    },
+    {
+      lua = "vim.wait(vim.o.mousetime + 50, function() return false end); _G.click(1)",
+      note = "a second click",
+    },
+    {
+      wait = "(_G.adapter.get_current_node() or {}).path == _G.work .. '/deep'",
+      note = "now the cursor is on the folder",
+    },
+    { keys = "gg10<C-e>" },
+    { wait = "_G.pinned() ~= nil" },
+    { lua = "_G.leave(); _G.click(2)", note = "the same as a double click" },
+    {
+      wait = "(_G.adapter.get_current_node() or {}).path == _G.work .. '/deep'",
+      note = "the cursor is on the folder",
+    },
+    {
+      expect = [[#vim.tbl_filter(function(w) return vim.api.nvim_buf_get_name(vim.api.nvim_win_get_buf(w)):find("/f%d%d%.lua$") ~= nil end, vim.api.nvim_list_wins()) == 0]],
+      note = "and the file below the pinned row was not opened",
+    },
     { keys = "gg" },
     { wait = "_G.pinned() == nil", note = "back at the top: nothing is pinned" },
     {
@@ -121,6 +165,5 @@ return {
   },
   manual = {
     "In a real terminal: scrolling with the wheel or a touchpad through a deep folder, the pinned rows follow without flicker",
-    "With the tree not focused: a click on a pinned row focuses the tree first, a second click jumps to the folder",
   },
 }

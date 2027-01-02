@@ -97,7 +97,8 @@ flowchart TB
   `false` turns it off; highlight `FiletreeSticky`). They are drawn as their
   rows of the tree are, badges included. The cursor never ends under them: a
   scroll takes it along, a move up scrolls the window. A click on a pinned
-  folder (with the tree focused) puts the cursor on that folder. Nothing is
+  folder (with the tree focused) puts the cursor on that folder; from another
+  window the first click focuses the tree, the second one jumps. Nothing is
   there, and nothing is computed, while the window shows the first row.
 - **State per tab.** What is open, the cursor, the sort order and the position
   belong to the view of a tab and survive closing its window.
@@ -148,8 +149,8 @@ config, or in a file the config includes, is not seen.
 ### Following the disk
 
 While its window is shown, the tree is told which folder changed and reads
-exactly that one again. `R` and `:Filetree refresh` are for the cases a watcher
-cannot see (a network drive), not for everyday use.
+exactly that one again. `R` and `:Filetree action refresh` are for the cases a
+watcher cannot see (a network drive), not for everyday use.
 
 ```mermaid
 sequenceDiagram
@@ -361,7 +362,8 @@ another plugin's source (tests, tasks) is a view the same way.
 - **Icons in the bar.** With a Nerd Font every tab shows an icon in front of its
   title; when the bar is narrower than the titles, the views that are not on
   screen keep the icon alone (without a Nerd Font, or with `native.icons =
-  false`, their titles are cut to three letters, then one, as before). The icon
+  false`, their titles are cut to three letters, then one; at last the `[!]` goes).
+  The icon
   is the one the source registers (`icon` of the source, see
   [the API](../api.md)); a view of `native.views` can set its own, and a title:
   `{ name = "work", title = "Work", icon = "\u{f0b1}", "buffers", "git" }`.

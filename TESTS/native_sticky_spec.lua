@@ -167,6 +167,23 @@ eq(
 )
 T.settle(30)
 eq("... the first pinned folder", (adapter.get_current_node() or {}).path, dir .. "/deep/a")
+-- a double click: its first click jumped, or went to the window that had not the focus
+scroll_to(first + 5)
+eq(
+  "a double click whose first click jumped is for the folder under the cursor",
+  sticky.double_click(view, { winid = win, line = top_line() + 1 }),
+  false
+)
+vim.wait(vim.o.mousetime + 50, function()
+  return false
+end)
+eq(
+  "one whose first click only focused the tree jumps, and opens no file below the pinned rows",
+  sticky.double_click(view, { winid = win, line = top_line() + 1 }),
+  true
+)
+T.settle(30)
+eq("... to the folder", (adapter.get_current_node() or {}).path, dir .. "/deep/a/b")
 
 -- ── the tree changes under the float ───────────────────────────────────────────
 scroll_to(first + 5)
