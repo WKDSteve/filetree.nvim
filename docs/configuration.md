@@ -13,7 +13,7 @@ require("filetree").setup({ adapter = "neotree" })
 
 **Mistakes are reported, not swallowed.** `setup()` checks every option you pass
 — top-level keys, feature names, and each `features.<name>` body against that
-feature's own schema. An unknown option (`features.trash.confrim`), a value of
+feature's own schema, and `native` against its own (`lua/filetree/native/schema.lua`). An unknown option (`features.trash.confrim`), a value of
 the wrong type (`max_history = "50"`), one outside its range (`debounce_ms = -1`)
 or outside its allowed set (`mode = "permenant"`), and a feature body that is not
 a table at all (`features.trash = true`) each produce a warning naming the

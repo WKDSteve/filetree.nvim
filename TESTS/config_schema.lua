@@ -168,6 +168,108 @@ do
   eq("check() does not mutate its input", body, { n = "x" })
 end
 
+-- ── the options of the own tree: `native` ────────────────────────────────────
+do
+  local function joined()
+    return table.concat(config.issues(), "\n")
+  end
+
+  config.setup({ native = { widht = 40, height = 9 } })
+  has("native: a typo is reported with a hint", joined(), "did you mean 'native.width'")
+  eq("native: the rest still counts", config.get().native, { height = 9 })
+
+  config.setup({ native = { width = "40", watch = false } })
+  has("native: a wrong type is reported", joined(), "option 'native.width' must be a number")
+  eq("native: ... and dropped, so the default applies", config.get().native, { watch = false })
+
+  config.setup({ native = { position = "lef" } })
+  has("native: a position there is not", joined(), [["left", "right", "top"]])
+  config.setup({ native = { ai = { enabled = true, keys = { aks = "x" } } } })
+  has("native: a typo in a nested table", joined(), "did you mean 'native.ai.keys.ask'")
+  eq("native: ... and the rest of it stays", config.get().native.ai, { enabled = true, keys = {} })
+  config.setup({ native = false })
+  has("native: no table at all", joined(), "option 'native' must be a table, got false")
+
+  local every = {
+    position = "float",
+    width = 40,
+    height = 9,
+    hijack_netrw = false,
+    group_empty_dirs = false,
+    icons = false,
+    max_entries = 0,
+    watch = false,
+    search_max = 50,
+    view_bar = false,
+    name_float = false,
+    ai = {
+      enabled = true,
+      provider = "p",
+      model = "m",
+      timeout_ms = 1000,
+      max_paths = 10,
+      keys = { ask = false, listen = "gl" },
+      button = false,
+      record = { tool = "sox", device = "d", silence = 1.5, max_seconds = 9 },
+    },
+    width_key = false,
+    expand_all_max = 5,
+    sticky_parents = false,
+    fs = { helper = false },
+    sparse_checkout = { enabled = false, icon = "x", key = false, max_kb = 10 },
+    views = { "files", { "buffers" }, { name = "work", title = "W", icon = "w", "buffers", "git" } },
+  }
+  config.setup({ native = vim.deepcopy(every) })
+  eq("native: every option passes without a message", config.issues(), {})
+  eq("native: ... and arrives as it was written", config.get().native, every)
+  config.setup({ native = { fs = { helper = "auto" }, sticky_parents = 0 } })
+  eq("native: the other forms of an option", config.issues(), {})
+
+  -- drift: the annotated options, the schema and the table above name the same fields
+  local function annotated(file, class)
+    local names, inside = {}, false
+    for _, line in ipairs(vim.fn.readfile(root .. "/lua/filetree/native/" .. file)) do
+      if line:find("^%-%-%-@class ") then
+        inside = line:match("^%-%-%-@class ([%w%.]+)") == class
+      elseif not line:find("^%-%-%-") then
+        inside = false
+      end
+      local name = inside and line:match("^%-%-%-@field ([%w_]+)%??")
+      if name then names[#names + 1] = name end
+    end
+    table.sort(names)
+    return names
+  end
+  local function keys_of(tbl)
+    local names = vim.tbl_keys(tbl)
+    table.sort(names)
+    return names
+  end
+  local fields = require("filetree.native.schema")
+  for _, case in ipairs({
+    { "init.lua", "Filetree.Native.Opts", fields, every },
+    { "ai/init.lua", "Filetree.Ai.Opts", fields.ai.fields, every.ai },
+    { "ai/record.lua", "Filetree.Ai.RecordOpts", fields.ai.fields.record.fields, every.ai.record },
+    {
+      "sparse/init.lua",
+      "Filetree.Sparse.Opts",
+      fields.sparse_checkout.fields,
+      every.sparse_checkout,
+    },
+  }) do
+    local names = annotated(case[1], case[2])
+    check(case[2] .. ": its annotation is found", #names > 0)
+    eq(case[2] .. ": the schema has exactly these fields", keys_of(case[3]), names)
+    eq(case[2] .. ": ... and the test sets each", keys_of(case[4]), names)
+  end
+  local native = require("filetree.native")
+  native.setup({})
+  local issues = {}
+  schema.check_native(native.options(), issues)
+  eq("native: its own defaults pass", issues, {})
+  config.setup({})
+end
+
 -- ── 2. through config.setup() / filetree.setup() ─────────────────────────────
 do
   local function joined()

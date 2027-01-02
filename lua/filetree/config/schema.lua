@@ -80,4 +80,13 @@ function M.check_feature(name, body, issues)
   return M.check(body, schema, path, issues)
 end
 
+---Validate the top-level table `native`, the options of the own tree, against `filetree.native.schema`.
+---@param body any
+---@param issues string[]  appended to
+---@return table? clean  nil when the body is dropped
+function M.check_native(body, issues)
+  local fields = require("filetree.native.schema")
+  return lib_schema.check(body, { "table", fields = fields }, "native", issues)
+end
+
 return M

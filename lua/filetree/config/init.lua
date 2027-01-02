@@ -90,6 +90,7 @@ local describe_unknown = schema.describe_unknown
 ---mutate `opts`. Recurses one level into `menu`; every `features.<name>` body
 ---is validated against the `SCHEMA` that feature module exports (see
 ---`filetree.config.schema`) and passed through untouched when it exports none.
+---`native` is checked against `filetree.native.schema`.
 ---A body that is not a table at all is dropped for every feature.
 ---@internal
 ---@param opts table
@@ -126,6 +127,8 @@ local function sanitize(opts)
         end
         clean[key] = clean_features
       end
+    elseif key == "native" then
+      clean[key] = schema.check_native(value, found_issues)
     elseif key == "menu" then
       if type(value) ~= "table" then
         found_issues[#found_issues + 1] = ("option 'menu' must be a table, got %s -- using the default"):format(
