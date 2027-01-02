@@ -83,13 +83,14 @@ require("filetree").setup({
   --   fs = { helper = "auto" }, -- the helper process: "auto" | false | a path (BACKENDS.md, "The helper process")
   -- },
 
-  -- Sources, decorators and actions for the own tree (see docs/api.md,
+  -- Sources, decorators, actions and previewers for the own tree (see docs/api.md,
   -- "Sources, decorators and actions"). Lists of entries; a later
   -- setup() replaces what an earlier one listed. Same as calling
-  -- require("filetree").source / .decorator / .action yourself.
+  -- require("filetree").source / .decorator / .action / .previewer yourself.
   -- sources    = {},
   -- decorators = {},
   -- actions    = {},
+  -- previewers = {},
 
   -- Named roots that portable paths are written with — see "Env roots" below.
   -- A created symlink's messages come out as `$REPOS_DIR/foo.nvim/x.lua` /
