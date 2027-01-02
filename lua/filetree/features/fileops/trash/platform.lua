@@ -10,6 +10,7 @@ local M = {}
 ---@field ok boolean
 ---@field err string?
 ---@field code integer?  The exit code of the program, when it is about this item alone.
+---@field said string?  The first line of what a failed program wrote to its error output.
 ---@field path string?   Where the item lies, when it was not deleted and `trash.guard` moved it.
 ---@field no_trash "put back"|"unsure"|nil  It is still there for want of a bin: the program would have deleted it for
 ---                                        good, or nobody can tell and it was not started.
@@ -59,7 +60,12 @@ local function run(argv, err_msg, cb, timeout_ms)
       vim.schedule(function()
         -- a process a signal ended is `code = 0, signal = N`: it has not trashed anything for sure
         local ok = res.code == 0 and (res.signal or 0) == 0
-        cb({ ok = ok, err = not ok and err_msg or nil, code = res.code })
+        cb({
+          ok = ok,
+          err = not ok and err_msg or nil,
+          code = res.code,
+          said = not ok and (res.stderr or ""):match("[^\r\n]+") or nil,
+        })
       end)
     end
   )
@@ -473,14 +479,19 @@ local function trash_linux(path, cb)
       end)
     end
   end
+  -- one item, so what the program says is about this one: "permission denied", "not supported here"
+  local function told(result)
+    if result.said then result.err = result.err .. ": " .. result.said:gsub("%c", "?") end
+    cb(result)
+  end
   -- Prefer gio (most widely available on modern desktops)
   if vim.fn.executable("gio") == 1 then
-    run({ "gio", "trash", path }, "gio trash failed", cb)
+    run({ "gio", "trash", path }, "gio trash failed", told)
     return
   end
   -- trash-cli fallback
   if vim.fn.executable("trash-put") == 1 then
-    run({ "trash-put", path }, "trash-put failed", cb)
+    run({ "trash-put", path }, "trash-put failed", told)
     return
   end
   -- Manual: move to XDG Trash
