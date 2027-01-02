@@ -100,6 +100,8 @@ return {
   -- Environment variables the specs read; a child editor inherits an allowlist only (never secrets).
   env_allow = {
     "FILETREE_ADAPTER_LINES",
+    -- TESTS/sheets/helper-real-linux.sheet.lua, TESTS/native_helper_spec.lua: the helper program to test.
+    "FILETREE_HELPER_TEST",
     "FILETREE_LIB_NVIM",
     "FILETREE_REAL_TRASH",
     -- TESTS/refs/run.lua: the wait limit and its test hooks (raising the limit on a slow machine
