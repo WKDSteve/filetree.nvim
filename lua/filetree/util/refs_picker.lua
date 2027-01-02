@@ -398,6 +398,7 @@ local function browse_telescope(refs, title)
       }),
       sorter = conf.generic_sorter({}),
       previewer = conf.grep_previewer({}),
+      get_selection_window = require("filetree.util.window").telescope_target,
     })
     :find()
   return true

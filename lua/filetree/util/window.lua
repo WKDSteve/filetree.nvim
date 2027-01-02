@@ -113,4 +113,20 @@ function M.open_editor_window(adapter, opts)
   return ok and new_win or nil
 end
 
+---For `get_selection_window` of a telescope picker that was started in the tree: the window its file opens in.
+---Telescope opens it in the window the picker came from. The window of the own tree keeps its buffer (`winfixbuf`),
+---`:edit` fails there, and telescope says nothing about it.
+---@param picker table|nil  The telescope picker.
+---@return integer winid  0 for the window the picker came from.
+function M.telescope_target(picker)
+  local from = picker and picker.original_win_id
+  if not from or not vim.api.nvim_win_is_valid(from) then return 0 end
+  local buffer = require("filetree.util.buffer")
+  if not buffer.is_tree_buffer(vim.api.nvim_win_get_buf(from)) then return 0 end
+  local win = buffer.find_editor_win(from)
+  if win then return win end
+  if vim.fn.exists("&winfixbuf") ~= 1 or not vim.wo[from].winfixbuf then return 0 end
+  return M.open_editor_window(require("filetree.adapter").get(), { empty = true }) or 0
+end
+
 return M

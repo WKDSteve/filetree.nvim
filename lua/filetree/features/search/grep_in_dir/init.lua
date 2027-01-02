@@ -138,6 +138,7 @@ local function via_telescope(dir, pattern)
     search = pattern or nil,
     hidden = _cfg.hidden,
     additional_args = _cfg.extra_args,
+    get_selection_window = require("filetree.util.window").telescope_target,
   }
   if pattern and pattern ~= "" then
     tel.grep_string(vim.tbl_extend("force", opts, { word_match = false }))
