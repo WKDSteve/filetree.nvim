@@ -3,8 +3,8 @@
 -- project with a folder of two files. A file shows its size right away (from the file system); the
 -- folder's size is added up in a process of its own (PowerShell on Windows, `du` elsewhere, run for
 -- real) and appears in its row once that process is done.
--- Left for a person: a large folder (the size comes later, the tree stays responsive while the
--- processes run one after another) and the same with the helper process (one walk in that process).
+-- A large folder is the sheet `filetree.size-info-large`.
+-- Left for a person: the same with the helper process (one walk in that process).
 return {
   id = "filetree.size-info",
   title = "filetree.nvim: the size of each file and folder in a column of the tree",
@@ -85,7 +85,6 @@ return {
     { expect = "vim.v.errmsg == ''", note = "and nothing raised" },
   },
   manual = {
-    "A large folder: its size comes later, and the tree stays responsive meanwhile",
     "With the helper process built (native.fs.helper): the folder sizes come from it, no process per folder",
   },
 }
