@@ -58,7 +58,11 @@ return {
       end]],
     },
     { input = "gr", note = "search in src" },
-    { wait = "vim.bo.filetype == 'fzf' and vim.fn.mode() == 't'", timeout = 10000, note = "fzf-lua opens" },
+    {
+      wait = "vim.bo.filetype == 'fzf' and vim.fn.mode() == 't'",
+      timeout = 10000,
+      note = "fzf-lua opens",
+    },
     { wait = "_G.fzf():find('0/0', 1, true) ~= nil", timeout = 10000, note = "and fzf is ready" },
     { input = "needle" },
     {
@@ -79,6 +83,9 @@ return {
       timeout = 10000,
       note = "<CR> opens the file",
     },
-    { expect = "vim.api.nvim_win_get_cursor(0)[1] == 2 and vim.api.nvim_get_current_win() ~= _G.win", note = "at its line, beside the tree" },
+    {
+      expect = "vim.api.nvim_win_get_cursor(0)[1] == 2 and vim.api.nvim_get_current_win() ~= _G.win",
+      note = "at its line, beside the tree",
+    },
   },
 }

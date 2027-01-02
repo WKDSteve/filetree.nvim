@@ -123,9 +123,17 @@ t.eq("target: one from the tree gets the editor window", target({ original_win_i
 vim.api.nvim_win_close(editor, true)
 local new = target({ original_win_id = tree })
 t.eq("target: with the tree alone a window is opened", new ~= 0 and new ~= tree, true)
-t.eq("target: ... which takes a file", vim.wo[new].winfixbuf or vim.bo[vim.api.nvim_win_get_buf(new)].buftype ~= "", false)
+t.eq(
+  "target: ... which takes a file",
+  vim.wo[new].winfixbuf or vim.bo[vim.api.nvim_win_get_buf(new)].buftype ~= "",
+  false
+)
 t.eq("target: and the tree stays", vim.bo[vim.api.nvim_win_get_buf(tree)].filetype, "neo-tree")
-t.eq("target: a window that is gone is telescope's business", target({ original_win_id = editor }), 0)
+t.eq(
+  "target: a window that is gone is telescope's business",
+  target({ original_win_id = editor }),
+  0
+)
 
 vim.cmd.cd("/")
 t.finish("telescope_selection_spec")

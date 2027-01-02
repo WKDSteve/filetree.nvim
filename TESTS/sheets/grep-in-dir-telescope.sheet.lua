@@ -87,6 +87,9 @@ return {
       timeout = 10000,
       note = "<CR> opens the file",
     },
-    { expect = "vim.api.nvim_win_get_cursor(0)[1] == 2 and vim.api.nvim_get_current_win() ~= _G.win", note = "at its line, beside the tree" },
+    {
+      expect = "vim.api.nvim_win_get_cursor(0)[1] == 2 and vim.api.nvim_get_current_win() ~= _G.win",
+      note = "at its line, beside the tree",
+    },
   },
 }

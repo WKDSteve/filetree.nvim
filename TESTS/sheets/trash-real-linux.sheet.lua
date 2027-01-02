@@ -128,7 +128,10 @@ return {
     },
     { expect = [[_G.empty()]], note = "nothing is left in the trash" },
 
-    { lua = [[_G.only_trash_put(); _G.mark()]], note = "gio is not on the PATH any more; mark the three" },
+    {
+      lua = [[_G.only_trash_put(); _G.mark()]],
+      note = "gio is not on the PATH any more; mark the three",
+    },
     { keys = "d" },
     { wait = [[_G.asks("Delete all at once")]], timeout = 5000 },
     { keys = "hh<CR>" },
