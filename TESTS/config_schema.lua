@@ -310,6 +310,7 @@ do
     { a = "x" },
     { "ab" },
     { "a", "漢" },
+    { "\t" }, -- Neovim takes it, a frame has no use for a raw control character
     { { "x", "H", "y" } },
     { {} },
     { { "x", true } },
