@@ -176,6 +176,10 @@ Shows the path from the tree root down to the current node, so a deeply
 nested file's location is legible without scrolling up through every
 parent directory.
 
+**Which file.** While the cursor moves in the tree, the trail is the one of
+the node under it, in every editor window. Back in a file, each window names
+the file it shows itself; a terminal or the quickfix list names none.
+
 **Sharing the winbar.** In `"winbar"` mode (the default) the trail is
 written to every non-tree, non-floating window — and `vim.wo.winbar` is a
 surface with no notion of an owner. `my.nvim`'s breadcrumbs put a symbol

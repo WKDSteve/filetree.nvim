@@ -151,17 +151,49 @@ local function set_winbar(win, line)
   require("ui.winbar").set(line, win)
 end
 
-local function update_winbar(highlighted, target_win)
-  if not target_win or not vim.api.nvim_win_is_valid(target_win) then return end
-  -- Set winbar on all non-tree, non-floating windows
+---The windows the trail was written to: only such a line is taken away again.
+---@type table<integer, true>
+local _written = {}
+
+---The non-tree, non-floating windows; none while no tree is open.
+---@param tree_win integer?
+---@return integer[]
+local function editor_windows(tree_win)
+  local out = {}
+  if not tree_win or not vim.api.nvim_win_is_valid(tree_win) then return out end
   for _, win in ipairs(vim.api.nvim_list_wins()) do
-    if win ~= target_win and vim.api.nvim_win_is_valid(win) then
-      local cfg = vim.api.nvim_win_get_config(win)
-      if cfg.relative == "" then -- not floating
-        local is_tree =
-          require("filetree.util.buffer").is_tree_buffer(vim.api.nvim_win_get_buf(win))
-        if not is_tree then set_winbar(win, " " .. highlighted) end
-      end
+    if
+      win ~= tree_win
+      and vim.api.nvim_win_get_config(win).relative == ""
+      and not require("filetree.util.buffer").is_tree_buffer(vim.api.nvim_win_get_buf(win))
+    then
+      out[#out + 1] = win
+    end
+  end
+  return out
+end
+
+local function update_winbar(highlighted, tree_win)
+  for _, win in ipairs(editor_windows(tree_win)) do
+    _written[win] = true
+    set_winbar(win, " " .. highlighted)
+  end
+end
+
+---Every editor window names the file it shows: after the tree named one entry for all of them, and because entering
+---a file says nothing about the windows beside it. What shows no file (a terminal, the quickfix list) loses the trail.
+---@param tree_win integer?
+local function winbar_per_window(tree_win)
+  for _, win in ipairs(editor_windows(tree_win)) do
+    local buf = vim.api.nvim_win_get_buf(win)
+    local path = vim.bo[buf].buftype == "" and vim.api.nvim_buf_get_name(buf) or ""
+    if path ~= "" then
+      local _, highlighted = build(path)
+      _written[win] = true
+      set_winbar(win, " " .. highlighted)
+    elseif _written[win] then
+      _written[win] = nil
+      set_winbar(win, "")
     end
   end
 end
@@ -215,14 +247,19 @@ end
 
 ---Recompute and display the breadcrumb for `path`.
 ---@param path string
-function M.update(path)
+---@param entered? boolean  `path` is the file that was entered: in `"winbar"` mode each window gets its own file's.
+function M.update(path, entered)
   local plain, highlighted = build(path)
   _current = plain
 
   local mode = _cfg.mode
   if mode == "winbar" then
     local tree_win = _adapter and _adapter.get_winid and _adapter.get_winid() or -1
-    update_winbar(highlighted, tree_win)
+    if entered then
+      winbar_per_window(tree_win)
+    else
+      update_winbar(highlighted, tree_win)
+    end
   elseif mode == "float" then
     update_float(plain)
   end
@@ -270,7 +307,7 @@ function M.setup(config, adapter)
       load = function(ctx)
         if vim.bo[ctx.buf].buftype ~= "" then return end
         local path = vim.api.nvim_buf_get_name(ctx.buf)
-        if path and path ~= "" then M.update(path) end
+        if path and path ~= "" then M.update(path, true) end
       end,
     })
   end
@@ -292,6 +329,7 @@ function M.teardown()
   bufevents.unregister("breadcrumbs")
   close_float()
   _current = ""
+  _written = {}
   _adapter = nil
   if _augroup then
     au.del_group(_augroup)
