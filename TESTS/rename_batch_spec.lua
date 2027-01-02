@@ -152,4 +152,21 @@ refs.handle_result = real_handle
 ok, err = pcall(finish, 0)
 t.eq("the buffer is gone when the references are done: no error", ok or err, true)
 
+-- ── dropping it ───────────────────────────────────────────────────────────────
+
+local untouched = open({ "dup/uno" })
+t.eq("just opened, it has no changes", vim.bo[untouched].modified, false)
+ok, err = pcall(vim.cmd.bdelete)
+t.eq("... and `:bd` drops it", ok or err, true)
+local typed_in = open({ "dup/uno" })
+t.eq(
+  "the head names the way out that also works with changes",
+  vim.api.nvim_buf_get_lines(typed_in, 0, 1, false)[1]:find(":bd!", 1, true) ~= nil,
+  true
+)
+t.eq("... the message too", t.heard(":bd!"), true)
+vim.api.nvim_buf_set_lines(typed_in, 2, -1, false, { "tres" })
+ok, err = pcall(vim.cmd, "bdelete!")
+t.eq("... it does, and nothing is renamed", { ok or err, t.cat("dup/uno") }, { true, "1" })
+
 t.finish("rename_batch_spec")

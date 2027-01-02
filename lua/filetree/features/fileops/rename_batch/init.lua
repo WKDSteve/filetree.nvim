@@ -348,7 +348,7 @@ function M.open()
   -- around a header added after the fact.
   local HEADER_LINES = 2
   local header = string.format(
-    "-- filetree: rename %d items. Edit names, then :w to apply or :bd to cancel.",
+    "-- filetree: rename %d items. Edit names, then :w to apply or :bd! to cancel.",
     #entries
   )
   local lines = { header, "" }
@@ -364,6 +364,8 @@ function M.open()
   vim.api.nvim_set_option_value("buftype", "acwrite", { buf = bufnr })
   vim.api.nvim_set_option_value("bufhidden", "wipe", { buf = bufnr })
   vim.api.nvim_set_option_value("swapfile", false, { buf = bufnr })
+  -- nothing of the user's in it yet: `:bd` and `:q` drop it without asking
+  vim.api.nvim_set_option_value("modified", false, { buf = bufnr })
 
   local augroup = au.group("filetree_rename_batch_" .. bufnr, true)
   -- The id of every autocmd made through the wrapper, so the BufDelete hook can
@@ -408,7 +410,7 @@ function M.open()
   -- Syntax: make header lines look like comments
   vim.cmd("syntax match Comment /^--.*$/")
 
-  notify.info(string.format("Edit %d filenames. :w to apply, :bd to cancel.", #entries))
+  notify.info(string.format("Edit %d filenames. :w to apply, :bd! to cancel.", #entries))
 end
 
 -- ── Setup ─────────────────────────────────────────────────────────────────────
