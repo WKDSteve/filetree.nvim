@@ -9,6 +9,9 @@
 
 local M = {}
 
+---How the refusal of a named pipe starts.
+M.PIPE = "Not opened, it is a named pipe: "
+
 ---`path` as the argument of a command: absolute, so that its first character is no `+cmd` or `>>`.
 ---@param path string
 ---@return string
@@ -28,10 +31,22 @@ local function run(command, path)
   if not ok then error(err, 0) end
 end
 
+---Whether `path` is a named pipe, and then it is said: Neovim would wait in the open until something writes to it, and
+---with it every unsaved buffer. Asked ahead by whoever makes a window for the file first.
 ---@param path string
+---@return boolean refused
+function M.refuse_pipe(path)
+  local stat = vim.uv.fs_stat(path)
+  if not stat or stat.type ~= "fifo" then return false end
+  require("filetree.util.notify").create("[filetree]").warn(M.PIPE .. path)
+  return true
+end
+
+---@param path string  A named pipe is refused (an error).
 ---@param opts? { cmd?: "edit"|"split"|"vsplit"|"tabedit", mods?: table }
 function M.open(path, opts)
   opts = opts or {}
+  if M.refuse_pipe(path) then error(M.PIPE .. path, 0) end
   local has, lib = pcall(require, "lib.nvim.buffer.open_literal")
   if has then
     lib(path, opts)

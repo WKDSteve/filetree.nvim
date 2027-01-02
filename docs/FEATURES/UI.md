@@ -24,7 +24,11 @@ file) opens in the editor: only a file with the header Outlook writes is a mail.
 In the editor-window mode a binary file, or a file larger than
 `features.preview.max_bytes` (default 1 MiB, `0` = no limit), is not loaded:
 the window stays as it was and a one-line notice says why. The floating mode
-hex-dumps binaries and reads only the first `max_lines` lines.
+hex-dumps binaries and reads only the first `max_lines` lines. A named pipe or
+a device is never read, neither mode: that would hold the editor until something
+writes to it. For the same reason a named pipe is not opened from the tree by
+filetree.nvim's own keys; a message says so. (The `<CR>` of another tree plugin
+is that plugin's.)
 
 ### Image viewer
 

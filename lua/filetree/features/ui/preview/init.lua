@@ -330,6 +330,9 @@ end
 
 -- ── Text preview helpers ──────────────────────────────────────────────────────
 
+---Reading a named pipe or a device waits for somebody to write to it, and the editor with it.
+local NOT_REGULAR = "no regular file"
+
 ---Bytes read from the start of a file of unknown type to look for a NUL.
 local PROBE_BYTES = 512
 
@@ -370,6 +373,8 @@ local function read_text(path)
 end
 
 local function list_dir(path)
+  -- not readdir(): it answers an empty list for a folder that may not be read
+  if not uv.fs_scandir(path) then return { "(cannot list directory)" } end
   local ok, entries = pcall(vim.fn.readdir, path)
   if not ok then return { "(cannot list directory)" } end
   table.sort(entries)
@@ -422,8 +427,12 @@ local function open_preview(node)
   local is_dir = vim.fn.isdirectory(path) == 1
   local lines, ft
 
+  local stat = not is_dir and uv.fs_stat(path) or nil
   if is_dir then
     lines = list_dir(path)
+    ft = ""
+  elseif stat and stat.type ~= "file" then
+    lines = { ("(%s: %s)"):format(NOT_REGULAR, stat.type) }
     ft = ""
   elseif is_binary(path) then
     lines = hex_dump(path)
@@ -566,9 +575,10 @@ end
 ---@param path string
 ---@return string? reason  Completes "<name> is ...".
 local function buf_refusal(path)
+  local stat = uv.fs_stat(path)
+  if stat and stat.type ~= "file" then return NOT_REGULAR end
   local limit = _cfg.max_bytes
   if type(limit) == "number" and limit > 0 then
-    local stat = uv.fs_stat(path)
     if stat and stat.size > limit then
       return ("larger than %d bytes (features.preview.max_bytes)"):format(limit)
     end

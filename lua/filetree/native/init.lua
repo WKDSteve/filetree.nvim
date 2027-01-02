@@ -445,6 +445,7 @@ end
 ---@param win? integer  Open it in this window (a window picker's answer) instead of choosing one.
 ---@return boolean
 function M.open_path(view, path, mode, win)
+  if require("filetree.util.open_literal").refuse_pipe(path) then return false end
   return (open_in_editor(view, file_shower(path), mode or "edit", win))
 end
 
@@ -462,7 +463,9 @@ function M.open_node(view, node, mode, win)
   if type(bufnr) == "number" and api.nvim_buf_is_valid(bufnr) then
     -- by number: a terminal has no file name, and a file open in a buffer is that buffer
     ok, shown_in = open_in_editor(view, buffer_shower(bufnr), mode or "edit", win)
-  elseif type(node.path) == "string" then
+  elseif
+    type(node.path) == "string" and not require("filetree.util.open_literal").refuse_pipe(node.path)
+  then
     ok, shown_in = open_in_editor(view, file_shower(node.path), mode or "edit", win)
   end
   if ok and shown_in and type(data.lnum) == "number" then

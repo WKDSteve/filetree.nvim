@@ -69,7 +69,7 @@ end
 ---@param cmd "split"|"vsplit"
 local function open_in_editor(cmd)
   local path = current_file_path()
-  if not path then return end
+  if not path or require("filetree.util.open_literal").refuse_pipe(path) then return end
 
   local tree_win = _adapter and _adapter.get_winid and _adapter.get_winid()
   local win = bufutil.find_editor_win(tree_win)
@@ -93,7 +93,7 @@ end
 
 function M.open_tabnew()
   local path = current_file_path()
-  if not path then return end
+  if not path or require("filetree.util.open_literal").refuse_pipe(path) then return end
   require("filetree.util.open_literal").open(path, { cmd = "tabedit" })
 end
 
