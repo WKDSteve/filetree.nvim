@@ -737,7 +737,33 @@ vim.health = {
 ai.health()
 ai.setup(nil)
 ai.health()
+-- with ai.nvim: the part that speaking lacks, and only that one
+package.loaded["ai"] = ai_stub
+ai.setup({ enabled = true })
+local function voice_line(recorder, engine)
+  record.tool = function()
+    if recorder then return "sox", nil end
+    return nil, "no recorder: install ffmpeg or sox"
+  end
+  package.loaded["media"] = {
+    transcribe = function() end,
+    transcribe_available = function()
+      return engine
+    end,
+  }
+  ai.health()
+  return said[#said]
+end
+local no_recorder, no_engine = voice_line(false, true), voice_line(true, false)
+local complete = voice_line(true, true)
+record.tool = real_tool
+package.loaded["media"], package.loaded["ai"] = nil, nil
 vim.health = real_health
+eq("health: each part that speaking lacks by its name", { no_recorder, no_engine, complete }, {
+  "info native.ai: no microphone: no recorder: install ffmpeg or sox",
+  "info native.ai: no microphone: media.nvim has no whisper engine ready (:checkhealth media)",
+  "ok native.ai: speaking works (sox, media.nvim)",
+})
 eq("health: on without ai.nvim, and off", {
   said[1] and said[1]:match("^warn native%.ai: on, but ai%.nvim is not installed") ~= nil,
   said[2],
