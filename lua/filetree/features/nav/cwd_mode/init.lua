@@ -648,13 +648,14 @@ local function badge_text()
     and P.pinned() == _cache_pinned
     and width == _cache_width
   then
-    return _cache_text, _cache_hl
+    return _cache_text --[[@as string]], _cache_hl
   end
 
   local cfg = _cfg.indicator
   local label_set = cfg[LABEL_SET_BY_STYLE[cfg.style]] or cfg.labels
   local label = (label_set and label_set[P.mode()]) or ""
 
+  local pinned = P.pinned()
   local text, hl
   if label == "" then
     text, hl = "", nil
@@ -662,15 +663,15 @@ local function badge_text()
     text = label
     hl = cfg.hl[P.mode()]
     local show = cfg.show_path
-    if P.pinned() and (show == "always" or (show == "lock" and P.mode() == "lock")) then
+    if pinned and (show == "always" or (show == "lock" and P.mode() == "lock")) then
       -- The tree width is the budget: a badge that wraps is worse than one
       -- that elides, and the trailing segments are the informative ones.
       local budget = width - #label - 3
-      if budget > 6 then text = label .. "  " .. path_shorten(P.pinned(), budget) end
+      if budget > 6 then text = label .. "  " .. path_shorten(pinned, budget) end
     end
   end
 
-  _cache_mode, _cache_pinned, _cache_width = P.mode(), P.pinned(), width
+  _cache_mode, _cache_pinned, _cache_width = P.mode(), pinned, width
   _cache_text, _cache_hl = text, hl
   _cache_valid = true
   return text, hl

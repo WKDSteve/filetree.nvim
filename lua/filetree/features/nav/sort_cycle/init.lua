@@ -74,10 +74,11 @@ local function supported()
   return true
 end
 
----@param kind string
+---@param kind FiletreeSortKind
 ---@param descending boolean
 ---@return boolean ok
 local function apply(kind, descending)
+  ---@cast _adapter -? every caller asked `supported()`
   local ok, reason = _adapter.set_sort(kind, descending)
   if not ok then
     notify.warn(reason or "sort failed")
@@ -97,6 +98,7 @@ end
 ---@return boolean ok
 function M.cycle()
   if not supported() then return false end
+  ---@cast _adapter -?
   local current = _adapter.get_sort()
   local at = 0
   for i, kind in ipairs(ORDER) do
@@ -110,16 +112,18 @@ end
 ---@return boolean ok
 function M.reverse()
   if not supported() then return false end
+  ---@cast _adapter -?
   local current = _adapter.get_sort() or { kind = "name", descending = false }
   return apply(current.kind, not current.descending)
 end
 
 ---Switch the order by a status (`kind`: "git" or "diagnostics") on, or off again (back to the name) when it is
 ---the one in force.
----@param kind string
+---@param kind FiletreeSortKind
 ---@return boolean ok
 function M.order_by(kind)
   if not supported() then return false end
+  ---@cast _adapter -?
   local current = _adapter.get_sort()
   if current and current.kind == kind then return apply("name", false) end
   return apply(kind, false)

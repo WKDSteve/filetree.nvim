@@ -43,7 +43,7 @@ function M.cwd_inside(src, cwd)
 end
 
 ---Build the message for a failed move.
----@param err string  libuv error of the move
+---@param err string?  libuv error of the move
 ---@param src string  the path that could not be moved
 ---@param opts? { cwd?: string, holders?: { pid: integer, name: string }[], folder?: boolean }  folder: `src` is one, and its holders were looked up
 ---@return string
@@ -73,7 +73,7 @@ end
 
 ---Explain a failed move. Calls `cb(message)` exactly once, immediately unless a holder
 ---lookup is needed (then once it answered, or after `timeout` ms).
----@param err string
+---@param err string?
 ---@param src string
 ---@param cb fun(message: string)
 ---@param opts? { timeout?: integer }

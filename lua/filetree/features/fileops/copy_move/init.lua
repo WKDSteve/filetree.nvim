@@ -382,9 +382,11 @@ local function do_paste_impl(dst_dir, conflict_mode, overrides, asked, since)
   -- cleared) while the reference scan below still runs is for the next paste.
   local items = _clipboard
   local _, reason = buffer.moved_buffers()
-  if reason and vim.iter(items):any(function(e)
+  ---@param e ClipboardEntry
+  local function cut(e)
     return e.op ~= "copy"
-  end) then
+  end
+  if reason and vim.iter(items):any(cut) then
     notify.error("Pasting what was cut " .. reason)
     return
   end

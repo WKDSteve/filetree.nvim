@@ -179,7 +179,8 @@ local function write_file(file, lines, form)
     -- `readfile` hands a NUL over as a line break
     out[i] = line:gsub("\n", "\0") .. (form.cr[i] and "\r" or "")
   end
-  local ok, err = false, "it is read-only"
+  local ok = false
+  local err = "it is read-only" ---@type string?
   -- the rename would get past the write protection of the file itself
   if vim.uv.fs_access(file, "W") then
     ok, err = write_atomic(file, (form.bom and BOM or "") .. table.concat(out, "\n"))

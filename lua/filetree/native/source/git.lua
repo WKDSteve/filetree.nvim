@@ -153,8 +153,10 @@ local function run_on(verb, run, nodes, ctx)
   local notify = require("filetree.util.notify").create("[filetree.native]")
   local left = #nodes
   for _, node in ipairs(nodes) do
-    local repo = M.repo_of(list.parent(node.path) or node.path)
-    run({ node.path }, { dir = repo }, function(done, err)
+    -- both actions that come here need a `path`
+    local path = node.path --[[@as string]]
+    local repo = M.repo_of(list.parent(path) or path)
+    run({ path }, { dir = repo }, function(done, err)
       if not done then
         notify.warn(("git %s %s: %s"):format(verb, node.label, vim.trim(err or "failed")))
       end
@@ -193,7 +195,9 @@ end
 ---@param ctx table
 ---@param fn fun()
 local function in_editor(node, ctx, fn)
-  if require("filetree.native").open_node(ctx.tree, { path = node.path }, "edit") then fn() end
+  -- the file alone, whatever else the node carries in `data`
+  local file = { id = node.id, label = node.label, path = node.path }
+  if require("filetree.native").open_node(ctx.tree, file, "edit") then fn() end
 end
 
 ---@return Filetree.Action[]

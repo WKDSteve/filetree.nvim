@@ -157,11 +157,12 @@ end
 
 local _ns = vim.api.nvim_create_namespace("filetree_ignore_list")
 
----@param names string[]
 ---The own tree's decorator for ignored names; nil on every other backend.
 ---@type Filetree.Decorate.Nodes|nil
 local _decor = nil
 
+---@param names string[]
+---@param follows boolean  Follow the redraws of the tree.
 local function apply_dim(names, follows)
   local set = {}
   for _, n in ipairs(names) do

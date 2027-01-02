@@ -244,9 +244,11 @@ end
 ---Where the tree cursor is now (line, and the node's path), nil without a tree window.
 ---@return FiletreePlaceCursorHold?
 local function tree_line()
-  local win = _adapter and _adapter.get_winid and _adapter.get_winid()
+  local adapter = _adapter
+  if not adapter then return nil end
+  local win = adapter.get_winid and adapter.get_winid()
   if not (win and win > 0 and vim.api.nvim_win_is_valid(win)) then return nil end
-  local node = _adapter.get_current_node and _adapter.get_current_node()
+  local node = adapter.get_current_node and adapter.get_current_node()
   return { line = vim.api.nvim_win_get_cursor(win)[1], path = node and node.path or nil }
 end
 

@@ -27,7 +27,7 @@ end
 ---@internal
 ---Wrap a base notifier so `debug` only emits (visibly, as INFO) when the global
 ---debug switch is on — a no-op otherwise. info/warn/error pass straight through.
----@param base FiletreeNotifier
+---@param base Lib.Notify.Notifier
 ---@return FiletreeNotifier
 local function with_debug_gate(base)
   return {

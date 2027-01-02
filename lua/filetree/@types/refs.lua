@@ -24,6 +24,8 @@
 ---@field display    string   Picker/quickfix display text.
 ---@field start      string?  C: the include folder the path was read from.
 ---@field ignored    boolean?  `refs.scan.ignore` names the file: never rewritten.
+---@field item       integer?  Python: which name of its statement this is, see `settle`.
+---@field statement  FiletreePythonFrom?  Python: the statement the name stands in.
 ---@field leaves     { module: string, text: string }?  Python: the name goes to another package, see `settle`.
 
 ---Everything a provider needs to know about one pending mutation.
@@ -129,6 +131,21 @@
 ---@field birthtime { sec: integer, nsec: integer }
 ---@field real      string  Where the path leads, every link followed.
 
+---What `refs.prefetch` takes.
+---@class FiletreeRefsPrefetchOpts
+---@field op?     "rename"|"move"|"delete"|"copy"
+---@field mode?   "ask"|"auto"|"off"
+---@field root?   string
+---@field cfg?    FiletreeRefsConfig
+---@field now_at? string  Where the item is when it was moved before the search.
+
+---What `refs.outgoing.scan` takes.
+---@class FiletreeOutgoingScanOpts
+---@field root?    string
+---@field base?    string  Resolve a relative target against this file (default: the one that is read).
+---@field env?     FiletreeRefEnvRoots
+---@field imports? boolean  The relative imports of code files, too.
+
 ---Result of a scan: the refs themselves plus the plans that produced them
 ---(kept so the resolve step can call the right `retarget`).
 ---@class FiletreeRefScanResult
@@ -136,6 +153,7 @@
 ---@field plans table<string, table<string, FiletreeRefPlan>>  source path → provider → plan
 ---@field incomplete? boolean  The candidate search was cut short (fallback walk capped or cancelled, already warned about); refs may be missing. `refs.handle_result` and `refs.for_delete` warn when it is set.
 ---@field unreadable? string[]  Candidate files the search named but that could not be read (locked, no permission); their refs are missing, so the count is a lower bound. Warned about like `incomplete`.
+---@field timed_out? integer  The limit in ms a ripgrep run did not finish within; `incomplete` is set with it.
 ---@field failed? string[]  Providers that failed to plan, "'<provider>' for <file>"; `incomplete` is set with it.
 
 ---@class FiletreeRefsScanConfig

@@ -459,7 +459,7 @@ function M.ask(text, view)
   end
   -- a provider that never calls back must not block the next request for the rest of the session
   -- (ai.nvim ends a request at timeout_ms; this is the backstop behind it, a little later)
-  local timeout = tonumber(options.timeout_ms) or DEFAULTS.timeout_ms
+  local timeout = (tonumber(options.timeout_ms) or DEFAULTS.timeout_ms) --[[@as number]]
   vim.defer_fn(function()
     if pending ~= token then return end
     pending = nil

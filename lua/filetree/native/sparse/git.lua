@@ -86,13 +86,14 @@ function M.run(top, args, opts, cb)
     answer({ ok = false, stdout = "", stderr = require("filetree.util.start_text").text(obj) })
     return nil
   end
+  local child = obj --[[@as vim.SystemObj]]
   local limit = not opts.online and M.TIMEOUT_MS or nil
   if limit then
     -- a timer of its own, not `vim.system`'s: that one answers only when the pipes are closed, and a
     -- child of git may hold them open
     timer = vim.defer_fn(function()
       if answered then return end
-      pcall(obj.kill, obj, 9)
+      pcall(child.kill, child, 9)
       answer({
         ok = false,
         stdout = "",
@@ -101,7 +102,7 @@ function M.run(top, args, opts, cb)
       })
     end, limit)
   end
-  return obj
+  return child
 end
 
 return M

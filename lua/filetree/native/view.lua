@@ -27,6 +27,7 @@ local pane_mod = require("filetree.native.pane")
 local bar = require("filetree.native.bar")
 local sticky = require("filetree.native.sticky")
 local sparse = require("filetree.native.sparse")
+local window = require("filetree.util.window")
 
 local api = vim.api
 
@@ -89,13 +90,13 @@ local left_col = {}
 ---@field win integer?
 ---@field position FiletreeTreePosition
 ---@field tree Lib.Tree
----@field sort { kind: "name"|"size"|"mtime", descending: boolean }
+---@field sort { kind: FiletreeSortKind, descending: boolean }
 ---@field hide_ignored boolean
 ---@field cursor_id string?
 ---@field root_error string?  Why the root could not be read, when it could not.
 ---@field view_name string  The view on screen: "files", or the name of a view of registered sources.
 ---@field private _panes table<string, Filetree.Pane>  The trees of the other views, by view name.
----@field private _pane Filetree.Pane?  The one on screen; nil while the files are shown.
+---@field package _pane Filetree.Pane?  The one on screen; nil while the files are shown.
 ---@field private _file_sections table<string, Filetree.FilesSection>  The files as a section of a view of sections, by view name.
 ---@field private _files_cursor any  Where the cursor of the files was when another view took over.
 ---@field private _deferred (fun())[]  Changes of the file listing asked for while another view was shown.
@@ -113,16 +114,16 @@ local left_col = {}
 ---@field _open_wanted table<string, (string|number)[]>  Per view of sources not shown yet: the nodes to have open when it is.
 ---@field _root_forward string[]  The roots gone back from, for the way forward again.
 ---@field _name_shown { name: string, lnum: integer, col: integer }?  What that float says, and where.
----@field private _sync boolean
+---@field _sync boolean
 ---@field private _loaded table<string, true>  Folder ids whose children were read.
 ---@field private _hidden_open table<string, string>  Hidden folders that were opened: id -> path.
 ---@field _has_hidden boolean?  It shows, or showed, something a sparse checkout leaves out.
----@field private _unsubscribe_sparse fun()?
+---@field package _unsubscribe_sparse fun()?
 ---@field private _alias table<string, string>  A folder inside a merged line -> the id of that line.
 ---@field private _chains table<string, string[]>  Listed folder -> the folders its listing put into `_alias`.
----@field private _kept table<string, true>  Paths shown although their folder is cut at `max_entries` before them (they were revealed).
+---@field _kept table<string, true>  Paths shown although their folder is cut at `max_entries` before them (they were revealed).
 ---@field private _kept_in table<string, string>  Folder -> the one path of `_kept` in it.
----@field private _prev_buf integer?  The buffer a `current` view replaced.
+---@field _prev_buf integer?  The buffer a `current` view replaced.
 ---@field private _watches table<string, fun()>  Watched folder -> give the reference back.
 ---@field private _unsubscribe_watch fun()?
 ---@field private _reading table<string, boolean>  Folder ids being read again: true = read once more after this one.
@@ -134,7 +135,7 @@ local left_col = {}
 ---@field private _search_gen integer?
 ---@field private _main_cursor string?  Where the cursor of the main tree was when the search began.
 ---@field private _seen_closed boolean?  The window was closed at least once.
----@field private _opts Filetree.View.Opts
+---@field _opts Filetree.View.Opts
 ---@field private _loader_fn fun(node: Filetree.Node, cb: fun(list?: Filetree.Node[], err?: string))
 local View = {}
 View.__index = View
@@ -270,7 +271,6 @@ end
 
 -- ── model ──────────────────────────────────────────────────────────────────────
 
----@private
 ---@return fun(name: string, path: string): boolean
 function View:_hide()
   if not self.hide_ignored or not self._opts.hide then
@@ -382,7 +382,7 @@ function View:_shows_hidden()
 end
 
 ---What is hidden in the work tree `top` is something else now: list the folders of it again.
----@private
+---@package
 ---@param top string
 function View:_hidden_changed(top)
   for id in pairs(self._loaded) do
@@ -418,7 +418,7 @@ function View:_now(fn)
   if not ok then error(err, 0) end
 end
 
----@private
+---@package
 function View:_build()
   self:_drop_search()
   self._loaded, self._alias, self._reading = {}, {}, {}
@@ -605,7 +605,7 @@ function View:refresh_dir(id)
   if not node or not node.path then return end
   self._reading[id] = false
   local generation = self._generation
-  local dir = node.path
+  local dir = node.path --[[@as string]]
   service.invalidate(dir)
   service.list(dir, function(entries)
     -- the view shows another tree by now: this answer belongs to none of its folders
@@ -1191,7 +1191,7 @@ function View:reveal(path)
     if id == nil and self:_files_section() and list.inside(self.root, path) then
       -- the files are a section of this view: open the folders on the way, as in the files view
       local chain = {}
-      local current = path
+      local current = path ---@type string?
       while current and current ~= self.root do
         table.insert(chain, 1, current)
         current = list.parent(current)
@@ -1217,7 +1217,7 @@ function View:reveal(path)
   end
   if not list.inside(self.root, path) then return false end
   local chain = {}
-  local current = path
+  local current = path ---@type string?
   while current and current ~= self.root do
     table.insert(chain, 1, current)
     current = list.parent(current)
@@ -1431,7 +1431,7 @@ function View:_search_draw()
   if not (self.cursor_id and self.tree:row_of(self.cursor_id) and self.cursor_id ~= self.root) then
     local first = nil
     for i = 2, self.tree:count() do
-      local row = self.tree:row(i)
+      local row = self.tree:row(i) --[[@as Lib.Tree.Row]]
       if row.node.kind == "file" then
         first = row.id
         break
@@ -1587,7 +1587,7 @@ function View:refresh()
 end
 
 ---Build the tree again from the cache: for a change of what is listed (sort order, hidden names).
----@private
+---@package
 function View:_relist()
   if self._pane then
     -- the files section of the view on screen lists with the new order at once
@@ -1712,7 +1712,7 @@ function View:expand_all(id, max)
     end
     local out = {}
     for i = first, last do
-      local row = tree:row(i)
+      local row = tree:row(i) --[[@as Lib.Tree.Row]]
       local node = row.node
       -- a link to a folder is not followed: it may point back up
       local link = type(node.data) == "table" and node.data.is_link == true
@@ -1773,7 +1773,7 @@ function View:_sort_rank()
   end
 end
 
----@param kind "name"|"size"|"mtime"|"git"|"diagnostics"
+---@param kind FiletreeSortKind
 ---@param descending? boolean
 function View:set_sort(kind, descending)
   self.sort = { kind = kind, descending = descending == true }
@@ -2203,7 +2203,7 @@ end
 ---What stands right of the name of a row, badges first, then columns, each kind in registration
 ---order.
 ---@param row Lib.Tree.Row
----@param badges Filetree.Decor.Badge[]
+---@param badges Filetree.Decor.Drawn[]
 ---@param line Filetree.Line
 ---@return Filetree.RightItem[]
 local function right_of(row, badges, line)
@@ -2295,7 +2295,7 @@ end
 ---@param row Lib.Tree.Row
 ---@param win? integer
 ---@return Filetree.Line line
----@return Filetree.Decor.Badge[] badges
+---@return Filetree.Decor.Drawn[] badges
 ---@return Filetree.RightLayout layout
 ---@return Filetree.NameCut? cut
 local function measure(view, row, win)
@@ -2355,7 +2355,7 @@ function View:cycle_width()
   local widths = require("filetree.native.width")
   local step = widths.next_step(self._width_step)
   local width = widths.target(step, vim.o.columns, self:content_width())
-  pcall(api.nvim_win_set_width, self.win, width)
+  pcall(window.set_width, self.win, width)
   self._width_step = step
   self.width = api.nvim_win_get_width(self.win)
   return step, self.width
@@ -2452,7 +2452,7 @@ function M.decorate_line(buf, lnum, win, into_buf, into_lnum)
 end
 
 ---Bring the folders pinned on top of the window in line with where it is scrolled to.
----@private
+---@package
 ---@param reason? "scroll"|"cursor"
 function View:_sticky(reason)
   sticky.update(self, tonumber(self._opts.sticky_parents) or 0, reason)
@@ -2467,7 +2467,7 @@ end
 
 ---Show the full name of the cursor line next to it while that name is drawn cut; take the float away
 ---when the cursor is on a name that fits, or the tree is not the window the person is in.
----@private
+---@package
 function View:_name_float()
   local win, buf = self.win, self.buf
   local name, col, lnum
@@ -2681,9 +2681,9 @@ api.nvim_create_autocmd("WinNew", {
         local view = entry.view
         if view._alone_size and neighbours(view) > 0 then
           if entry.wide then
-            pcall(api.nvim_win_set_width, view.win, view._alone_size)
+            pcall(window.set_width, view.win, view._alone_size)
           else
-            pcall(api.nvim_win_set_height, view.win, view._alone_size)
+            pcall(window.set_height, view.win, view._alone_size)
           end
           view._alone_size = nil
         end

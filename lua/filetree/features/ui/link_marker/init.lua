@@ -93,6 +93,12 @@ local _unsubscribe_render = nil
 
 -- ── Rendering ─────────────────────────────────────────────────────────────────
 
+---The own tree's decorators for a link and for its target; nil on every other backend.
+---@type Filetree.Decorate.Nodes|nil
+local _decor = nil
+---@type Filetree.Decorate.Nodes|nil
+local _decor_target = nil
+
 ---`bufnr`, when given, is the tree buffer to redraw -- passed by the
 ---adapter's `on_render` bridge with the bufnr of whichever tree pass just
 ---rendered, so THIS call decorates that one specifically instead of falling
@@ -102,12 +108,6 @@ local _unsubscribe_render = nil
 ---BufEnter/CursorMoved-driven calls below), the ambient lookup is already
 ---correct -- those only ever fire while actually on the tree's own tab.
 ---@param bufnr? integer
----The own tree's decorators for a link and for its target; nil on every other backend.
----@type Filetree.Decorate.Nodes|nil
-local _decor = nil
----@type Filetree.Decorate.Nodes|nil
-local _decor_target = nil
-
 function M._render(bufnr)
   if not _adapter then return end
   -- the own tree asks the decorators with every line it draws

@@ -533,7 +533,7 @@ function M.retarget_link(link, dest, ctx)
   if not ctx.target_moved and not leads_somewhere(dest) and leads_somewhere(now) then return nil end
 
   return names.dotted(dest, dir, {
-    base = ctx.moved_to(link.import.base) or link.import.base,
+    base = (ctx.moved_to(link.import.base) or link.import.base) --[[@as string]],
     package = (not named or names.is_package(dest)) and dest or ftpath.parent(dest),
     named = named,
     root = pathutil.abs(ctx.root),

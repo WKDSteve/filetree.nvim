@@ -182,6 +182,7 @@ end
 ---@param root string  the root resolved for `file`
 ---@return string?
 local function kept_root(file, root)
+  ---@cast _adapter -? `do_reveal`, the only caller, has looked
   local follow = (require("filetree.config").get().features.auto_reveal or {}).follow_root
   if follow or root == "" then return nil end
   local win = _adapter.get_winid and _adapter.get_winid() or nil
@@ -413,7 +414,8 @@ function M.teardown()
   if _debounce then _debounce.cancel() end
   _debounce = nil
   _adapter = nil
-  _resolve_target_dir = nil
+  -- nil only after teardown(), like `_adapter`, which `do_reveal` asks first
+  _resolve_target_dir = nil ---@diagnostic disable-line: cast-local-type
   _active = false
   if _augroup then
     au.del_group(_augroup)

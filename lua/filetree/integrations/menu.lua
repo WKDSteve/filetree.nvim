@@ -423,7 +423,7 @@ function M.items()
         name = "Inspect",
         icon = ICON.info,
         cmd = function()
-          pcall(vim.cmd, "Inspect")
+          pcall(vim.cmd.Inspect)
         end,
       }
     )

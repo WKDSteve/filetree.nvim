@@ -112,6 +112,10 @@ end
 ---@field action string  The name the feature gave the key (`vsplit`).
 ---@field mutates boolean  It changes files, or starts another program: asked for before it runs on somebody's behalf.
 
+---What the keymap registry hands back, with the word of its own a feature may add.
+---@class Filetree.Action.RegisteredKey : Lib.Keymap.Registered
+---@field mutates? boolean
+
 ---Feature and action of every filetree key on a tree buffer, by the canonical form of the key.
 ---@param buf integer|nil
 ---@return table<string, Filetree.Action.FeatureKey>
@@ -120,7 +124,7 @@ function M.keys(buf)
   local ok, keymap = pcall(require, "lib.nvim.bindings.keymap")
   if not ok or type(keymap.registered) ~= "function" then return out end
   local canon = require("filetree.util.key_conflicts").canon
-  local all = keymap.registered()
+  local all = keymap.registered() --[=[@as table<string, Filetree.Action.RegisteredKey[]>]=]
   local surfaces = {}
   for surface in pairs(all) do
     if surface:match("^filetree/") then surfaces[#surfaces + 1] = surface end
@@ -130,7 +134,8 @@ function M.keys(buf)
   for _, surface in ipairs(surfaces) do
     local feature = surface:match("^filetree/([^/]+)")
     for _, e in ipairs(all[surface] or {}) do
-      local modes = type(e.mode) == "table" and e.mode or { e.mode or "n" }
+      local mode = e.mode or "n"
+      local modes = type(mode) == "string" and { mode } or mode --[=[@as string[]]=]
       if
         feature
         and e.lhs
@@ -141,7 +146,7 @@ function M.keys(buf)
         local mutates = not M.read_only(feature, e.name)
         -- the feature's own word wins over the list
         if type(e.mutates) == "boolean" then mutates = e.mutates end
-        local lhs_list = type(e.lhs) == "table" and e.lhs or { e.lhs }
+        local lhs_list = type(e.lhs) == "string" and { e.lhs } or e.lhs --[=[@as string[]]=]
         for _, lhs in ipairs(lhs_list) do
           local id = canon(lhs)
           -- the buffer's own record wins over a global one of the same key

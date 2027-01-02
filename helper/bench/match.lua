@@ -22,7 +22,7 @@ local chan = vim.fn.jobstart(
 local generation = 0
 
 ---@return number ms
----@return table payload
+---@return any payload
 local function ask(method, ...)
   generation = generation + 1
   local gen, started = generation, uv.hrtime()

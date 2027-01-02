@@ -167,8 +167,7 @@ end
 ---@return Filetree.FsState
 function M.fs_state()
   local adapter = require("filetree.adapter").get()
-  ---@type Filetree.FsState
-  local state = require("filetree.native.fs.watch").state()
+  local state = require("filetree.native.fs.watch").state() --[[@as Filetree.FsState]]
   state.active = adapter ~= nil and adapter.name == "native"
   state.watch = options.watch ~= false
   state.reading = service.reading()

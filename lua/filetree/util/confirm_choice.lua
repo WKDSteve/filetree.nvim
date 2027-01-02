@@ -81,6 +81,7 @@ return function(question, choices, on_choice, opts)
     choices = with_keys(choices),
     default = opts.default,
     on_answer = function(choice)
+      ---@cast choice string?
       on_choice(choice) -- the dialog also passes the button's index: the contract here is the label only
     end,
   })

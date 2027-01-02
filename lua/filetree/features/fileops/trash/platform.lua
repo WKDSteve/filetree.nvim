@@ -6,7 +6,7 @@ local ps_escape = require("lib.nvim.cross.powershell").escape_single
 
 local M = {}
 
----@class TrashResult
+---@class TrashResult : Filetree.Trash.Recycled
 ---@field ok boolean
 ---@field err string?
 ---@field code integer?  The exit code of the program, when it is about this item alone.
@@ -611,7 +611,8 @@ local function trash_wsl(path, cb, drive)
   -- Convert to Windows path and use PowerShell Recycle Bin. Two chained
   -- spawns; both used to block.
   if not vim.system then
-    local win_path = vim.fn.system({ "wslpath", "-w", path }):gsub("\n", "")
+    local out = vim.fn.system({ "wslpath", "-w", path }) --[[@as string]]
+    local win_path = out:gsub("\n", "")
     if win_path == "" then
       cb({ ok = false, err = "wslpath conversion failed for: " .. path })
       return

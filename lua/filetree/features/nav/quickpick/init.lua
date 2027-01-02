@@ -650,12 +650,13 @@ local function watch(s)
       if _state ~= s then return true end
       vim.schedule(schedule_render)
     end,
-    on_reload = function()
-      if _state ~= s then return true end
-    end,
+    -- without one a reload of the buffer (`:edit`) would end the watching; the lines are numbered
+    -- again by the render that follows it
+    on_reload = function() end,
   })
-  if type(_adapter and _adapter.on_render) == "function" then
-    local ok, unsub = pcall(_adapter.on_render, function(bufnr)
+  local adapter = _adapter
+  if adapter and type(adapter.on_render) == "function" then
+    local ok, unsub = pcall(adapter.on_render, function(bufnr)
       if _state == s and (bufnr == nil or bufnr == s.buf) then schedule_render() end
     end)
     if ok and type(unsub) == "function" then s.unsubscribe = unsub end

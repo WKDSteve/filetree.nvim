@@ -178,7 +178,7 @@ function M.open(path, opts)
       -- "picker" always returns earlier in every caller (see pdf_open's
       -- own open()); "system" is handled above. Only "buffer"/"terminal"
       -- (and "float", not yet wired to any entry point) reach pdfport.
-      mode = mode --[[@as PdfPort.RendererMode]],
+      mode = mode,
       backend_id = opts.backend,
       split = opts.split,
       focus = opts.focus,
