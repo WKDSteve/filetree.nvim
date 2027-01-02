@@ -76,7 +76,14 @@ function M.up()
 
   if go_to(parent) then
     -- on the folder one comes from, as `-` of the own tree does
-    require("filetree.util.place_cursor").when_rendered(_adapter, root, { key = "tree_traverse" })
+    -- neo-tree goes on showing the old tree for a moment, and there the folder is the root in line 1
+    local below_root = setmetatable({
+      get_node_line = function(path)
+        local line = _adapter and _adapter.get_node_line(path)
+        return line and line > 1 and line or nil
+      end,
+    }, { __index = _adapter })
+    require("filetree.util.place_cursor").when_rendered(below_root, root, { key = "tree_traverse" })
   end
 end
 
