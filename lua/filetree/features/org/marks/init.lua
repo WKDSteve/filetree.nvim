@@ -204,6 +204,22 @@ local function redraw(bufnr)
   end
 end
 
+---The nodes the bulk marks act on. An adapter stops collecting at `max_visible_nodes`, which is said: a mark that is
+---missing far below the screen shows nowhere else, and the next `d` or `M` leaves those entries out.
+---@return FiletreeNode[]
+local function bulk_nodes()
+  local nodes = _adapter and _adapter.get_visible_nodes() or {}
+  local cap = require("filetree.config").get().max_visible_nodes
+  if type(cap) == "number" and cap > 0 and #nodes >= cap then
+    notify.warn(
+      ("stopped after %d entries (max_visible_nodes): what is below them is not included"):format(
+        cap
+      )
+    )
+  end
+  return nodes
+end
+
 -- ── Public API ────────────────────────────────────────────────────────────────
 
 ---Toggle the mark on `path`.
@@ -282,7 +298,7 @@ end
 ---order after the existing marks; already-marked ones keep their position.
 function M.mark_all_visible()
   if not _adapter then return end
-  local nodes = _adapter.get_visible_nodes()
+  local nodes = bulk_nodes()
   for _, node in ipairs(nodes) do
     set_mark(node.path)
   end
@@ -293,7 +309,7 @@ end
 ---Unmark all currently visible nodes.
 function M.unmark_all_visible()
   if not _adapter then return end
-  local nodes = _adapter.get_visible_nodes()
+  local nodes = bulk_nodes()
   for _, node in ipairs(nodes) do
     _marks[node.path] = nil
   end
@@ -310,7 +326,7 @@ end
 function M.invert_visible()
   if not _adapter then return 0, 0 end
   local marked, unmarked = 0, 0
-  for _, node in ipairs(_adapter.get_visible_nodes()) do
+  for _, node in ipairs(bulk_nodes()) do
     if _marks[node.path] then
       _marks[node.path] = nil
       unmarked = unmarked + 1

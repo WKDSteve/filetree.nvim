@@ -110,7 +110,8 @@ require("filetree").setup({
 
   -- Cap on how many nodes one walk of the rendered tree collects. Only a
   -- guard against a single directory expanded with tens of thousands of
-  -- entries; the walk is already bounded by what is expanded.
+  -- entries; the walk is already bounded by what is expanded. Marking all of
+  -- them (`]m`, `[m`, `<leader>mi`) says so when it stopped there.
   max_visible_nodes = 5000,
 
   -- Reference engine: what happens to markdown links and require()/import

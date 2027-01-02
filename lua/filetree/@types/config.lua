@@ -422,8 +422,8 @@
 ---@field indicator?        string   Character shown before marked nodes (default "✓").
 ---@field hl_group?         string   Highlight group for the indicator (default "DiagnosticOk").
 ---@field keymap            string?  Toggle mark on current node (default "m").
----@field keymap_all        string?  Mark all files in current directory (default "]m").
----@field keymap_unmark_all string? Unmark all files in current directory (default "[m").
+---@field keymap_all        string?  Mark all visible nodes, folders too (default "]m").
+---@field keymap_unmark_all string? Unmark all visible nodes (default "[m").
 ---@field keymap_invert     string?  Invert the marks of all visible nodes (default "<leader>mi").
 ---@field keymap_clear      string?  Clear all marks (default "<leader>mc"; not "<C-m>", which is <CR>'s byte).
 ---@field keymap_show       string?  Show floating list of marked nodes (default "<leader>ms").

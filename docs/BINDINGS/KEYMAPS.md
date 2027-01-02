@@ -26,8 +26,8 @@ at runtime with `:lua vim.print(require("filetree.bindings").live())` —
 | Key | Feature | Config field | Action |
 |-----|---------|-------------|--------|
 | `m` | marks | `keymap` | Toggle mark on current node |
-| `]m` | marks | `keymap_all` | Mark all nodes in current directory |
-| `[m` | marks | `keymap_unmark_all` | Unmark all nodes in current directory |
+| `]m` | marks | `keymap_all` | Mark all visible nodes (the open folders' entries too) |
+| `[m` | marks | `keymap_unmark_all` | Unmark all visible nodes |
 | `[g` | git_status | `keymap_prev_modified` | Jump to the previous git-changed entry, wrapping (×count) |
 | `]g` | git_status | `keymap_next_modified` | Jump to the next git-changed entry, wrapping (×count) |
 | `<leader>mi` | marks | `keymap_invert` | Invert the marks of all visible nodes |
