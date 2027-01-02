@@ -48,6 +48,27 @@ vim.fn.delete(t.path("n/dir"), "rf")
 view:refresh()
 t.eq("a folder that was deleted goes", view:line_of(root .. "/dir"), nil)
 
+-- ── the root itself, gone and back ────────────────────────────────────────────
+
+t.put("r/a.txt", { "A" })
+t.put("r/dir/x", { "X" })
+local gone = list.norm(t.path("r"))
+view:set_root(gone)
+view:expand(gone .. "/dir")
+assert(vim.uv.fs_rename(t.path("r"), t.path("r2")))
+require("filetree.native.action").run(view, "refresh")
+t.eq("a root that is gone shows no entries any more", view:line_of(gone .. "/a.txt"), nil)
+t.eq("... and it is said", t.heard("gone: " .. gone), true)
+assert(vim.uv.fs_rename(t.path("r2"), t.path("r")))
+t.put("r/new.txt", { "N" })
+view:refresh()
+t.eq("once it is back its entries are", view:line_of(gone .. "/a.txt") ~= nil, true)
+t.eq("... the new ones too", view:line_of(gone .. "/new.txt") ~= nil, true)
+t.put("r/later.txt", { "L" })
+view:refresh()
+t.eq("... and it is read again from then on", view:line_of(gone .. "/later.txt") ~= nil, true)
+view:set_root(root)
+
 -- ── several readers of one folder ─────────────────────────────────────────────
 
 list.invalidate()

@@ -221,7 +221,11 @@ function M.builtins()
       run = function(_, ctx)
         -- asked for by hand: an answer of git from before the key is no answer
         require("filetree.util.git_status").changed()
-        view_of(ctx):refresh()
+        local view = view_of(ctx)
+        view:refresh()
+        if not vim.uv.fs_stat(view.root) then
+          notify.warn("The folder the tree shows is gone: " .. view.root)
+        end
       end,
     },
     {

@@ -419,7 +419,7 @@ the same buffer.
 | `h` | close the folder, or go to the parent folder |
 | `C` | close the folder the entry lies in |
 | `z` | close every folder |
-| `R` | read the folders again, or ask the sources of the view again |
+| `R` | read the folders again, or ask the sources of the view again; says so when the root itself is gone (the tree is empty then, and fills again with the next `R` once it is back) |
 | `"`, `!` | show the next, the previous view |
 | `H` | show or hide the names of the ignore list |
 | `-` | show the parent folder as the root |

@@ -583,12 +583,16 @@ end
 ---What a folder that could not be read again is in the tree: gone when it is gone from the disk, an
 ---empty folder when it is still there (no permission any more, too many open files). Taking it out
 ---in that case hid a folder that exists; with the next read that works its entries are back.
+---The root stays, also when it is gone: taken for a folder nobody has read it was never read again, and
+---the tree kept showing the old entries after the root came back.
 ---@param id string
 ---@return table[] changes
 function View:_unread(id)
   local node = self.main:node(id)
   local stat = node and node.path and vim.uv.fs_stat(node.path)
-  if stat and stat.type == "directory" then return self.main:merge_children(id, {}) end
+  if id == self.root or (stat and stat.type == "directory") then
+    return self.main:merge_children(id, {})
+  end
   self._loaded[id] = nil
   return self.main:remove(id)
 end
