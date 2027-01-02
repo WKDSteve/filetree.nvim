@@ -143,6 +143,7 @@ ft.setup({
   sources = { ... },
   decorators = { ... },
   actions = { ... },
+  previewers = { ... },
 })
 ```
 

@@ -96,9 +96,9 @@ local BY_OPTION = {
   previewers = M.previewer,
 }
 
----Register what `setup({ sources, decorators, actions })` lists, replacing what the previous `setup()`
+---Register what `setup({ sources, decorators, actions, previewers })` lists, replacing what the previous `setup()`
 ---registered. An entry that is refused is skipped and reported; the others still register.
----@param opts { sources?: Filetree.Source[], decorators?: Filetree.Decorator[], actions?: Filetree.Action[] }
+---@param opts { sources?: Filetree.Source[], decorators?: Filetree.Decorator[], actions?: Filetree.Action[], previewers?: Filetree.Previewer[] }
 ---@return string[] issues  One line per refused entry, empty when all registered.
 function M.apply_setup(opts)
   for _, remove in ipairs(from_setup) do
@@ -106,7 +106,7 @@ function M.apply_setup(opts)
   end
   from_setup = {}
   local issues = {}
-  for _, option in ipairs({ "sources", "decorators", "actions" }) do
+  for _, option in ipairs({ "sources", "decorators", "actions", "previewers" }) do
     local entries = opts[option]
     if entries ~= nil and type(entries) ~= "table" then
       issues[#issues + 1] = ("option '%s' must be a list, got %s"):format(option, type(entries))

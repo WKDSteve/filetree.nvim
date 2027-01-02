@@ -57,6 +57,7 @@
 ---@field sources           Filetree.Source[]?              Sources registered with this `setup()` (the own tree; see docs/api.md). A later `setup()` replaces them.
 ---@field decorators        Filetree.Decorator[]?           Decorators registered with this `setup()`.
 ---@field actions           Filetree.Action[]?              Actions registered with this `setup()`.
+---@field previewers        Filetree.Previewer[]?           Previewers registered with this `setup()`.
 ---@field env_roots         FiletreeEnvRoots                 Named roots (`$REPOS_DIR`, `$NVIM_CONFIG_DIR`, your own) that portable paths are written with: inserted links, symlink targets, the `[e` copy (absolute copies stay real). `enable = false` turns it off; `extra` adds roots. See docs/configuration.md.
 
 ---Named root directories folded into (and expanded out of) absolute paths --
@@ -92,6 +93,7 @@
 ---@field sources           Filetree.Source[]?              Sources to register (the own tree; see docs/api.md). A later `setup()` replaces them.
 ---@field decorators        Filetree.Decorator[]?           Decorators to register.
 ---@field actions           Filetree.Action[]?              Actions to register.
+---@field previewers        Filetree.Previewer[]?           Previewers to register.
 ---@field env_roots         FiletreeEnvRoots?                Named roots (`$REPOS_DIR`, `$NVIM_CONFIG_DIR`, your own) that portable paths are written with: inserted links, symlink targets, the `[e` copy (absolute copies stay real). `enable = false` turns it off; `extra` adds roots. See docs/configuration.md.
 
 ---@class FiletreeConfirmationsConfig
