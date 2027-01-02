@@ -38,7 +38,8 @@ local _known_win = nil
 ---@return "left"|"right"?
 local function slot_of(adapter)
   local pos = adapter.get_position and adapter.get_position() or "left"
-  if pos == "left" or pos == "right" then return pos end
+  if pos == "left" then return "left" end
+  if pos == "right" then return "right" end
   return nil
 end
 

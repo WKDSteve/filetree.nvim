@@ -65,6 +65,16 @@ local icon_groups = {}
 ---@field buf integer
 ---@field root string
 ---@field closed boolean
+---@field error string?  Why the folder could not be read, when it could not.
+---@field package _opts Filetree.Embed.Opts
+---@field package _tree Lib.Tree
+---@field package _loader fun(node: Filetree.Node, cb: fun(list?: Filetree.Node[], err?: string))
+---@field package _loaded table<string, true>  Ids of the folders that were read.
+---@field package _selected any  Id of the selected node.
+---@field package _line integer?  ... and its line.
+---@field package _watching boolean
+---@field package _unwatch table<string, fun()>  Watched folder -> give the reference back.
+---@field package _unsubscribe fun()?
 local Embed = {}
 Embed.__index = Embed
 
@@ -91,17 +101,18 @@ end
 
 ---Write every line and its highlights again. The trees an embed shows are small (a hover float):
 ---one write is cheaper than keeping splices in step with a buffer somebody else owns.
----@private
+---@package
 function Embed:_draw()
   if self.closed or not api.nvim_buf_is_valid(self.buf) then return end
   local tree = self._tree
   local lines, spans = {}, {}
   local opts = { icon = self._opts.icons ~= false and icon_of or nil, trailing_slash = true }
   for i = 1, tree:count() do
-    local line = render.render(tree:row(i), opts)
+    local row = tree:row(i) --[[@as Lib.Tree.Row]]
+    local line = render.render(row, opts)
     lines[i] = line.text
     spans[i] = line.spans
-    if tree:row(i).node.kind == "more" then
+    if row.node.kind == "more" then
       for _, span in ipairs(line.spans) do
         if span.col_start >= line.name_start then span.hl = "FiletreeMore" end
       end
@@ -157,7 +168,7 @@ function Embed:_nodes(dir, entries)
   })
 end
 
----@private
+---@package
 function Embed:_build()
   local root = self.root
   self._loaded = { [root] = true }
@@ -186,7 +197,7 @@ function Embed:_build()
   })
 end
 
----@private
+---@package
 ---@param dir string
 function Embed:_watch_dir(dir)
   if self._unwatch[dir] then return end

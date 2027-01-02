@@ -48,7 +48,7 @@ local ftbuf = require("filetree.util.buffer")
 
 local M = {}
 
----@type { enabled: boolean, keymap_keep: string|string[]|false }
+---@type FiletreeCloseOnOpenConfig
 local DEFAULTS = {
   enabled = false,
   keymap_keep = "<C-CR>",
@@ -72,7 +72,7 @@ local OPEN_WINDOW_MS = 3000
 ---How long a keep mark lives when no open consumes it.
 local HOLD_MS = 400
 
----@type { enabled: boolean, keymap_keep: string|string[]|false }
+---@type FiletreeCloseOnOpenConfig
 local _cfg = vim.deepcopy(DEFAULTS)
 ---How long after our close an unprompted reappearance of the tree is undone.
 local GUARD_MS = 1500
@@ -181,7 +181,7 @@ local function keep_open()
   vim.api.nvim_feedkeys(vim.keycode("<CR>"), "m", false)
 end
 
----@param config { enabled?: boolean, keymap_keep?: string|string[]|false }
+---@param config FiletreeCloseOnOpenConfig
 ---@param adapter FiletreeAdapter
 function M.setup(config, adapter)
   M.teardown()

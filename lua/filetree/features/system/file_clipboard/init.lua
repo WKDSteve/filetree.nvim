@@ -115,7 +115,7 @@ function M.copy_paths(paths)
     notify.info(
       ("Copied %d file(s) to the system clipboard (Ctrl+V pastes them):\n%s"):format(
         count,
-        summary(existing, _cfg.preview_limit or DEFAULTS.preview_limit)
+        summary(existing, (_cfg.preview_limit or DEFAULTS.preview_limit) --[[@as integer]])
       )
     )
   end)

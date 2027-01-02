@@ -133,7 +133,7 @@ end
 ---progress indicator), so the result arrives through the callback — for a
 ---small rename it just fires synchronously within this call.
 ---@param refs FiletreeRef[]
----@param opts { label?: string }
+---@param opts { label?: string, since?: integer }
 ---@param done fun(applied: integer)
 local function do_apply(refs, opts, done)
   apply.run(refs, { label = opts.label, since = opts.since }, function(applied, files_changed)

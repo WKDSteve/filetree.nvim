@@ -124,7 +124,7 @@ function M.get_bufnr()
   return (select(2, M.is_open()))
 end
 
----@return string? root_path
+---@return string root_path
 function M.get_root_path()
   local buf = find_netrw_buf()
   if not buf then return vim.fn.getcwd() end

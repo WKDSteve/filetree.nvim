@@ -407,7 +407,7 @@ end
 ---@param _config? FiletreeOpts  Unused.
 ---@return table opts
 function M.attach(opts, _config)
-  return require("filetree.attach").neotree(opts)
+  return opts or {}
 end
 
 ---Return true when setup() has completed successfully.

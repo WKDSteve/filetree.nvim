@@ -389,6 +389,7 @@ local tick
 
 ---Look soon.
 local function arm()
+  ---@cast timer -? `start_shared` has made it, or nobody waits
   delay, eager_until = 0, uv.hrtime() + EAGER_NS
   timer:start(delay, 0, tick)
 end
@@ -420,6 +421,7 @@ local function take(worker)
 end
 
 tick = function()
+  ---@cast timer -? it is what calls this
   if uv.hrtime() >= eager_until then delay = math.min(math.max(delay * 2, 1), POLL_MAX) end
   -- armed before any callback: one that raises does not end the looking
   timer:start(delay, 0, tick)
@@ -445,15 +447,19 @@ local function start_shared()
   local shared = M._alloc(HEAD + M._chunk)
   if not shared then return nil, "no memory for the answer of a folder" end
   ffi.fill(shared, HEAD)
-  ---@type FiletreeDirReaderWorker
-  local worker = { ask_fd = asks.write, chunks = {}, shared = shared }
-  worker.listen = function()
-    worker.waiting = true
-    arm()
-  end
-  worker.quiet = function()
-    worker.waiting = false
-  end
+  local worker ---@type FiletreeDirReaderWorker
+  worker = {
+    ask_fd = asks.write,
+    chunks = {},
+    shared = shared,
+    listen = function()
+      worker.waiting = true
+      arm()
+    end,
+    quiet = function()
+      worker.waiting = false
+    end,
+  }
   local started, thread = pcall(
     uv.new_thread,
     serve_shared,
@@ -475,8 +481,9 @@ local function start_piped()
   local asks = uv.pipe({ nonblock = false }, { nonblock = false })
   local answers = uv.pipe({ nonblock = true }, { nonblock = false })
   if not asks or not answers then return nil end
+  -- `listen` and `quiet` come from `watch`
   ---@type FiletreeDirReaderWorker
-  local worker = { ask_fd = asks.write, chunks = {}, listen = nil, quiet = nil }
+  local worker = { ask_fd = asks.write, chunks = {} } --[[@as any]]
   if not watch(worker, answers.read) then return nil end
   local ok, thread = pcall(uv.new_thread, serve, code_of("_list"), asks.read, answers.write)
   if not ok or not thread then return nil end
@@ -750,7 +757,7 @@ function M.answers(paths, ms)
     local ok, thread = pcall(uv.new_thread, function(code, list, number, at)
       local shared = require("ffi").cast("uint8_t *", at)
       for name in list:gmatch("[^%z]+") do
-        pcall(loadstring(code), name)
+        pcall(loadstring(code) --[[@as function]], name)
         shared[number] = 1
         number = number + 1
       end

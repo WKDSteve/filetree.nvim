@@ -226,6 +226,7 @@ end
 ---@param path string
 ---@param root string
 local function do_open_reveal(path, root)
+  ---@cast _adapter -? every caller has looked
   local winid = _adapter.get_winid and _adapter.get_winid() or -1
   local anchor = nil
   if winid > 0 and vim.api.nvim_win_is_valid(winid) then
@@ -553,7 +554,8 @@ function M.teardown()
   end
   _left_float = false
   _adapter = nil
-  _resolve_target_dir = nil
+  -- nil only after teardown(); `reveal_to` looks before it asks
+  _resolve_target_dir = nil ---@diagnostic disable-line: cast-local-type
   _paused_until = 0
   _tree_pause_until = 0
   _last_editor_path = {}

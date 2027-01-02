@@ -315,7 +315,7 @@ end
 
 -- ── Floating input ────────────────────────────────────────────────────────────
 
----@type Ui.Kit.Surface|nil
+---@type Lib.UI.Kit.Surface|nil
 local _surf = nil
 
 ---Open the floating filter-query input, focusing it if already open.

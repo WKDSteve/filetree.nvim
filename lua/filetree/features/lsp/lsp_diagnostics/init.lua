@@ -42,7 +42,7 @@ end
 ---`E:`/`W:`/`H:`/`I:`. `signs.text` may be keyed by severity number or name; a
 ---`signs` given as a function (per namespace/buffer) has no global answer, so
 ---it is skipped.
----@param icons? table<string, string>  the `icons` option
+---@param icons? FiletreeLspDiagnosticsIcons  the `icons` option
 ---@return table<string, string>
 local function resolve_labels(icons)
   if type(icons) ~= "table" then icons = nil end
@@ -270,13 +270,8 @@ local function worst(counts)
   return "info"
 end
 
----`bufnr`, when given, is the tree buffer to redraw -- passed by the adapter's
----`on_render` bridge with the tree pass that just rendered, so a second tree on
----another tab is never decorated by mistake. Omitted, the ambient lookup applies.
----@internal
----@param bufnr? integer
 ---The badges of the own tree's decorator: normalized path (file or folder) -> badge.
----@type table<string, { text: string, hl: string }>
+---@type table<string, { text: string, hl: string, status?: string }>
 local _badges = {}
 ---@type fun()|nil
 local _emit = nil
@@ -287,6 +282,7 @@ local _unregister = nil
 ---@param c DiagCounts
 ---@return string|nil text
 ---@return string|nil hl
+---@return string|nil status  The worst severity, see `worst`.
 local function badge_of(c)
   local filtered = {
     error = _cfg.show_errors and c.error or 0,
@@ -323,6 +319,11 @@ local function rebuild_badges()
   if _emit then _emit() end
 end
 
+---`bufnr`, when given, is the tree buffer to redraw -- passed by the adapter's
+---`on_render` bridge with the tree pass that just rendered, so a second tree on
+---another tab is never decorated by mistake. Omitted, the ambient lookup applies.
+---@internal
+---@param bufnr? integer
 function M._render(bufnr)
   if not _adapter then return end
   if _adapter.name == "native" then

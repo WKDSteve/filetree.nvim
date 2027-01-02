@@ -57,7 +57,7 @@ do
   say(("helper %s, start and first answer %.1f ms"):format(exe, (uv.hrtime() - t_spawn) / 1e6))
 end
 
----@param work fun(done: fun(files: integer)): any
+---@param work fun(done: fun(files: integer), first: fun()): any
 ---@return number ms, integer files, number first_ms
 local function timed(work)
   local t0 = uv.hrtime()

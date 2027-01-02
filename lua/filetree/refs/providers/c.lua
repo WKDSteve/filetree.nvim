@@ -88,6 +88,7 @@ end
 function M.each_own_import(text, from_file, fn)
   local col, path, quoted = include_of(text)
   if not col or not quoted then return end
+  ---@cast path -? it comes with `col`
   local resolved = pathutil.abs(ftpath.parent(from_file) .. "/" .. path)
   fn(col, path, { resolved = resolved, candidates = { resolved }, beside = false })
 end

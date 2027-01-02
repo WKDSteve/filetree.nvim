@@ -667,7 +667,7 @@ end
 ---Narrow, no-rescan redraw of `state`'s tree — the single place
 ---`expand_node`/`collapse_node`/`M.redraw()` reach `renderer.redraw` through,
 ---so the require/field-check dance lives once instead of three times.
----@param state neotree.State
+---@param state table  neo-tree's state of the tree
 ---@return boolean
 local function do_narrow_redraw(state)
   local ok_r, renderer = pcall(require, "neo-tree.ui.renderer")
@@ -704,7 +704,7 @@ end
 ---Nearest ancestor of `tree_node` that is itself collapsible (has children),
 ---stopping before the tree root -- collapsing the root would hide the whole
 ---tree, not just back out one level.
----@param state neotree.State
+---@param state table  neo-tree's state of the tree
 ---@param tree_node table
 ---@return table? parent
 local function collapsible_parent(state, tree_node)
@@ -918,7 +918,7 @@ end
 ---Sort this tab's tree by `kind` (`"name"|"size"|"mtime"`), ascending or `descending`.
 ---Drives neo-tree's own `state.sort` / `sort_field_provider` (what its `order_by_*`
 ---commands set) and refreshes, then puts the cursor back on the entry it was on.
----@param kind "name"|"size"|"mtime"
+---@param kind FiletreeSortKind
 ---@param descending? boolean
 ---@return boolean ok
 ---@return string? reason
@@ -960,7 +960,7 @@ function M.set_sort(kind, descending)
 end
 
 ---The sort criterion in force on this tab's tree (neo-tree's default is name, ascending).
----@return { kind: "name"|"size"|"mtime", descending: boolean }?
+---@return { kind: FiletreeSortKind, descending: boolean }?
 function M.get_sort()
   local state = current_tab_state()
   if not state then return nil end
@@ -975,7 +975,7 @@ end
 ---@internal
 ---The top-level entry (direct child of the root) the node `id` lives under,
 ---or nil for the root itself / an unknown id.
----@param state neotree.State
+---@param state table  neo-tree's state of the tree
 ---@param id string
 ---@param root_id string
 ---@return string?
@@ -1390,7 +1390,7 @@ function M.refresh()
   local wait = reveal_waits < REVEAL_WINDOWS and reveal_under_way(manager)
   reveal_waits = wait and reveal_waits + 1 or 0
   refresh_pending = wait
-  refresh_window = vim.uv.new_timer()
+  refresh_window = assert(vim.uv.new_timer())
   refresh_window:start(
     REFRESH_WINDOW_MS,
     0,

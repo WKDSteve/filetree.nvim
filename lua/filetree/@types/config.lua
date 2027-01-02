@@ -101,6 +101,14 @@
 ---@field delete       boolean?  trash's send-to-trash prompt (default false).
 ---@field rename_batch boolean?  rename_batch's apply-plan prompt (default false).
 
+---Options of `filetree.config.schema`: what a key may hold, and the keys of one feature.
+---@alias FiletreeOptSpec Lib.Config.Schema.Spec
+---@alias FiletreeSchema Lib.Config.Schema.Fields
+
+---What every feature takes next to its own options.
+---@class FiletreeFeatureBase
+---@field autocmds_enabled? boolean  false: no autocommands of this feature, which stays enabled. Set by the top-level `autocmds`.
+
 ---@class FiletreeFeaturesConfig
 ---@field ignore_list         FiletreeIgnoreListConfig?
 ---@field cursor_hide         FiletreeCursorHideConfig?
@@ -178,13 +186,13 @@
 
 -- ── layout_guard ──────────────────────────────────────────────────────────────
 
----@class FiletreeLayoutGuardConfig
+---@class FiletreeLayoutGuardConfig : FiletreeFeatureBase
 ---@field enabled    boolean
 ---@field delay_ms   integer   Milliseconds before guard fires after a window closes (default 50).
 
 -- ── sidebar_guard ─────────────────────────────────────────────────────────────
 
----@class FiletreeSidebarGuardConfig
+---@class FiletreeSidebarGuardConfig : FiletreeFeatureBase
 ---@field enabled    boolean  Keep the tree in its sidebar: a foreign buffer that lands there
 ---                           is moved to an editor window and the tree is put back, instead of
 ---                           neo-tree reopening the sidebar on the wrong side (default true;
@@ -196,7 +204,7 @@
 
 -- ── no_name_guard ─────────────────────────────────────────────────────────────
 
----@class FiletreeNoNameGuardConfig
+---@class FiletreeNoNameGuardConfig : FiletreeFeatureBase
 ---@field enabled  boolean  Redirect stray [No Name] editor windows to a real buffer (default true).
 ---                         Two passes: a BufWinEnter handler tied to the window actually being
 ---                         focused, plus a BufAdd/BufDelete/BufWipeout sweep across every window
@@ -206,7 +214,7 @@
 
 -- ── kit_slot ──────────────────────────────────────────────────────────────────
 
----@class FiletreeKitSlotConfig
+---@class FiletreeKitSlotConfig : FiletreeFeatureBase
 ---@field enabled? boolean  Register the tree with `lib.nvim.ui.kit.sidebar.register_foreign` so a kit
 ---                         sidebar and the tree agree on one slot (default true). Opt out when a
 ---                         sidebar and the tree should stand side by side.
@@ -214,7 +222,7 @@
 
 -- ── cwd_sync ──────────────────────────────────────────────────────────────────
 
----@class FiletreeCwdSyncConfig
+---@class FiletreeCwdSyncConfig : FiletreeFeatureBase
 ---@field enabled?          boolean
 ---@field debounce_ms?      integer   Debounce delay for buffer-change events (default 150).
 ---@field parent_levels?    integer   How many parent dirs to ascend when revealing (default 0).
@@ -248,11 +256,8 @@
 ---| "tree_leads" The tree root is the truth and the cwd follows it, not the buffer.
 
 ---What cwd_mode wants cwd_sync to do for one buffer.
----@class FiletreeCwdDecision
----@field root   string?   Directory to use for BOTH the cwd and the tree root (nil = let cwd_sync resolve).
----@field chdir  boolean   May the cwd be changed to `root`?
----@field reveal boolean   May the tree be re-rooted / the file revealed?
----@field incomplete boolean?  The root is not known yet (a folder is slow to list): nothing moves, ask again.
+---The answer of `cwd_mode.decide`: where the cwd and the tree go, and whether either may move.
+---@alias FiletreeCwdDecision Lib.Fs.RootPolicy.Decision
 
 --- Every field below is optional: the feature deep-extends its own defaults
 --- with whatever the user passes, so a partial table is the normal case.
@@ -327,7 +332,7 @@
 ---@field keymap_lock_here string  Tree-buffer key that locks onto the node under the cursor (default "gp").
 
 --- What `setup({ features = { cwd_mode = ... } })` accepts: any subset.
----@class FiletreeCwdModeOpts
+---@class FiletreeCwdModeOpts : FiletreeFeatureBase
 ---@field enabled?         boolean
 ---@field mode             FiletreeCwdModeName? Mode to start in (default "follow" — inert).
 ---@field scope            Lib.Fs.Chdir.Scope?  Directory scope: "global" (default), "tab" or "win".
@@ -346,7 +351,7 @@
 
 -- ── current_hl ────────────────────────────────────────────────────────────────
 
----@class FiletreeCurrentHlConfig
+---@class FiletreeCurrentHlConfig : FiletreeFeatureBase
 ---@field enabled?     boolean
 ---@field file_hl?     string|table  Highlight spec for the current file node.
 ---@field parent_hl?   string|table  Highlight spec for the parent directory node.
@@ -355,13 +360,13 @@
 ---@field icon_hl      string?  Highlight group for the icon (default: the file_hl group).
 
 --- ── opened_sync ───────────────────────────────────────────────────────────────
----@class FiletreeOpenedSyncConfig
+---@class FiletreeOpenedSyncConfig : FiletreeFeatureBase
 ---@field enabled?     boolean
 ---@field debounce_ms? integer  Delay (ms) before re-rendering after a buffer open/close (default 60).
 
 -- ── safety ────────────────────────────────────────────────────────────────────
 
----@class FiletreeSafetyConfig
+---@class FiletreeSafetyConfig : FiletreeFeatureBase
 ---@field enabled?       boolean
 ---@field backup_dir     string?  Absolute path for backups. Defaults to stdpath("data")/filetree/backups.
 ---@field max_backups?   integer  Maximum number of backup copies kept per file (default 5). 0 keeps none: every backup is removed again right after it was made.
@@ -369,7 +374,7 @@
 
 -- ── trash ─────────────────────────────────────────────────────────────────────
 
----@class FiletreeTrashConfig
+---@class FiletreeTrashConfig : FiletreeFeatureBase
 ---@field enabled?             boolean
 ---@field mode?                "trash"|"permanent"  "trash" (OS trash/recycle bin, undoable via `U`/history) or "permanent" (fs delete, no undo). Default: "trash".
 ---@field confirm?             boolean  Ask before trashing (default true, unlike paste/rename_batch; see top-level `confirmations`).
@@ -384,14 +389,14 @@
 
 -- ── watcher_quarantine ────────────────────────────────────────────────────────
 
----@class FiletreeWatcherQuarantineConfig
+---@class FiletreeWatcherQuarantineConfig : FiletreeFeatureBase
 ---@field enabled?     boolean
 ---@field duration_ms? integer  Default quarantine duration in ms (default 500).
 ---@field silent?      boolean  Suppress quarantine notifications (default true).
 
 -- ── handle_guard ──────────────────────────────────────────────────────────────
 
----@class FiletreeHandleGuardConfig
+---@class FiletreeHandleGuardConfig : FiletreeFeatureBase
 ---@field enabled boolean  Install lib.nvim.neotree.watch so fileops can release
 ---                        neo-tree's directory-watcher handles before a
 ---                        rename/delete (fixes the Windows file-lock at the
@@ -401,7 +406,7 @@
 
 -- ── tree_integrity ────────────────────────────────────────────────────────────
 
----@class FiletreeTreeIntegrityConfig
+---@class FiletreeTreeIntegrityConfig : FiletreeFeatureBase
 ---@field enabled? boolean  Wrap nui.nvim's `Tree:set_nodes` so re-setting a
 ---                         subtree with live nodes cannot corrupt neo-tree's
 ---                         node index ("Error setting nodes: attempt to index
@@ -412,7 +417,7 @@
 
 -- ── marks ─────────────────────────────────────────────────────────────────────
 
----@class FiletreeMarksConfig
+---@class FiletreeMarksConfig : FiletreeFeatureBase
 ---@field enabled?          boolean
 ---@field indicator?        string   Character shown before marked nodes (default "✓").
 ---@field hl_group?         string   Highlight group for the indicator (default "DiagnosticOk").
@@ -434,14 +439,14 @@
 
 -- ── diff ──────────────────────────────────────────────────────────────────────
 
----@class FiletreeDiffConfig
+---@class FiletreeDiffConfig : FiletreeFeatureBase
 ---@field enabled  boolean
 ---@field split    "vsplit"|"split"  Layout for diff windows (default "vsplit").
 ---@field keymap   string?           Key inside tree to stage/diff current node (default "D").
 
 -- ── context_menu ─────────────────────────────────────────────────────────────
 
----@class FiletreeContextMenuConfig
+---@class FiletreeContextMenuConfig : FiletreeFeatureBase
 ---@field enabled? boolean          Bind the mouse trigger (default true — opt-out).
 ---@field keymap   string|false?    Mouse trigger inside the tree buffer (default "<RightMouse>").
 ---                                 false disables the binding without disabling the feature outright.
@@ -455,7 +460,7 @@
 
 -- ── project_root ──────────────────────────────────────────────────────────────
 
----@class FiletreeProjectRootConfig
+---@class FiletreeProjectRootConfig : FiletreeFeatureBase
 ---@field enabled?          boolean
 ---@field markers?          string[]          Files/dirs that signal a project root.
 ---@field fallback?         "cwd"|"parent"    What to use when no root is found (default "parent").
@@ -473,7 +478,7 @@
 ---| '"builtin"'   Always use the original kit.picker/vim.ui.select flow (plain substring match,
 ---                 no preview) — the only option that supports the <M-j>/<M-k> reorder keymaps.
 
----@class FiletreeCreateFromTemplateConfig
+---@class FiletreeCreateFromTemplateConfig : FiletreeFeatureBase
 ---@field enabled?      boolean
 ---@field keymap        string?   Key inside tree (default "A" — the smart_create "a" counterpart, template-driven).
 ---@field template_dir  string?   Custom template directory. Defaults to stdpath("data")/filetree/templates/.
@@ -484,7 +489,7 @@
 
 -- ── auto_reveal ───────────────────────────────────────────────────────────────
 
----@class FiletreeAutoRevealConfig
+---@class FiletreeAutoRevealConfig : FiletreeFeatureBase
 ---@field enabled?      boolean
 ---@field debounce_ms?  integer   Delay after BufEnter (default 150ms).
 ---@field ignore_ft?    string[]  Filetypes that never trigger reveal.
@@ -494,19 +499,25 @@
 
 -- ── lsp_diagnostics ──────────────────────────────────────────────────────────
 
----@class FiletreeLspDiagnosticsConfig
+---@class FiletreeLspDiagnosticsIcons
+---@field error?   string
+---@field warning? string
+---@field hint?    string
+---@field info?    string
+
+---@class FiletreeLspDiagnosticsConfig : FiletreeFeatureBase
 ---@field enabled        boolean
 ---@field show_errors    boolean   Show error count (default true).
 ---@field show_warnings  boolean   Show warning count (default true).
 ---@field show_hints     boolean   Show hint count (default false).
 ---@field show_info      boolean   Show info count (default false).
 ---@field format         fun(counts: table): string?  Custom formatter. Return nil to hide. Default: per severity the `icons` entry, else the `vim.diagnostic.config().signs.text` glyph, else `E:`/`W:`/`H:`/`I:`, before each count.
----@field icons?         { error?: string, warning?: string, hint?: string, info?: string }  Badge prefix per severity; wins over `signs.text`, blank entries fall through.
+---@field icons?         FiletreeLspDiagnosticsIcons  Badge prefix per severity; wins over `signs.text`, blank entries fall through.
 ---@field debounce_ms    integer   Delay after DiagnosticChanged (default 300ms).
 
 -- ── size_info ─────────────────────────────────────────────────────────────────
 
----@class FiletreeSizeInfoConfig
+---@class FiletreeSizeInfoConfig : FiletreeFeatureBase
 ---@field enabled     boolean
 ---@field show_files  boolean  Show file sizes (default true).
 ---@field show_dirs   boolean  Show directory sizes (default true).
@@ -526,7 +537,7 @@
 ---@field broken  FiletreeLinkMarkerSign?  Sign for a dangling symlink, where the adapter can tell
 ---                                        (neo-tree only; default "⇢!", hl "DiagnosticError").
 
----@class FiletreeLinkMarkerConfig
+---@class FiletreeLinkMarkerConfig : FiletreeFeatureBase
 ---@field enabled?     boolean
 ---@field show_target? boolean  Also show the link's target after the sign (default false).
 ---@field target_hl?   string   Highlight group for the target text (default "Comment").
@@ -534,7 +545,7 @@
 
 -- ── broken_link_notify ────────────────────────────────────────────────────────
 
----@class FiletreeBrokenLinkNotifyConfig
+---@class FiletreeBrokenLinkNotifyConfig : FiletreeFeatureBase
 ---@field enabled?  boolean  Warn when a just-opened buffer turns out to be a
 ---                          dangling symlink's target (default true). Opening one
 ---                          otherwise looks exactly like opening any other
@@ -546,7 +557,7 @@
 
 -- ── grep_in_dir ───────────────────────────────────────────────────────────────
 
----@class FiletreeGrepInDirConfig
+---@class FiletreeGrepInDirConfig : FiletreeFeatureBase
 ---@field enabled          boolean
 ---@field keymap           string?    Key in tree for grep with prompt (default "gr").
 ---@field keymap_cword     string?    Key in tree for grep cword (default nil, off).
@@ -558,7 +569,7 @@
 
 -- ── breadcrumbs ───────────────────────────────────────────────────────────────
 
----@class FiletreeBreadcrumbsConfig
+---@class FiletreeBreadcrumbsConfig : FiletreeFeatureBase
 ---@field enabled?   boolean
 ---@field mode?      "winbar"|"float"|"statusline"  Display mode (default "winbar").
 ---@field separator? string   Part separator (default "  ").
@@ -577,7 +588,7 @@
 ---@field show   string?  Show clipboard  (default "P")
 ---@field clear  string?  Clear clipboard (default "X")
 
----@class FiletreeCopyMoveConfig
+---@class FiletreeCopyMoveConfig : FiletreeFeatureBase
 ---@field enabled?             boolean
 ---@field keymaps              FiletreeCopyMoveKeymaps?
 ---@field confirm?             boolean  Ask before paste (default false; see top-level `confirmations`).
@@ -588,7 +599,7 @@
 
 -- ── move ──────────────────────────────────────────────────────────────────────
 
----@class FiletreeMoveConfig
+---@class FiletreeMoveConfig : FiletreeFeatureBase
 ---@field enabled    boolean
 ---@field keymap     string?  Move current node / all marked nodes (default "M").
 ---@field use_safety boolean  Create a backup before moving (default true).
@@ -596,7 +607,7 @@
 
 -- ── find_files ────────────────────────────────────────────────────────────────
 
----@class FiletreeFindFilesConfig
+---@class FiletreeFindFilesConfig : FiletreeFeatureBase
 ---@field enabled          boolean
 ---@field keymap_tree      string?  Key inside tree buffer (default "f").
 ---@field keymap_pickers   string?  Key to force pickers.nvim specifically (default "tf").
@@ -609,7 +620,7 @@
 
 -- ── filter ────────────────────────────────────────────────────────────────────
 
----@class FiletreeFilterConfig
+---@class FiletreeFilterConfig : FiletreeFeatureBase
 ---@field enabled?         boolean
 ---@field keymap           string?  Key inside tree to enter filter mode (default "/").
 ---@field keymap_clear     string?  Key inside tree to clear an applied filter directly (default "<C-c>").
@@ -619,7 +630,7 @@
 
 -- ── rename_batch ──────────────────────────────────────────────────────────────
 
----@class FiletreeRenameBatchConfig
+---@class FiletreeRenameBatchConfig : FiletreeFeatureBase
 ---@field enabled?             boolean
 ---@field keymap               string?  Normal-mode key inside tree (default "<leader>rb").
 ---@field confirm?             boolean  Ask for confirmation before renaming (default false; see top-level `confirmations`).
@@ -630,7 +641,7 @@
 
 -- ── session ───────────────────────────────────────────────────────────────────
 
----@class FiletreeSessionConfig
+---@class FiletreeSessionConfig : FiletreeFeatureBase
 ---@field enabled        boolean
 ---@field auto_save      boolean  Save on VimLeavePre and tree BufHidden (default true).
 ---@field auto_restore   boolean  Restore on first FileType neo-tree/NvimTree (default true).
@@ -642,7 +653,7 @@
 ---@field text string
 ---@field hl   string
 
----@class FiletreeGitStatusConfig
+---@class FiletreeGitStatusConfig : FiletreeFeatureBase
 ---@field enabled?      boolean
 ---@field debounce_ms?  integer              Delay between write and re-query (default 300ms).
 ---@field show_ignored? boolean              Also show ignored files (default false).
@@ -657,12 +668,12 @@
 
 ---@class FiletreePreviewImageConfig
 ---@field backend FiletreeImageBackend  "auto" tries images.nvim → snacks → image.nvim → system (default "auto").
----@field float?  { width: number, height: number, viewport?: boolean }|false  <CR> opens images.nvim's zen float at this size (fractions of the editor; <S-Up>/<S-Down> in it step the size), with backend "auto"/"images.nvim" only; `viewport = false` opens it without zoom/pan/mouse/selection/save keys; false = the backend's own view (default { width = 0.66, height = 0.66, viewport = true }).
+---@field float?  { width: number, height: number, viewport?: boolean }|false  `<CR>` opens images.nvim's zen float at this size (fractions of the editor; <S-Up>/<S-Down> in it step the size), with backend "auto"/"images.nvim" only; `viewport = false` opens it without zoom/pan/mouse/selection/save keys; false = the backend's own view (default { width = 0.66, height = 0.66, viewport = true }).
 
 ---@class FiletreePreviewPdfConfig
 ---@field backend FiletreePdfBackend  "pdfport" tries pdfport.nvim, falls back to system (default "pdfport").
 
----@class FiletreePreviewConfig
+---@class FiletreePreviewConfig : FiletreeFeatureBase
 ---@field enabled?             boolean
 ---@field mode?                "buffer"|"float"         Preview target: "buffer" shows the file in the editor window (default); "float" uses a floating window.
 ---@field highlight?           boolean                  Syntax/treesitter highlighting in the preview (default true).
@@ -685,13 +696,13 @@
 
 -- ── ignore_list ───────────────────────────────────────────────────────────────
 
----@class FiletreeIgnoreListConfig
+---@class FiletreeIgnoreListConfig : FiletreeFeatureBase
 ---@field enabled boolean     Hide the ignore list (default true). Toggle with adapter's native hide-hidden keymap (e.g. `H` in neotree).
 ---@field names   string[]?   Basenames to hide. nil = built-in defaults (or lib.nvim list when available).
 
 -- ── file_watcher ─────────────────────────────────────────────────────────────
 
----@class FiletreeFileWatcherConfig
+---@class FiletreeFileWatcherConfig : FiletreeFeatureBase
 ---@field enabled          boolean
 ---@field debounce_ms      integer   Event debounce before refresh (default 500ms).
 ---@field watch_recursive  boolean   Watch subdirectories (default true).
@@ -699,7 +710,7 @@
 
 -- ── hooks_api ─────────────────────────────────────────────────────────────────
 
----@class FiletreeHooksApiConfig
+---@class FiletreeHooksApiConfig : FiletreeFeatureBase
 ---@field enabled boolean
 
 -- ── auto_resize ───────────────────────────────────────────────────────────────
@@ -708,7 +719,7 @@
 ---@field cols  integer  Minimum editor column count to activate this width.
 ---@field width integer  Tree window width to use.
 
----@class FiletreeAutoResizeConfig
+---@class FiletreeAutoResizeConfig : FiletreeFeatureBase
 ---@field enabled?     boolean
 ---@field breakpoints? FiletreeAutoResizeBreakpoint[]
 ---@field min_width?   integer  Absolute minimum (default 20).
@@ -722,7 +733,7 @@
 ---@field args    string[]? Extra args before path.
 ---@field keymap  string?   Optional tree keymap.
 
----@class FiletreeOpenWithConfig
+---@class FiletreeOpenWithConfig : FiletreeFeatureBase
 ---@field enabled  boolean
 ---@field keymap   string?              System-default open key (default "<leader>sm").
 ---@field scripts_in_terminal boolean?  A script (`.ps1`, `.sh`, ... see `term_run.runners`) is run in
@@ -732,7 +743,7 @@
 
 -- ── file_clipboard ────────────────────────────────────────────────────────────
 
----@class FiletreeFileClipboardConfig
+---@class FiletreeFileClipboardConfig : FiletreeFeatureBase
 ---@field enabled?        boolean
 ---@field keymap?         string    Copy the marked nodes (else the current one) to the OS clipboard as files (default "gy").
 ---@field preview_limit?  integer   Names listed in the notification (default 5).
@@ -749,7 +760,7 @@
 ---              `M.pick_open`). Falls back to the system viewer with no
 ---              prompt when pdfport.nvim is absent.
 
----@class FiletreePdfOpenConfig
+---@class FiletreePdfOpenConfig : FiletreeFeatureBase
 ---@field enabled         boolean
 ---@field default_mode    FiletreePdfOpenMode?  Mode for `keymap_open` (default "buffer"; falls back to system viewer when pdfport.nvim is absent).
 ---@field keymap_open     string|false?  Open the PDF under the cursor with `default_mode` (default "go").
@@ -760,7 +771,7 @@
 
 -- ── mdview_open ───────────────────────────────────────────────────────────────
 
----@class FiletreeMdviewOpenConfig
+---@class FiletreeMdviewOpenConfig : FiletreeFeatureBase
 ---@field enabled     boolean
 ---@field keymap_open string|false?  Open the markdown node under the cursor in mdview.nvim's browser preview (default "gM").
 
@@ -772,7 +783,7 @@
 ---@field output  string?   Created PDF path, when status == "ok".
 ---@field error   string?   Failure reason, when status == "error".
 
----@class FiletreePdfCreateConfig
+---@class FiletreePdfCreateConfig : FiletreeFeatureBase
 ---@field enabled     boolean
 ---@field keymap      string?   Create a PDF from the current node/marks/folder (default "gP").
 ---@field on_conflict "overwrite"|"suffix"|"error"?  Passed to pdfport.create() (default "suffix").
@@ -780,14 +791,14 @@
 
 -- ── compress ──────────────────────────────────────────────────────────────────
 
----@class FiletreeCompressConfig
+---@class FiletreeCompressConfig : FiletreeFeatureBase
 ---@field enabled   boolean
 ---@field keymap    string|false?  Compress the current node / marked nodes (default "gz").
 ---@field multiple  "ask"|"each"|"together"?  Several nodes: one zip each, one for all, or ask (default "ask").
 
 -- ── smart_rename ─────────────────────────────────────────────────────────────
 
----@class FiletreeSmartRenameConfig
+---@class FiletreeSmartRenameConfig : FiletreeFeatureBase
 ---@field enabled?             boolean
 ---@field keymap               string?   Key inside tree (default "r").
 ---@field use_safety?          boolean   Create safety backup before rename (default true).
@@ -799,7 +810,7 @@
 
 -- ── path_copy ────────────────────────────────────────────────────────────────
 
----@class FiletreePathCopyConfig
+---@class FiletreePathCopyConfig : FiletreeFeatureBase
 ---@field enabled?            boolean
 ---@field keymap_pick         string?  Opens format picker (default nil, off).
 ---@field keymap_abs          string|string[]|false|nil  Copy absolute path (default "[a"); a list binds several keys.
@@ -821,7 +832,7 @@
 
 -- ── live_search ──────────────────────────────────────────────────────────────
 
----@class FiletreeLiveSearchConfig
+---@class FiletreeLiveSearchConfig : FiletreeFeatureBase
 ---@field enabled?          boolean
 ---@field keymap            string?  Key to open live search (default "gs").
 ---@field match?            "name"|"path"  Match against filename or full path (default "name").
@@ -832,7 +843,7 @@
 
 -- ── node_info ────────────────────────────────────────────────────────────────
 
----@class FiletreeNodeInfoConfig
+---@class FiletreeNodeInfoConfig : FiletreeFeatureBase
 ---@field enabled?         boolean
 ---@field keymap           string|false?   Key inside tree (default "I"); false = no key.
 ---@field show_lines?      boolean   Show line count for files (default true).
@@ -842,14 +853,14 @@
 
 -- ── cheatsheet ────────────────────────────────────────────────────────────────
 
----@class FiletreeCheatsheetConfig
+---@class FiletreeCheatsheetConfig : FiletreeFeatureBase
 ---@field enabled boolean
 ---@field keymap  string?  Key inside tree (default "?"). No-op on the neotree adapter (native `?` already covers it via attach.lua).
 ---@field style?  string  Visual preset for the floating window, passed through to `ui.kit`'s theme system. The three names shared across this ecosystem (sessions.nvim, casedesk.nvim, ui.context, ...): `"classic"` (borderless), `"chip"` (flat, square-cornered), `"rounded_chip"` (bordered capsule) -- see `ui.kit.presets`. Any other `ui.kit.theme` preset name (built-in: `"solid"`, `"double"`, `"ascii"`, `"hacker"`, `"menu"`; or one registered via `ui.kit.theme.setup({presets=...})`) also works, passed straight through. Unset (default) applies no theme override at all, so a globally configured `ui.kit.theme.setup({default=...})` still wins.
 
 -- ── tree_traverse ─────────────────────────────────────────────────────────────
 
----@class FiletreeTreeTraverseConfig
+---@class FiletreeTreeTraverseConfig : FiletreeFeatureBase
 ---@field enabled?      boolean
 ---@field keymap_up     string?   Navigate to parent directory (default "-").
 ---@field keymap_down   string?   Set current dir as root (default "+").
@@ -860,13 +871,13 @@
 
 -- ── lua_require_copy ─────────────────────────────────────────────────────────
 
----@class FiletreeLuaRequireCopyConfig
+---@class FiletreeLuaRequireCopyConfig : FiletreeFeatureBase
 ---@field enabled   boolean
 ---@field keymap    string?   Key inside tree (default "rq").
 
 -- ── sort_cycle ───────────────────────────────────────────────────────────────
 
----@class FiletreeSortCycleConfig
+---@class FiletreeSortCycleConfig : FiletreeFeatureBase
 ---@field enabled          boolean
 ---@field keymap_cycle     string?   Next sort criterion: name, size, modified (default "<leader>so").
 ---@field keymap_reverse   string?   Reverse the current criterion (default "<leader>sO").
@@ -875,13 +886,13 @@
 
 -- ── spotlight_node ───────────────────────────────────────────────────────────
 
----@class FiletreeSpotlightNodeConfig
+---@class FiletreeSpotlightNodeConfig : FiletreeFeatureBase
 ---@field enabled   boolean
 ---@field keymap    string?   Key inside tree (default "<leader>sp").
 
 -- ── copy_file_list ────────────────────────────────────────────────────────────
 
----@class FiletreeCopyFileListConfig
+---@class FiletreeCopyFileListConfig : FiletreeFeatureBase
 ---@field enabled?         boolean
 ---@field keymap_files_abs string?   Copy absolute file paths (default "[f").
 ---@field keymap_files_rel string?   Copy relative file paths (default "]f").
@@ -893,7 +904,7 @@
 
 -- ── markdown_links ────────────────────────────────────────────────────────────
 
----@class FiletreeMarkdownLinksConfig
+---@class FiletreeMarkdownLinksConfig : FiletreeFeatureBase
 ---@field enabled            boolean
 ---@field keymap             string?  Markdown link for current node (default "ML").
 ---@field keymap_recursive   string?  Markdown links recursively (default "MR").
@@ -905,7 +916,7 @@
 
 -- ── smart_create ──────────────────────────────────────────────────────────────
 
----@class FiletreeSmartCreateConfig
+---@class FiletreeSmartCreateConfig : FiletreeFeatureBase
 ---@field enabled?             boolean
 ---@field keymap               string?   Key inside tree (default "a").
 ---@field auto_init_lua?       boolean   Dirs → create init.lua (default false).
@@ -918,7 +929,7 @@
 
 -- ── link_create ───────────────────────────────────────────────────────────────
 
----@class FiletreeLinkCreateConfig
+---@class FiletreeLinkCreateConfig : FiletreeFeatureBase
 ---@field enabled       boolean
 ---@field keymap        string?   Key inside tree to prompt for a link target (default nil, off —
 ---                                use `:Filetree symlink`). Symlink vs. hardlink is chosen at prompt
@@ -991,19 +1002,19 @@
 
 -- ── cursor_hide ───────────────────────────────────────────────────────────────
 
----@class FiletreeCursorHideConfig
+---@class FiletreeCursorHideConfig : FiletreeFeatureBase
 ---@field enabled  boolean  Hide block cursor while tree window is focused (uses winhighlight, not global Cursor hl).
 ---@field force_cursorline  boolean?  Force `'cursorline'` on for as long as the block cursor is hidden, restoring whatever it was on leave (default true). Without this, anything that turns `'cursorline'` off while the real cursor is hidden -- another plugin's own focus-tracking autocmd, a colorscheme reset, `:e`/`:bd` racing the hide -- leaves the tree with no visible position indicator at all until the window is closed and reopened.
 
 -- ── tree_reset ────────────────────────────────────────────────────────────────
 
----@class FiletreeTreeResetConfig
+---@class FiletreeTreeResetConfig : FiletreeFeatureBase
 ---@field enabled  boolean
 ---@field keymap   string?  Key in tree buffer (default "<Esc>"). Clears preview, filter, live-search, watcher quarantine, and search highlights.
 
 -- ── open_replace ──────────────────────────────────────────────────────────────
 
----@class FiletreeOpenReplaceConfig
+---@class FiletreeOpenReplaceConfig : FiletreeFeatureBase
 ---@field enabled?         boolean
 ---@field keymap           string?   Replace key in tree buffer (default "O"): opens over the editor window, the previous buffer stays listed.
 ---@field keymap_swap      string?   Swap key (default "<C-M-CR>"): also closes the focused buffer and takes its bufferline slot.
@@ -1014,7 +1025,7 @@
 
 -- ── open_variants ─────────────────────────────────────────────────────────────
 
----@class FiletreeOpenVariantsConfig
+---@class FiletreeOpenVariantsConfig : FiletreeFeatureBase
 ---@field enabled          boolean
 ---@field keymap_vsplit    string?  Open in a vertical split (default "sg").
 ---@field keymap_split     string?  Open in a horizontal split (default "sv").
@@ -1024,7 +1035,7 @@
 
 -- ── reveal_alt ────────────────────────────────────────────────────────────────
 
----@class FiletreeRevealAltConfig
+---@class FiletreeRevealAltConfig : FiletreeFeatureBase
 ---@field enabled  boolean
 ---@field keymap   string?  Key in tree buffer (default "B"). Reveals the alternate buffer (#) in the tree.
 
@@ -1035,7 +1046,7 @@
 ---@field variant? "v1"|"v2"                   Glyph variant within the family (default "v1").
 ---@field length?  "long"|"short"              Name length in `display_name` (default "long").
 
----@class FiletreeSourceSwitcherConfig
+---@class FiletreeSourceSwitcherConfig : FiletreeFeatureBase
 ---@field enabled?     boolean
 ---@field keymap_next? string|string[]|false   Key in tree buffer: next source, wrapping (default `"`).
 ---@field keymap_prev? string|string[]|false   Key in tree buffer: previous source (default `!`).
@@ -1045,7 +1056,7 @@
 
 -- ── tree_toggle (opt-in) ──────────────────────────────────────────────────────
 
----@class FiletreeTreeToggleConfig
+---@class FiletreeTreeToggleConfig : FiletreeFeatureBase
 ---@field enabled?          boolean  Default false: four global Alt keys are opt-in.
 ---@field reveal?           boolean  Reveal the current file when opening (default true).
 ---@field reveal_force_cwd? boolean  Re-root to the cwd when that file lies outside the tree (default true).
@@ -1058,13 +1069,13 @@
 
 -- ── close_on_open ─────────────────────────────────────────────────────────────
 
----@class FiletreeCloseOnOpenConfig
+---@class FiletreeCloseOnOpenConfig : FiletreeFeatureBase
 ---@field enabled?     boolean  Default true: close the tree after a file was opened from it.
 ---@field keymap_keep? string|string[]|false  Tree-buffer key (default "<C-CR>"): open like `<CR>` and keep the tree open; false turns it off.
 
 -- ── collapse_all ──────────────────────────────────────────────────────────────
 
----@class FiletreeCollapseAllConfig
+---@class FiletreeCollapseAllConfig : FiletreeFeatureBase
 ---@field enabled? boolean
 ---@field keymap?  string|string[]|false  Key in the tree buffer (default "W"): collapse every folder back to the root.
 
@@ -1092,7 +1103,7 @@
 ---@field page_down?   string|string[]|false  Half a page down (default "<C-d>").
 ---@field page_up?     string|string[]|false  Half a page up (default "<C-u>").
 
----@class FiletreeQuickpickConfig
+---@class FiletreeQuickpickConfig : FiletreeFeatureBase
 ---@field enabled?               boolean  Default false: two global leader keys and a mode that takes over the tree's keys are opt-in.
 ---@field keymap?                string|string[]|false  Global key: number the tree (default "<leader>;"). A count roots it that many folders above the file.
 ---@field keymap_cwd?            string|string[]|false  Global key: number the tree rooted at the cwd (default "<leader>:").
@@ -1111,7 +1122,7 @@
 
 -- ── buffer_save ───────────────────────────────────────────────────────────────
 
----@class FiletreeBufferSaveConfig
+---@class FiletreeBufferSaveConfig : FiletreeFeatureBase
 ---@field enabled          boolean
 ---@field keymap_adjacent  string?   Save last adjacent editor buffer (default "<C-s>").
 ---@field keymap_node      string?   Save buffer matching node under cursor (default "<M-s>").
@@ -1119,21 +1130,21 @@
 
 -- ── buffer_cycle ──────────────────────────────────────────────────────────────
 
----@class FiletreeBufferCycleConfig
+---@class FiletreeBufferCycleConfig : FiletreeFeatureBase
 ---@field enabled      boolean
 ---@field keymap_next  string?   Next buffer in adjacent editor window (default "<C-n>").
 ---@field keymap_prev  string?   Previous buffer in adjacent editor window (default "<C-p>").
 
 -- ── window_size_cycler ────────────────────────────────────────────────────────
 
----@class FiletreeWindowSizeCyclerConfig
+---@class FiletreeWindowSizeCyclerConfig : FiletreeFeatureBase
 ---@field enabled  boolean
 ---@field keymap   string?     Key in tree buffer (default "w").
 ---@field sizes    integer[]?  Width presets to cycle through (default { 30, 50, 15 }).
 
 -- ── open_in_fm ────────────────────────────────────────────────────────────────
 
----@class FiletreeOpenInFmConfig
+---@class FiletreeOpenInFmConfig : FiletreeFeatureBase
 ---@field enabled        boolean
 ---@field keymap         string?   Key in tree buffer (default "<leader>fm").
 ---@field command        string?   Override launch binary (auto-detected per OS by default).
@@ -1157,7 +1168,7 @@
 
 -- ── shell_run ─────────────────────────────────────────────────────────────────
 
----@class FiletreeShellRunConfig
+---@class FiletreeShellRunConfig : FiletreeFeatureBase
 ---@field enabled      boolean
 ---@field keymap       string?   Key in tree buffer (default "i").
 ---@field close_on_ok  boolean   Auto-close terminal when command exits 0 (default true).
@@ -1166,7 +1177,7 @@
 
 -- ── term_run ──────────────────────────────────────────────────────────────────
 
----@class FiletreeTermRunConfig
+---@class FiletreeTermRunConfig : FiletreeFeatureBase
 ---@field enabled?  boolean
 ---@field keymap?   string|false  Key in the tree buffer (default "<leader>.").
 ---@field backend?  "auto"|"terminal"|"cmdline"  Where the line goes: terminal.nvim, or `:!` on the

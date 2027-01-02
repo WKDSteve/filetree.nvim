@@ -7,10 +7,16 @@
 
 ---A node of the tree. `path` is what file actions and path decorators go by: a node that has one is a
 ---file or a folder in every source (a buffer, a changed file, a spec file), whatever supplied it.
----@class Filetree.Node : Lib.Tree.Node
----@field path? string absolute path, `/`-separated, drive letter upper case
----@field data? table belongs to the source; the tree never touches it. `data.chain` (string[]): the ids of the folders a merged line `a/b/c` stands for, outermost first. Read when the node is opened: `data.bufnr` (integer, the buffer to show instead of a file), `data.lnum` and `data.col` (1-based line, 0-based column to go to)
---- `hl`, `open`, `lazy` and `expandable` are declared on `Lib.Tree.Node` (lib.nvim).
+---
+---It is the node of `lib.nvim.tree`, which declares every field; what two of them mean here:
+---- `path`: absolute path, `/`-separated, drive letter upper case.
+---- `data`: belongs to the source; the tree never touches it. `data.chain` (string[]): the ids of the folders a merged line `a/b/c` stands for, outermost first. Read when the node is opened: `data.bufnr` (integer, the buffer to show instead of a file), `data.lnum` and `data.col` (1-based line, 0-based column to go to)
+---@alias Filetree.Node Lib.Tree.Node
+
+---The tree core with the two calls its own types leave out (lib.nvim has both).
+---@class Filetree.Tree : Lib.Tree
+---@field merge_children fun(self: Lib.Tree, id: any, list: Lib.Tree.Node[], opts?: { deep?: boolean }): Lib.Tree.Splice[]
+---@field reload fun(self: Lib.Tree, id: any, opts?: { deep?: boolean }): Lib.Tree.Splice[]
 
 ---What a source, a decorator or an action is called with.
 ---@class Filetree.Ctx

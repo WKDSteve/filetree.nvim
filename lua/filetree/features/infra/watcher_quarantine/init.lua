@@ -89,7 +89,7 @@ local function patch_notify()
   if S.original_notify then return end -- already patched
   -- an upvalue, not `S.original_notify`: that is cleared at the end, and who kept a reference to the
   -- wrapper (`local notify = vim.notify` in a module loaded meanwhile) still calls it
-  local original = vim.notify
+  local original = vim.notify --[[@as fun(msg: any, level?: integer, opts?: table)]]
   S.original_notify = original
   -- Replacing `vim.notify` is what this module is: the original is kept above
   -- and restored in `unpatch_notify`, and the wrapper only drops the EPERM

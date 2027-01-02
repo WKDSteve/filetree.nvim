@@ -19,7 +19,7 @@ local list = require("filetree.native.fs.list")
 
 local api = vim.api
 
----@type FiletreeAdapter
+---@class FiletreeNativeAdapter : FiletreeAdapter
 local M = { name = "native" }
 
 M.filetypes = { View.FILETYPE }
@@ -142,7 +142,7 @@ function M.get_visible_nodes(filter, bufnr)
   -- depth 0 is the root (or the head of a section): the label of the tree, not an entry of it
   for line = 1, view.tree:count() do
     if #out >= cap then break end
-    local row = view.tree:row(line)
+    local row = view.tree:row(line) --[[@as Lib.Tree.Row]]
     if row.depth > 0 and is_entry(row) then
       local node = to_node(row, line)
       if
@@ -400,7 +400,7 @@ function M.unsign_node(path)
   return unmark(sign_marks, path)
 end
 
----@param kind "name"|"size"|"mtime"
+---@param kind FiletreeSortKind
 ---@param descending? boolean
 ---@return boolean ok
 ---@return string? reason
@@ -411,7 +411,7 @@ function M.set_sort(kind, descending)
   return true, nil
 end
 
----@return { kind: "name"|"size"|"mtime", descending: boolean }?
+---@return { kind: FiletreeSortKind, descending: boolean }?
 function M.get_sort()
   local view = native.current()
   return view and vim.deepcopy(view.sort) or nil

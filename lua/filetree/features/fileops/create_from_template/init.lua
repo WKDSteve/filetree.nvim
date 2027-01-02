@@ -306,7 +306,8 @@ end
 ---@return boolean ok
 local function save_order(order)
   local path = order_file()
-  local safe, kerr = false, "it could not be read"
+  local safe = false
+  local kerr = "it could not be read" ---@type string?
   if not order_unread then
     local _
     safe, _, kerr = require("filetree.util.may_replace")(path, is_order)

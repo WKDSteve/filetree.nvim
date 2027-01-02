@@ -33,9 +33,9 @@ local M = {}
 ---@field entry Filetree.Source
 ---@field loaded table<string, true>  Ids of the folders that were read.
 ---@field private _alias table<string, string>  A folder inside a merged line -> the id of that line.
----@field private _chains table<string, string[]>  Listed folder -> the folders its listing put into `_alias`.
+---@field package _chains table<string, string[]>  Listed folder -> the folders its listing put into `_alias`.
 ---@field private _view Filetree.View
----@field private _unwatch table<string, fun()>?  Watched folder -> give the reference back; nil while not followed.
+---@field package _unwatch table<string, fun()>?  Watched folder -> give the reference back; nil while not followed.
 local Section = {}
 Section.__index = Section
 
@@ -46,7 +46,7 @@ function Section:id_of(path)
   return self._alias[path] or path
 end
 
----@private
+---@package
 ---@param dir string
 function Section:_watch_dir(dir)
   local held = self._unwatch
@@ -95,7 +95,7 @@ function Section:_nodes(dir, entries, loader)
   return nodes
 end
 
----@private
+---@package
 ---@return fun(node: Filetree.Node, cb: fun(list?: Filetree.Node[], err?: string))
 function Section:_loader()
   local loader
@@ -123,7 +123,7 @@ end
 
 ---The folder whose listing has to be read again when `dir` changed: `dir` itself, or, for a folder
 ---of a merged line, the folder that line stands in (the line may be another one now).
----@private
+---@package
 ---@param dir string
 ---@return string
 function Section:_stale(dir)

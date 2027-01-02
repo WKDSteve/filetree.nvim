@@ -144,6 +144,10 @@ end
 
 -- ── Internal ──────────────────────────────────────────────────────────────────
 
+---The own tree's decorator for the marks; nil on every other backend.
+---@type Filetree.Decorate.Paths|nil
+local _decor = nil
+
 ---`bufnr`, when given, is the tree buffer to redraw -- passed by the
 ---adapter's `on_render` bridge with the bufnr of whichever tree pass just
 ---rendered, so this redraws that one specifically instead of falling back to
@@ -154,10 +158,6 @@ end
 ---driven caller of `redraw()` elsewhere in this file), the ambient lookup is
 ---already correct -- those only ever run while actually on the tree's own tab.
 ---@param bufnr? integer
----The own tree's decorator for the marks; nil on every other backend.
----@type Filetree.Decorate.Paths|nil
-local _decor = nil
-
 local function redraw(bufnr)
   if not _adapter then return end
   if _decor then

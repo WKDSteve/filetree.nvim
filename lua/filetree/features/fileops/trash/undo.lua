@@ -1535,7 +1535,8 @@ local function swap(entry, done)
     local there = conflict.exists(target)
     if ok and there then return recycle.put(aside, recycled) end
     local why = tostring(err or ("nothing arrived at " .. target))
-    local back, back_err = false, "something else lies there now"
+    local back = false
+    local back_err = "something else lies there now" ---@type string?
     if not there then
       back, back_err = rename(aside, target)
     end

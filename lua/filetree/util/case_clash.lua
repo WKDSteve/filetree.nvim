@@ -112,7 +112,7 @@ end
 ---@param dst string
 ---@return boolean
 function M.is_alias(src, dst)
-  return norm(src) ~= norm(dst) and M.same_file(src, dst)
+  return norm(src) ~= norm(dst) and M.same_file(src, dst) == true
 end
 
 ---Ask the user how to handle a copy whose destination collides — only by

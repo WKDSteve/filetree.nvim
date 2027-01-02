@@ -64,7 +64,7 @@ setmetatable(M, {
 local options = { debounce_ms = 100, storm = 200, quiet_ms = 2000 }
 
 ---@class Filetree.Fs.Watch.Entry
----@field handle? uv_fs_event_t  A libuv handle, or:
+---@field handle? uv.uv_fs_event_t  A libuv handle, or:
 ---@field helper? integer  the generation of a watch of the helper process.
 ---@field refs integer
 ---@field error? string
@@ -75,7 +75,7 @@ local watchers = {}
 local released = {}
 ---@type table<string, true>  folders on a libuv handle only because the helper was still being checked
 local waiting = {}
----@type uv_timer_t|nil  looks for the end of that check
+---@type uv.uv_timer_t|nil  looks for the end of that check
 local waiting_timer = nil
 ---@type table<string, table<string, true>>  folder the helper watches -> the folders below it named to the helper
 local followed = {}
@@ -87,7 +87,7 @@ local next_id = 1
 local dirty = {}
 ---@type table<string, { n: integer, since: integer, last: integer, held: boolean }>
 local traffic = {}
----@type uv_timer_t|nil
+---@type uv.uv_timer_t|nil
 local timer = nil
 
 M.stats = { events = 0, reports = 0, quarantined = 0 }
@@ -250,7 +250,8 @@ local function open_helper(dir)
           )
         end)
       end
-      helper.drop(gen, "unwatch")
+      -- an answer comes after the request went out: `gen` is set
+      helper.drop(gen --[[@as integer]], "unwatch")
       to_handle()
       return false
     elseif kind == "lost" then
@@ -405,7 +406,7 @@ function M.watch(dir)
       end
     end
   end
-  local entry = watchers[dir]
+  local entry = watchers[dir] ---@type Filetree.Fs.Watch.Entry?
   if not entry then
     local err
     entry, err = open(dir)

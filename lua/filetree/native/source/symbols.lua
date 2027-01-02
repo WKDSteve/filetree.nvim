@@ -147,7 +147,8 @@ function M.at(nodes, lnum)
     local data = node.data
     if data and lnum >= data.first and lnum <= data.last then
       found = node.id
-      if type(node.children) == "table" then found = M.at(node.children, lnum) or found end
+      local kids = node.children
+      if type(kids) == "table" then found = M.at(kids, lnum) or found end
       -- symbols of one level do not overlap: the first that holds the line is the one
       break
     end
