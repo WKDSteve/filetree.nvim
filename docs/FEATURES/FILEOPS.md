@@ -10,7 +10,10 @@ read-only movement around it.
 a trailing `/` creates a directory, anything else a file, with parent
 directories created as needed. A new file is written right away, also when
 it is empty, and opened in an editor window; a name that already exists just
-opens that file and leaves its content alone. Afterwards the tree cursor is
+opens that file and leaves its content alone. An absolute path is taken as it
+stands and a leading `~/` is the home folder (`./~/x` for a folder of that
+name). Where nothing can be created (no permission, a file where a folder has to
+be, a name that is too long) the message says why. Afterwards the tree cursor is
 on what was created (for `a/b/c/`, on the outermost new folder `a`); with
 the cursor on a collapsed folder, that folder is opened first.
 

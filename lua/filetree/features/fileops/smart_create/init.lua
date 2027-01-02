@@ -125,6 +125,20 @@ end
 ---@return string|nil why  set when it was not written for another reason than the file existing
 local function create_with_content(filepath, lines)
   local existed = vim.uv.fs_stat(filepath) ~= nil
+  if not existed then
+    -- Asked before a window shows it: Neovim opens what it may not write read-only, which looks like the
+    -- answer "Open Read-Only" to a swap file, and a name that is too long as well.
+    local there, err, code = vim.uv.fs_lstat(filepath)
+    if not there and code ~= "ENOENT" then
+      return false,
+        ("not created (%s)"):format((tostring(err):gsub("^%u+: ", ""):gsub(": .*$", "")))
+    end
+    local dir = vim.fn.fnamemodify(filepath, ":h")
+    -- on Windows this tells nothing: a read-only folder can be written to
+    if vim.fn.has("win32") == 0 and not vim.uv.fs_access(dir, "W") then
+      return false, "not created (no permission to write in the folder)"
+    end
+  end
   local old = bufutil.find_by_path(filepath)
   local stale = not existed and old > 0 and vim.api.nvim_buf_is_loaded(old)
   if stale and vim.bo[old].modified then
@@ -141,7 +155,10 @@ local function create_with_content(filepath, lines)
     return false, "opened read-only (another Neovim has a swap file for it) — not created"
   end
   if #lines > 0 or stale then vim.api.nvim_buf_set_lines(0, 0, -1, false, lines) end
-  vim.cmd("write")
+  local written, err = pcall(vim.cmd.write)
+  if not written then
+    return false, ("not written (%s)"):format((tostring(err):gsub("^.-Vim%(write%):", "")))
+  end
   return true
 end
 
@@ -150,6 +167,7 @@ end
 ---@param filepath string
 ---@param lines string[]
 local function create_file(filepath, lines)
+  if require("filetree.util.open_literal").refuse_pipe(filepath) then return end
   local created, why = create_with_content(filepath, lines)
   if created then
     notify_created("file", filepath)
@@ -302,8 +320,11 @@ function M.create()
       local name = input:gsub("/?$", "") -- strip trailing slash for ops
 
       -- Relative names are created inside the parent dir; an absolute path (or
-      -- Windows drive path) is honoured as-is.
+      -- Windows drive path) is honoured as-is, and `~/` is the home folder as in
+      -- every other prompt: a folder named `~` in the project is never meant, and
+      -- whoever removes it in a shell removes their home. (`./~/x` is one.)
       local target
+      if name:match("^~/") then name = vim.fs.normalize(name, { expand_env = false }) end
       if name:match("^/") or name:match("^%a:/") then
         target = name
       else
@@ -323,9 +344,9 @@ function M.create()
         end
       elseif is_dir then
         -- Create directory
-        local ok = vim.fn.mkdir(target, "p")
-        if ok == 0 then
-          notify.error("Failed to create directory: " .. target)
+        local ok, why = require("filetree.util.make_dir")(target)
+        if not ok then
+          notify.error(("Not created: %s: %s"):format(path.relative(target), why))
           return
         end
         notify_created("directory", target)
@@ -337,8 +358,11 @@ function M.create()
         end
       else
         -- Create file — ensure parent directory exists
-        local dir = vim.fn.fnamemodify(target, ":h")
-        vim.fn.mkdir(dir, "p")
+        local ok, why = require("filetree.util.make_dir")(vim.fn.fnamemodify(target, ":h"))
+        if not ok then
+          notify.error(("Not created: %s: %s"):format(path.relative(target), why))
+          return
+        end
 
         local paste = false
         -- No question for a file that is there: it is only opened, whatever

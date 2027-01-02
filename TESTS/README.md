@@ -93,6 +93,7 @@ Everything CI runs, plus the manual pass it cannot.
 | [`compress_taken_name_spec.lua`](compress_taken_name_spec.lua) | unit: a zip does not take the place of one that another run is still writing or that appeared since the names were picked (no archiver is started) |
 | [`rename_batch_dry_run_spec.lua`](rename_batch_dry_run_spec.lua) | unit: a dry run of the batch rename keeps its buffer with the typed names |
 | [`smart_create_existing_folder_spec.lua`](smart_create_existing_folder_spec.lua) | unit: creating a folder that exists says so instead of "Created" |
+| [`smart_create_refused_spec.lua`](smart_create_refused_spec.lua) | unit: where nothing can be created (`a`, the folder `M` makes) the reason is said and nothing raises; `~/` is the home folder |
 | [`buffer_save_update_spec.lua`](buffer_save_update_spec.lua) | unit: with `force = false`, "Saved" is said only when something was written |
 | [`safety_backup_spec.lua`](safety_backup_spec.lua) | unit: the backups before a destructive operation: two of one name in one second, `max_backups` per file, the line of `:checkhealth` |
 | [`refs_unused_blind_spec.lua`](refs_unused_blind_spec.lua) | unit: a referrer that cannot be read and a provider that fails to plan leave a reference search incomplete: `refs unused`, the check before the trash and the assets of a deleted document offer nothing and name the file or provider |

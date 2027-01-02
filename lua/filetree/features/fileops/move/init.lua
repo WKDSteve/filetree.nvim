@@ -321,8 +321,9 @@ local function ensure_dir(dir, continue)
         notify.info("Move cancelled")
         return
       end
-      if vim.fn.mkdir(dir, "p") == 0 then
-        notify.error("Could not create " .. path.relative(dir))
+      local made, why = require("filetree.util.make_dir")(dir)
+      if not made then
+        notify.error(("Nothing moved, no folder %s: %s"):format(path.relative(dir), why))
         return
       end
       continue()

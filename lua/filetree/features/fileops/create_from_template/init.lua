@@ -521,7 +521,13 @@ local function create_from(tmpl_path, dest_path)
   -- A name typed with a subdirectory ("sub/x.lua" -- accepted by M.open)
   -- needs its parent to exist first: writefile() does not create it.
   local parent = vim.fn.fnamemodify(dest_path, ":h")
-  if vim.fn.isdirectory(parent) == 0 then vim.fn.mkdir(parent, "p") end
+  if vim.fn.isdirectory(parent) == 0 then
+    local made, why = require("filetree.util.make_dir")(parent)
+    if not made then
+      notify.error(("Could not write: %s: %s"):format(dest_path, why))
+      return false
+    end
+  end
 
   -- writefile() reports failure by THROWING (E482: missing parent, dest is a
   -- directory, permission), not by returning non-zero -- so an unguarded call
