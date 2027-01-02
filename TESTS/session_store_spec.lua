@@ -295,6 +295,29 @@ do
   adapter.expand_paths = nil
 end
 
+-- An entry of a hand-edited store that is none ------------------------------------------------
+do
+  expanded = { "a" }
+  session.clear_all()
+  session.save()
+  local mine = next(read_store(store))
+  for _, value in ipairs({ 5, true, "text", vim.NIL }) do
+    vim.fn.writefile({ vim.fn.json_encode({ [mine] = value, ["/other/project"] = value }) }, store)
+    session.setup(
+      { enabled = true, auto_save = false, auto_restore = false, max_sessions = 1 },
+      adapter
+    )
+    local said = vim.inspect(value)
+    local ok, err = pcall(session.restore)
+    check("restore: an entry that is " .. said .. " is nothing to restore", ok, err)
+    vim.wait(300)
+    ok, err = pcall(session.save)
+    check("... and a save replaces it, over the limit as well", ok, err)
+    local saved = read_store(store)[mine]
+    check("... with the state of the tree", type(saved) == "table", vim.inspect(saved))
+  end
+end
+
 vim.fn.stdpath = real_stdpath
 vim.fn.delete(data_dir, "rf")
 
