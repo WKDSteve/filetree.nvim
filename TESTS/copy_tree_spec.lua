@@ -56,4 +56,61 @@ ran, ok, err = pcall(copy_tree.copy, t.path("d"), t.path("in/the/way/d"))
 t.eq("a folder that cannot be made is a failure, not an error", { ran, ok }, { true, false })
 t.eq("... with a reason", type(err), "string")
 
+if vim.fn.has("win32") == 0 then
+  -- ── what cannot be read is no copy ──────────────────────────────────────────
+
+  if vim.uv.getuid() ~= 0 then
+    t.put("locked/x", { "X" })
+    t.put("holds/a", { "A" })
+    t.put("holds/locked/x", { "X" })
+    for _, rel in ipairs({ "locked", "holds/locked" }) do
+      assert(vim.uv.fs_chmod(t.path(rel), 0))
+    end
+    ran, ok, err = pcall(copy_tree.copy, t.path("locked"), t.path("locked2"))
+    t.eq("a folder that may not be listed is no empty folder", { ran, ok }, { true, false })
+    t.eq("... the reason says so", tostring(err):match("^%u+"), "EACCES")
+    t.eq("... and nothing is left behind", vim.uv.fs_stat(t.path("locked2")), nil)
+    ran, ok = pcall(copy_tree.copy, t.path("holds"), t.path("holds2"))
+    t.eq("... nor is one further down", { ran, ok }, { true, false })
+    for _, rel in ipairs({ "locked", "holds/locked" }) do
+      assert(vim.uv.fs_chmod(t.path(rel), 448))
+    end
+  end
+
+  -- ── the rights of a folder ──────────────────────────────────────────────────
+
+  local function mode(rel)
+    return ("%o"):format(assert(vim.uv.fs_stat(t.path(rel))).mode % 512)
+  end
+  t.put("private/inner/x", { "X" })
+  assert(vim.uv.fs_chmod(t.path("private/inner"), tonumber("500", 8)))
+  assert(vim.uv.fs_chmod(t.path("private"), tonumber("700", 8)))
+  ran, ok = pcall(copy_tree.copy, t.path("private"), t.path("private2"))
+  t.eq("a private folder is copied", { ran, ok, files("private2") }, { true, true, { "inner/x" } })
+  t.eq("... and stays private", mode("private2"), "700")
+  t.eq("... a read-only one in it as well", mode("private2/inner"), "500")
+  for _, rel in ipairs({ "private/inner", "private2/inner" }) do
+    vim.uv.fs_chmod(t.path(rel), 448)
+  end
+
+  -- ── a named pipe ────────────────────────────────────────────────────────────
+
+  vim.fn.mkdir(t.path("pipes"), "p")
+  if vim.fn.executable("mkfifo") == 1 then
+    vim.fn.system({ "mkfifo", t.path("pipes/p") })
+    -- reading it would hold this process for good: a child that is ended after a while tries it
+    local lua = ("lua io.stdout:write(tostring(select(2, require('filetree.util.copy_tree').copy(%q, %q))))"):format(
+      t.path("pipes"),
+      t.path("pipes2")
+    )
+    local argv = { vim.v.progpath, "--clean", "--headless", "--cmd" }
+    argv[#argv + 1] = "set rtp^="
+      .. vim.fn.escape(table.concat(vim.api.nvim_list_runtime_paths(), ","), " ")
+    vim.list_extend(argv, { "-c", lua, "-c", "qa!" })
+    local res = vim.system(argv, { timeout = 10000, text = true }):wait()
+    t.eq("a named pipe does not hold the copy", res.signal, 0)
+    t.eq("... it is refused", (res.stdout or ""):match("no regular file"), "no regular file")
+  end
+end
+
 t.finish("copy_tree_spec")

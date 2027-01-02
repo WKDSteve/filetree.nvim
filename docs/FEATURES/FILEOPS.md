@@ -85,6 +85,12 @@ tree cannot have one but a naive walk following links does not know that).
 An ordinary (non-link) directory or file still copies its actual content, as
 always.
 
+**What cannot be read is not copied.** A folder that may not be listed, or a
+file in it that may not be read, ends the copy of that item with the reason; it
+never counts as an empty folder. A named pipe or a device is refused as well,
+reading one would hold the editor. A copied folder keeps the access rights of
+its source (less what the umask takes away): a private one stays private.
+
 - **Module:** `lua/filetree/features/fileops/copy_move/`
 - **Keymaps:** `c` (copy), `x` (cut), `p` (paste)
 - **See also:** [Move](#move) (`M`) for the one-prompt variant

@@ -69,7 +69,7 @@ Everything CI runs, plus the manual pass it cannot.
 | [`refs_project.lua`](refs_project.lua) | not a spec: what the specs of moved code share -- a small project, a move with its references |
 | [`move_source_stays_spec.lua`](move_source_stays_spec.lua) | unit: a move to another file system that cannot remove the source is reported, not counted as a move (Linux) |
 | [`paste_overwrite_spec.lua`](paste_overwrite_spec.lua) | unit: "Overwrite" never costs a file that nothing takes the place of: pasting into the own folder, links, two items of one name, a failed copy, and a target with something mounted in it (Linux) |
-| [`copy_tree_spec.lua`](copy_tree_spec.lua) | unit: copying a folder (`util/copy_tree`): into itself, and where it may not |
+| [`copy_tree_spec.lua`](copy_tree_spec.lua) | unit: copying a folder (`util/copy_tree`): into itself, where it may not, one that may not be read, the rights of a folder, a named pipe |
 | [`rename_batch_spec.lua`](rename_batch_spec.lua) | unit: the batch rename: what is typed into its buffer is what happens on disk |
 | [`refs_moved_file_spec.lua`](refs_moved_file_spec.lua) | unit: a reference in a file that is moved in the same step as its target |
 | [`refs_own_imports_spec.lua`](refs_own_imports_spec.lua) | unit: the relative imports of a moved script or folder keep their targets |
