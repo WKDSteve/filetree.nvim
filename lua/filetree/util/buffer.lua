@@ -360,6 +360,26 @@ function M.relocate(old_path, new_path)
   return M.follow(M.plan_relocate(old_path, new_path))
 end
 
+---The buffers with unsaved changes that `close_for_path` would drop for these paths: for the question before a delete.
+---@param paths string[]
+---@return integer[]
+function M.unsaved_for_paths(paths)
+  local unsaved = vim.tbl_filter(function(bufnr)
+    return vim.bo[bufnr].modified and vim.api.nvim_buf_get_name(bufnr) ~= ""
+  end, vim.api.nvim_list_bufs())
+  if #unsaved == 0 then return {} end
+  local found, seen = {}, {}
+  for _, target in ipairs(paths) do
+    local below = relation_to(target, seen)
+    for i = #unsaved, 1, -1 do
+      if below(vim.api.nvim_buf_get_name(unsaved[i])) then
+        found[#found + 1] = table.remove(unsaved, i)
+      end
+    end
+  end
+  return found
+end
+
 ---Force-close every open buffer whose file is `path` (or, for a directory,
 ---nested anywhere under it) after that path has been sent to trash / deleted
 ---on disk, so no buffer lingers pointing at a file that no longer exists.
@@ -369,7 +389,7 @@ end
 ---left to save it back to, and leaving the buffer open just invites a confusing
 ---"E211: File no longer available" write later. (This matches the behavior of
 ---the neo-tree trash config this replaces.) Callers that want a softer policy
----should check `vim.bo[bufnr].modified` before trashing and prompt/skip.
+---should ask `unsaved_for_paths` before trashing and prompt/skip.
 ---
 ---Both `path` and every buffer name are normalized to forward slashes before
 ---comparison — a path sourced from a tree adapter's node.path can use a

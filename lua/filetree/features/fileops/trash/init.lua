@@ -227,6 +227,18 @@ local function summary_line(ok_count, total, gone)
   return gone > 0 and ("%s, %d deleted without it"):format(line, gone) or line
 end
 
+---@internal
+---What the question says about open buffers with unsaved changes: they are closed with the file, and `U` brings back
+---the file as it was saved last. nil when there is none.
+---@param paths string[]
+---@return string?
+local function unsaved_note(paths)
+  local count = #buffer.unsaved_for_paths(paths)
+  if count == 0 then return nil end
+  return count == 1 and "unsaved changes in an open buffer are lost"
+    or ("unsaved changes in %d open buffers are lost"):format(count)
+end
+
 ---Single-item y/N confirm for the SYNCHRONOUS `M.delete(path)` API path only
 ---(direct/programmatic callers, not the interactive `d` keymap — that goes
 ---through the nicer async `confirm_popup` below). Deliberately stays on the
@@ -238,7 +250,9 @@ end
 ---@param path string
 ---@return boolean confirmed
 local function confirm(path)
-  local answer = vim.fn.confirm(confirm_question(path), "&Yes\n&No", 2) -- native-prompt: M.delete answers synchronously (documented)
+  local unsaved = unsaved_note({ path })
+  local question = confirm_question(path, unsaved and (" (%s)"):format(unsaved))
+  local answer = vim.fn.confirm(question, "&Yes\n&No", 2) -- native-prompt: M.delete answers synchronously (documented)
   return answer == 1
 end
 
@@ -689,6 +703,8 @@ local function confirm_popup(path, cb, require_symlink)
 
   local function proceed()
     if pending > 0 or not incoming_refs or not deletable_assets then return end
+    local unsaved = unsaved_note({ path })
+    if unsaved then refs_note = refs_note and unsaved .. "; " .. refs_note or unsaved end
 
     vim.uv.update_time()
     local late = vim.uv.now() - pressed > LATE_MS
@@ -1333,12 +1349,15 @@ function M.delete_current(opts)
   for _, p in ipairs(paths) do
     checks[p] = asked_about_check(p)
   end
+  local unsaved = unsaved_note(paths)
   confirm_choice(
     string.format(
       is_permanent() and "Permanently delete %d items (cannot be undone)"
         or "Move %d items to trash",
       #paths
-    ) .. '\n"Delete all at once" does not check references.',
+    )
+      .. '\n"Delete all at once" does not check references.'
+      .. (unsaved and "\n" .. unsaved:gsub("^u", "U") .. "." or ""),
     { "Delete all at once", "Confirm individually", "Cancel" },
     function(choice)
       if choice == "Confirm individually" then

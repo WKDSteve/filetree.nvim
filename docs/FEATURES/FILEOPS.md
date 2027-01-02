@@ -254,7 +254,9 @@ for trash history. How far back that reaches is `features.trash.max_history`
 anything, since the history is a small JSON file. Marking multiple nodes and
 trashing them opens one batch confirmation instead of one prompt per
 file, and force-closes any open buffers backed by the deleted paths so
-they don't linger as edits-to-nowhere. Same progress indicator
+they don't linger as edits-to-nowhere. When one of them has unsaved changes
+the question says so: `U` brings back the file as it was saved last, not what
+was typed since. Same progress indicator
 as Copy / Move above, for both the "delete all at once" and "confirm
 each individually" batch paths.
 
