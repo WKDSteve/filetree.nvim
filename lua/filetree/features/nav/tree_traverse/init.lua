@@ -16,6 +16,7 @@ local chdir = require("lib.nvim.fs.chdir")
 ---Change the tree root and optionally sync cwd.
 ---@param path string   Absolute directory path to navigate to.
 ---@param show? boolean  Open a closed tree on it (for a backend whose `set_root` opens no window).
+---@return boolean? shown
 local function go_to(path, show)
   if not _adapter then return end
 
@@ -54,6 +55,7 @@ local function go_to(path, show)
   if mode and type(mode.notify_manual_root) == "function" then
     pcall(mode.notify_manual_root, path)
   end
+  return true
 end
 
 ---Navigate to the parent directory.
@@ -72,7 +74,10 @@ function M.up()
     return
   end
 
-  go_to(parent)
+  if go_to(parent) then
+    -- on the folder one comes from, as `-` of the own tree does
+    require("filetree.util.place_cursor").when_rendered(_adapter, root, { key = "tree_traverse" })
+  end
 end
 
 ---Navigate into the current directory node (set it as new root).

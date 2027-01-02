@@ -8,7 +8,8 @@ of these interact with.
 ## Tree Traverse
 
 `-` navigates up to the parent directory, `+` sets the directory under the
-cursor as the new tree root — via `adapter.set_root()` where supported,
+cursor as the new tree root. After `-` the cursor is on the folder you came
+from, so `+` goes back. Both work via `adapter.set_root()` where supported,
 falling back to `:cd` + `adapter.open_cwd()` otherwise. A manual re-root
 here is reported to `cwd_mode.notify_manual_root()` when that feature is
 active, so a `lock`/`project`/`tree_leads` policy moves its pin instead of
