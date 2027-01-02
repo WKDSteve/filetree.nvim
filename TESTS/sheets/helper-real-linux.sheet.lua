@@ -15,7 +15,7 @@ return {
   requires = {
     { lua = [[vim.fn.has("linux") == 1]], reason = "counts inotify watches" },
     {
-      lua = [[vim.trim(vim.env.NVIM_MACHINE_ROLE or ""):lower() ~= "workstation"]],
+      lua = [[not dofile(vim.fn.getcwd() .. "/TESTS/on_workstation.lua")]],
       reason = "nothing native runs on the workstation",
     },
     {

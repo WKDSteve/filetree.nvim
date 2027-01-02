@@ -77,7 +77,7 @@ local helper = require("filetree.native.fs.helper")
 
 -- The role of this machine, read before the cases below set their own.
 local machine_role = vim.env.NVIM_MACHINE_ROLE
-local on_workstation = vim.trim(machine_role or ""):lower() == "workstation"
+local on_workstation = dofile(root .. "/TESTS/on_workstation.lua")
 
 -- ── which program, and when none ───────────────────────────────────────────────
 do

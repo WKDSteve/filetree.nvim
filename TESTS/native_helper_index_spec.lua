@@ -40,7 +40,7 @@ local function na(why)
   finish()
 end
 
-if vim.trim(vim.env.NVIM_MACHINE_ROLE or ""):lower() == "workstation" then
+if dofile(root .. "/TESTS/on_workstation.lua") then
   return na("workstation: nothing native is started here")
 end
 local exe = vim.env.FILETREE_HELPER_TEST
