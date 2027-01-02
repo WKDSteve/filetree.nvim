@@ -23,7 +23,7 @@ local list = require("filetree.native.fs.list")
 local watch = require("filetree.native.fs.watch")
 local uv = vim.uv
 
-local base = list.norm(uv.fs_realpath(vim.fn.tempname():match("^(.*)[/\\]")))
+local base = list.norm(uv.fs_realpath(vim.fn.tempname():match("^(.*)[/\\]")) --[[@as string]])
 local root = ("%s/ft_watch_%d"):format(base, uv.hrtime() % 1e9)
 vim.fn.mkdir(root .. "/closed/deeper", "p")
 

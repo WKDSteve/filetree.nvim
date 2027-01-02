@@ -258,7 +258,7 @@ local function ask_no_trash(paths, results, cb)
   if #vim.api.nvim_list_uis() == 0 then return cb(false) end
   local lines, count = {}, { ["put back"] = 0, unsure = 0 }
   for i, path in ipairs(paths) do
-    local why = results[i].no_trash
+    local why = results[i].no_trash --[[@as "put back"|"unsure"]]
     count[why] = count[why] + 1
     if i <= MAX_NAMES then
       lines[i] = (require("filetree.util.path").relative(path):gsub("%c", "?"))
@@ -1121,7 +1121,7 @@ local function run_all_batched(paths, require_symlink)
   if prog then
     prog:update({ text = string.format("%d item(s)", #existing), current = 0, total = #existing })
   end
-  local before = vim.tbl_map(undo.before, existing)
+  local before = vim.tbl_map(undo.before, existing) --[=[@as Filetree.TrashUndo.Before[]]=]
   send(existing, function(results)
     local ok_count, gone = 0, 0
     local folders_of_buffers = {} -- for `close_for_path`, filled now that everything is gone

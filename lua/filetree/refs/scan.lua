@@ -308,7 +308,7 @@ end
 function M.spawn_rg(cmd, opts, on_done)
   ensure_leave_hook()
   -- Set before the spawn: `on_exit` may run before `vim.system` returns.
-  local obj
+  local obj ---@type vim.SystemObj?
   local exited = false
   cmd = require("filetree.util.start_argv")(cmd)
   local ok_spawn, spawned = pcall(vim.system, cmd, opts, function(result)
@@ -321,7 +321,7 @@ function M.spawn_rg(cmd, opts, on_done)
     end)
   end)
   if not ok_spawn then return false end
-  obj = spawned
+  obj = spawned --[[@as vim.SystemObj]]
   if not exited then live_rg[obj] = true end
   return true
 end
@@ -531,8 +531,10 @@ local function plain_listing(dir, walk)
   local files, errors = ftfs.collect_recursive(dir, "files", function(name)
     return prune[name] == true
   end)
-  for _, err in ipairs(walk and errors or {}) do
-    walk.problems[#walk.problems + 1] = err:match("^(.+): [^:]*$") or err
+  if walk then
+    for _, err in ipairs(errors or {}) do
+      walk.problems[#walk.problems + 1] = err:match("^(.+): [^:]*$") or err
+    end
   end
   return files, errors ~= nil
 end

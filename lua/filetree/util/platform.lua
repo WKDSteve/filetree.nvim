@@ -41,9 +41,9 @@ function M.current()
   -- lib.nvim.cross.platform.is() always resolves to one of these four
   -- (falling back to "linux" itself when nothing else matched), so there is
   -- no fifth case to compose locally.
-  local platform = cross_is() ---@type "windows"|"wsl"|"macos"|"linux"
+  local platform = cross_is()
   if platform == "macos" then return "mac" end
-  return platform
+  return platform --[[@as "windows"|"wsl"|"linux"]]
 end
 
 ---Return true when `name` is found in PATH.

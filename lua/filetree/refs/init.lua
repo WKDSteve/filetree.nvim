@@ -260,7 +260,7 @@ local SYNC_PLANS = 50
 ---Call this the moment the user triggers the action (while the files still
 ---exist), and perform the mutation inside `await`.
 ---@param paths string[]
----@param opts? { op?: "rename"|"move"|"delete"|"copy", mode?: "ask"|"auto"|"off", root?: string, cfg?: FiletreeRefsConfig, now_at?: string }
+---@param opts? FiletreeRefsPrefetchOpts
 ---@return { await: fun(cb: fun(result: FiletreeRefScanResult)) }
 function M.prefetch(paths, opts)
   opts = opts or {}

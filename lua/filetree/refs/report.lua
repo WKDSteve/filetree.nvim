@@ -78,7 +78,7 @@ end
 ---@return FiletreeRefsAsked
 local function asked_here()
   local win, buf = vim.api.nvim_get_current_win(), vim.api.nvim_get_current_buf()
-  local editor = win
+  local editor = win ---@type integer?
   if
     buffer.is_tree_buffer()
     or vim.bo[buf].buftype ~= ""
@@ -104,8 +104,12 @@ function M.jump(ref, asked)
   local ad = adapter()
   local win
   if asked and asked.editor then
-    win = asked.editor
-    if not vim.api.nvim_win_is_valid(win) or vim.api.nvim_win_get_buf(win) ~= asked.editor_buf then
+    local editor = asked.editor --[[@as integer]]
+    win = editor
+    if
+      not vim.api.nvim_win_is_valid(editor)
+      or vim.api.nvim_win_get_buf(editor) ~= asked.editor_buf
+    then
       notify.warn(
         ("not opened, the window it was asked in is closed or shows another buffer: %s:%d"):format(
           ref.file,
@@ -125,7 +129,7 @@ function M.jump(ref, asked)
     return
   end
   pcall(vim.api.nvim_win_set_cursor, 0, { ref.line, math.max((ref.col or 1) - 1, 0) })
-  pcall(vim.cmd, "normal! zz")
+  pcall(vim.cmd.normal, { "zz", bang = true })
 end
 
 ---@internal

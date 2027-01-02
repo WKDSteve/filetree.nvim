@@ -15,7 +15,7 @@ local _cfg = {}
 ---@type FiletreeAdapter?
 local _adapter = nil
 
----@type Ui.Kit.Surface|nil
+---@type Lib.UI.Kit.Surface|nil
 local _surf = nil
 local _last_path = nil
 

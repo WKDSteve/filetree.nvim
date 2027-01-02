@@ -63,8 +63,8 @@
 ---@field unsign_node? fun(path: string): boolean  Remove a previously placed sign marker.
 ---@field get_node_at_line? fun(bufnr: integer, linenr: integer): FiletreeNode?  Node rendered on a 0-based buffer line (nil for a line that renders no node, e.g. a root label or a message). `bufnr` must be the adapter's own tree buffer; a mismatch returns nil. netrw answers nil outside its thin listing (`liststyle` 0).
 ---@field collapse_all? fun(keep_path?: string): boolean, string?  Collapse every expanded folder in one redraw; `keep_path` keeps the folders on the way to that path open. Returns false plus a reason when it does not apply (the flat netrw/oil/mini.files listings: "not applicable: …") or failed. neo-tree and nvim-tree implement it (`features.nav.collapse_all`, `tree_toggle.collapse_on_toggle`).
----@field set_sort? fun(kind: "name"|"size"|"mtime", descending?: boolean): boolean, string?  Sort the tree by a criterion and keep the cursor on the same entry. Returns false plus a reason when the backend cannot be driven. Only the neo-tree adapter implements it (`features.nav.sort_cycle`).
----@field get_sort? fun(): { kind: "name"|"size"|"mtime", descending: boolean }?  The sort criterion in force. Implemented together with `set_sort`.
+---@field set_sort? fun(kind: FiletreeSortKind, descending?: boolean): boolean, string?  Sort the tree by a criterion and keep the cursor on the same entry. Returns false plus a reason when the backend cannot be driven. Only the neo-tree adapter implements it (`features.nav.sort_cycle`).
+---@field get_sort? fun(): { kind: FiletreeSortKind, descending: boolean }?  The sort criterion in force. Implemented together with `set_sort`.
 ---@field get_expanded_paths? fun(): string[]|nil  Absolute paths of the currently expanded directories, a parent before what is in it; nil when nothing is known (no tree yet). Implemented by the native and the neotree adapter.
 ---@field expand_paths? fun(paths: string[], on_done?: fun()): boolean, boolean?  Expand the given directories in addition to the expanded ones. A second `true` means they open in the background and `on_done` is called once afterwards; without it they are open on return and `on_done` is never called. Implemented together with `get_expanded_paths`.
 ---@field get_view? fun(): string|nil  Name of the view on screen ("files", "buffers", a view of registered sources). Only the native adapter implements it; a caller that stores "what the tree showed" asks for the function first.
@@ -75,6 +75,9 @@
 ---@field get_state? fun(bufnr?: integer): table?  Backend state of the tree showing `bufnr` (or of the ambient tree), never created on demand. Only the neo-tree adapter implements it; the filter uses it to drive neo-tree's own search on the tree that is actually live.
 ---@field install_reveal_guard? fun(): nil  Backend-specific guard against a reveal fighting the user's cursor; only the neo-tree adapter has one.
 ---@field on_render? fun(callback: fun(bufnr: integer?)): fun()  Subscribe `callback` to fire whenever the backend (re)renders its tree on its OWN schedule (not just filetree's BufEnter/BufWritePost dispatch) -- e.g. an async git-status fetch or a filesystem-watcher event. `callback` receives the bufnr of the tree that just rendered (nil if unresolvable); a subscriber should resolve per-node state from THAT bufnr (e.g. `get_node_at_line(bufnr, ...)`), not from a fresh ambient `get_bufnr()`, so a redraw of one tree is never decorated onto -- or silently dropped for -- a second tree simultaneously live on another tab. Returns an unsubscribe function. Needed by decorations drawn as extmarks (marks' checkmarks, link_marker's symlink signs), which a backend-initiated redraw wipes silently. Only the neo-tree adapter implements it; others degrade to redrawing on the buffer-lifecycle events only.
+
+---What a tree can be sorted by. "git" and "diagnostics" are the own tree's alone.
+---@alias FiletreeSortKind "name"|"size"|"mtime"|"git"|"diagnostics"
 
 ---@alias FiletreeAdapterName "neotree"|"nvimtree"|string
 

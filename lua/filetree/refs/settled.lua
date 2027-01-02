@@ -49,7 +49,7 @@ end
 ---one of `paths` is gone by the time the answer comes, `cb` is never called: a message says so, and
 ---`cancelled` is called instead. `await` asks once more, so the person can simply try again.
 ---@param paths string[]
----@param opts? { op?: "rename"|"move"|"delete"|"copy", mode?: "ask"|"auto"|"off", root?: string }
+---@param opts? FiletreeRefsPrefetchOpts
 ---@return { await: fun(cb: fun(result: FiletreeRefScanResult), cancelled?: fun(why: string)) }
 function M.prefetch(paths, opts)
   opts = opts or {}

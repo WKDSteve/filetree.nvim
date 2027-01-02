@@ -466,7 +466,7 @@ function M.plan(old_path, ctx)
   ---@return string|nil
   local function matches(path, spec, file)
     if ctx.is_dir then
-      if beside and pathutil.same(path, dir) and not means_directory(spec) then return nil end
+      if beside and pathutil.same(path, dir --[[@as string]]) and not means_directory(spec) then return nil end
       return resolves_to(path, old_path, true)
     end
     if not resolves_to(path, old_path, false) then return nil end

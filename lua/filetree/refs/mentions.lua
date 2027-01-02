@@ -188,7 +188,7 @@ function M.plain(s)
       else
         local escaped_char, upto = escape_at(s, i)
         if escaped_char then
-          text, last = escaped_char, upto
+          text, last = escaped_char, upto --[[@as integer]]
         end
       end
     else
@@ -349,15 +349,17 @@ local function chain(parts, gaps, braces)
     rx[#rx + 1] = filler:format(braces[2]) .. "\\s*[},]"
   end
 
+  -- `opened` and `closed` are asked only where there are braces
+  local room = braces or { 0, 0 }
   -- read backwards from the name: a pattern anchored at the end would be tried from every column
   local function opened(low, s)
-    local head = low:sub(math.max(1, s - braces[1] - 20), s - 1):reverse()
+    local head = low:sub(math.max(1, s - room[1] - 20), s - 1):reverse()
     local inside = head:match("^([^{}/,]*)[{/,]")
-    return inside ~= nil and #(inside:match("^(.-)%s*$")) <= braces[1]
+    return inside ~= nil and #(inside:match("^(.-)%s*$")) <= room[1]
   end
   local function closed(low, e)
-    local inside = low:sub(e + 1, e + braces[2] + 20):match("^([^{}/,]*)[},]")
-    return inside ~= nil and #(inside:match("^(.-)%s*$")) <= braces[2]
+    local inside = low:sub(e + 1, e + room[2] + 20):match("^([^{}/,]*)[},]")
+    return inside ~= nil and #(inside:match("^(.-)%s*$")) <= room[2]
   end
 
   ---Part by part, every place a match so far can end, each once: trying one choice after the other
@@ -726,7 +728,8 @@ end
 ---@return boolean
 local function same_file(a, b, real_b)
   if pathutil.same(a, b) then return true end
-  local real_a = real_b and uv.fs_realpath(a)
+  if not real_b then return false end
+  local real_a = uv.fs_realpath(a)
   return real_a ~= nil and pathutil.same(real_a, real_b)
 end
 
@@ -842,7 +845,7 @@ end
 local function each_hit(text, needle, on_hit)
   local s, e = text:find(needle, 1, true)
   while s do
-    on_hit(s, e)
+    on_hit(s, e --[[@as integer]])
     s, e = text:find(needle, s + 1, true)
   end
 end

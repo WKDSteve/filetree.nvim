@@ -80,7 +80,7 @@ local function resolve_theme()
   return CHIP_TO_THEME[canonical] or canonical
 end
 
----@type Ui.Kit.Surface|nil
+---@type Lib.UI.Kit.Surface|nil
 local _surf = nil
 
 ---@class FiletreeCheatsheetPage
@@ -287,14 +287,14 @@ local function build_other_page(buf)
       and not m.lhs:match("^<Plug>")
       and not m.lhs:match("^<SNR>")
     then
-      local desc = m.desc
+      local desc = m.desc ---@type string?
       if not desc or desc == "" then
         if m.callback then
           desc = "(lua function)"
         elseif m.rhs == nil or m.rhs == "" or m.rhs:lower() == "<nop>" then
           desc = "(disabled)"
         else
-          desc = m.rhs
+          desc = m.rhs --[[@as string]]
         end
       end
       -- A row is one buffer line: an rhs (or a desc) with a newline in it would

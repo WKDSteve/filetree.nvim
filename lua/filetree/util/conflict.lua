@@ -179,7 +179,8 @@ function M.replace(dst, write, src, cleared)
   elseif freed then
     local only_copy = M.exists(dst) and not M.exists(src)
     if M.exists(dst) and not only_copy then M.remove_existing(dst) end
-    local back, back_err = false, "the source is gone, what was written stays"
+    local back = false
+    local back_err = "the source is gone, what was written stays" ---@type string?
     if not only_copy then
       back, back_err = fsops.rename_file(aside, dst)
     end
@@ -231,7 +232,8 @@ function M.replace_async(dst, write, done, cleared)
         if ok then
           ok, err = false, "nothing arrived at " .. dst
         end
-        local back, back_err = false, "something else lies there now"
+        local back = false
+        local back_err = "something else lies there now" ---@type string?
         if not there then
           back, back_err = fsops.rename_file(aside, dst)
         end

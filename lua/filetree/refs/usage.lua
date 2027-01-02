@@ -235,7 +235,11 @@ end
 ---@param roots string[]
 ---@param cb fun(by_path: table<string, FiletreeRefUsage>, meta: FiletreeRefUsageMeta)
 function M.count_all(paths, roots, cb)
-  local by_path, meta, seen = nil, nil, {}
+  local first = true
+  -- both as the first root answers them
+  local by_path = {} ---@type table<string, FiletreeRefUsage>
+  local meta ---@type FiletreeRefUsageMeta
+  local seen = {}
   local keys = {}
   for _, path in ipairs(paths) do
     keys[path] = pathutil.key(path)
@@ -268,8 +272,8 @@ function M.count_all(paths, roots, cb)
 
   local function step(i)
     M.count(i == 1 and paths or below(roots[i]), { root = roots[i] }, function(found, m)
-      if not by_path then
-        by_path, meta = found, m
+      if first then
+        first, by_path, meta = false, found, m
         for path, usage in pairs(found) do
           for _, r in ipairs(usage.refs) do
             seen[table.concat({ path, r.file, r.line, r.col }, "\0")] = true

@@ -476,7 +476,8 @@ function M.run_key(view, lhs)
     if node and node.kind == "hidden" then
       notify.warn(require("filetree.native.sparse").sentence(node.label))
     else
-      notify.info(reason)
+      -- no action: the table says why
+      notify.info(reason --[[@as string]])
     end
     return
   end
@@ -615,7 +616,7 @@ function M.sync(view)
   local t = view.actions
   if not (t and buf and api.nvim_buf_is_valid(buf)) then return end
   view._feature_maps = view._feature_maps or {}
-  local maps = view._feature_maps
+  local maps = view._feature_maps --[[@as table<string, table>]]
   -- a mapping that is filetree's is a feature's: it becomes an entry of the table. Anything else that
   -- is not ours (the user's `adapter_keymaps`, another plugin) is foreign: that key stays as it is.
   local foreign = {}

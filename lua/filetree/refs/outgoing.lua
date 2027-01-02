@@ -113,7 +113,7 @@ end
 ---classifier (assets-folder + extension allowlist) and the incoming-safety
 ---recheck land on top of this and genuinely need to be async.
 ---@param path string
----@param opts? { root?: string, base?: string, env?: FiletreeRefEnvRoots, imports?: boolean }
+---@param opts? FiletreeOutgoingScanOpts
 ---  `imports`: the relative imports of code files, too.
 ---  `base` (default `path`): resolve a relative target against THIS file
 ---  instead of `path` — needed by `filetree.refs.own_links`, which scans a

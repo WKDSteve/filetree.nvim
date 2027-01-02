@@ -414,7 +414,8 @@ function M.native_keys(opts)
   local out = {}
   for _, row in ipairs(M.rows) do
     if row.native and (row.where ~= "global" or (opts and opts.global)) then
-      local list = type(row.native) == "table" and row.native or { row.native }
+      local own = row.native
+      local list = type(own) == "string" and { own } or own --[=[@as string[]]=]
       for _, key in ipairs(list) do
         out[key] = true
       end

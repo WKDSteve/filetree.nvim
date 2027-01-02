@@ -37,7 +37,7 @@ local M = {}
 ---@class Filetree.Pane
 ---@field name string  The name of the view.
 ---@field sources string[]
----@field tree Lib.Tree
+---@field tree Filetree.Tree
 ---@field cursor_id any  Where the cursor was when the view was last left.
 ---@field private _hooks Filetree.Pane.Hooks
 ---@field private _sections Filetree.Pane.Section[]
@@ -264,7 +264,7 @@ function Pane:build(keep)
     tree = tree_core.new({ root = hidden, hide_root = true })
   end
   built = tree
-  self.tree = tree
+  self.tree = tree --[[@as Filetree.Tree]]
   -- a section starts open (one that was closed before a build in place stays closed); a lazy root
   -- is asked for its children here
   for _, section in ipairs(self._sections) do
@@ -300,7 +300,7 @@ function Pane:open_nodes()
   local out = {}
   local tree = self.tree
   for i = 1, tree:count() do
-    local row = tree:row(i)
+    local row = tree:row(i) --[[@as Lib.Tree.Row]]
     local kind = type(row.id)
     if row.expanded and (kind == "string" or kind == "number") then out[#out + 1] = row.id end
   end
@@ -411,8 +411,9 @@ end
 ---@param list Filetree.Node[]
 function Pane:_reload_below(list)
   for _, child in ipairs(list) do
-    if type(child.children) == "table" then
-      self:_reload_below(child.children)
+    local kids = child.children
+    if type(kids) == "table" then
+      self:_reload_below(kids)
     elseif self._loaded[child.id] and self.tree:node(child.id) then
       self:_reload(child.id)
     end
@@ -426,15 +427,16 @@ end
 ---@param node Filetree.Node  The node as the source hands it over now.
 function Pane:_resync(id, node)
   local tree = self.tree
-  if type(node.children) == "table" then
+  local kids = node.children
+  if type(kids) == "table" then
     -- the whole subtree came with the node: mixed in level by level, what is open stays open
-    self:_apply(tree:merge_children(id, node.children, { deep = true }))
-    self:_reload_below(node.children)
+    self:_apply(tree:merge_children(id, kids, { deep = true }))
+    self:_reload_below(kids)
   elseif self._loaded[id] then
     -- the node of the tree asks through the loader of its newest twin
     local kept = tree:node(id)
-    if kept and kept ~= node and type(node.children) == "function" then
-      kept.children = node.children
+    if kept and kept ~= node and type(kids) == "function" then
+      kept.children = kids
     end
     self:_reload(id)
   end

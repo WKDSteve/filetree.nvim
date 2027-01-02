@@ -49,7 +49,7 @@ end
 ---@param out string        Absolute path of the zip to write.
 ---@param sources string[]
 ---@return string[]? cmd
----@return string|string?  cwd, or the reason there is no command
+---@return string? where  The working directory of `cmd` (nil: any), or the reason there is none.
 function M.build(tool, out, sources)
   if #sources == 0 then return nil, "nothing to compress" end
   if tool.kind == "zip" then

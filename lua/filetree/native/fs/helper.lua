@@ -74,7 +74,7 @@ M.RELEASES = "https://github.com/WKDSteve/filetree.nvim/releases/latest/download
 ---@param uname? { sysname: string, machine: string }  Default: this machine (specs pass others).
 ---@return string|nil
 function M.asset_name(uname)
-  uname = uname or uv.os_uname()
+  uname = (uname or uv.os_uname()) --[[@as { sysname: string, machine: string }]]
   local os_name = ({ Windows_NT = "windows", Linux = "linux", Darwin = "macos" })[uname.sysname]
   local arch = ({
     x86_64 = "x86_64",

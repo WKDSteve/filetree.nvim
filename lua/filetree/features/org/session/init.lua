@@ -276,7 +276,8 @@ local function store(key, snap, answered)
   end
   -- The tree shows a part of what is being restored: the store has all of it.
   if _restoring and _restoring.key == key and vim.uv.hrtime() < _restoring.till then return end
-  local before = _sessions[key]
+  ---@cast _adapter -? every caller has looked
+  local before = _sessions[key] ---@type FiletreeSessionEntry?
   if type(before) ~= "table" or before.adapter ~= _adapter.name then before = nil end
   if
     before
@@ -380,6 +381,7 @@ end
 ---@internal
 ---@param entry table  One project of the store.
 local function restore_view(entry)
+  ---@cast _adapter -? both callers have looked
   _restoring = nil
   local winid = _adapter.get_winid and _adapter.get_winid() or -1
   if winid <= 0 or not vim.api.nvim_win_is_valid(winid) then return end
@@ -407,6 +409,7 @@ local function restore_key(key, gen)
   local entry = _sessions[key]
   if type(entry) ~= "table" then return end
 
+  ---@cast _adapter -? `M.restore` has looked
   -- Only restore if adapter matches
   if entry.adapter and entry.adapter ~= _adapter.name then return end
 

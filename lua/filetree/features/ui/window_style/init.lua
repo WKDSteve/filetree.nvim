@@ -34,7 +34,7 @@ local au = require("filetree.util.autocmd")
 local tree_attach = require("filetree.util.tree_attach")
 local M = {}
 
----@class FiletreeWindowStyleConfig
+---@class FiletreeWindowStyleConfig : FiletreeFeatureBase
 ---@field enabled?            boolean
 ---@field statusline?         boolean
 ---@field highlights_isolate? boolean

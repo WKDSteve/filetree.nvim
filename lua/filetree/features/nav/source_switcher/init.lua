@@ -195,7 +195,7 @@ end
 ---(see `lib.nvim.ui.nerd_font`'s own module doc) -- and to "common"
 ---otherwise, so a tree with no declared Nerd Font gets the ASCII-bracket
 ---icons instead of glyphs that render as tofu boxes.
----@param opts { family?: string, variant?: string, length?: string }|nil
+---@param opts FiletreeSourceSwitcherIcons|nil
 ---@return string family, string variant, string length
 local function icon_opts(opts)
   local o = opts or _cfg.icons or {}
@@ -208,7 +208,7 @@ end
 
 ---The icon glyph for a source.
 ---@param source string
----@param opts { family?: string, variant?: string }|nil  defaults to the feature's `icons`
+---@param opts FiletreeSourceSwitcherIcons|nil  defaults to the feature's `icons`
 ---@return string
 function M.icon(source, opts)
   local family, variant = icon_opts(opts)
@@ -219,7 +219,7 @@ end
 ---The ` <icon> <Name>` string for neo-tree's `source_selector`.
 ---A source the table does not know is shown by its own name.
 ---@param source string
----@param opts { family?: string, variant?: string, length?: string }|nil
+---@param opts FiletreeSourceSwitcherIcons|nil
 ---@return string
 function M.display_name(source, opts)
   local family, variant, length = icon_opts(opts)
@@ -231,7 +231,7 @@ end
 ---`{ { source = ..., display_name = ... }, ... }` for a list of sources --
 ---the shape `source_selector.sources` takes.
 ---@param sources string[]
----@param opts { family?: string, variant?: string, length?: string }|nil
+---@param opts FiletreeSourceSwitcherIcons|nil
 ---@return { source: string, display_name: string }[]
 function M.display_names(sources, opts)
   local out = {}
@@ -323,7 +323,8 @@ function M.sources()
       return spec.name
     end, native_views())
   end
-  if type(_cfg.sources) == "table" and #_cfg.sources > 0 then return vim.deepcopy(_cfg.sources) end
+  local own = _cfg.sources
+  if type(own) == "table" and #own > 0 then return vim.deepcopy(own) end
   local configured = configured_sources()
   if configured then return vim.deepcopy(configured) end
   local out = { "filesystem", "buffers", "git_status", "document_symbols" }

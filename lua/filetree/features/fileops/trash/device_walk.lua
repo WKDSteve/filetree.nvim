@@ -34,7 +34,7 @@ local MAX_WHY = 300
 ---@param folder string
 ---@param dev integer
 ---@param windows boolean
----@param into string[]
+---@param into (string|false)[]
 ---@return string? why
 local function look(fs, folder, dev, windows, into)
   local scan, scan_err = fs.fs_scandir(folder)
@@ -193,7 +193,9 @@ end
 ---@param done fun(why: string?)
 ---@return fun(why: string) cancel  Ends a check that is still running; nothing happens after the answer.
 function M.walk_async(root, dev, windows, done)
-  local folders, at = { root }, 1
+  ---@type (string|false)[]
+  local folders = { root }
+  local at = 1
   local started = uv.hrtime()
   local answered = false
   local function answer(why)
@@ -207,7 +209,7 @@ function M.walk_async(root, dev, windows, done)
     local from, count = uv.hrtime(), 0
     while at <= #folders do
       if count >= M.SLICE_FOLDERS or (uv.hrtime() - from) / 1e6 >= M.SLICE_MS then return false end
-      local why = look(uv, folders[at], dev, windows, folders)
+      local why = look(uv, folders[at] --[[@as string]], dev, windows, folders)
       if why then return true, why end
       folders[at] = false -- not needed any more
       at, count = at + 1, count + 1
