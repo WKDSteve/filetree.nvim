@@ -272,6 +272,29 @@ local moved_to = line_name()
 settle_all()
 eq("a cursor the user moved is not pulled back", line_name(), moved_to)
 
+-- ... also when that is the line it was on before the create: pulled away from there, a second `a`
+-- created in the folder of the first one.
+for _, mode in ipairs({ "node", "line" }) do
+  restore = mode
+  on_file()
+  answer = "back_" .. mode .. "/"
+  smart_create.create()
+  vim.wait(1500, function()
+    return line_name() == "back_" .. mode
+  end, 10)
+  vim.wait(200)
+  vim.api.nvim_set_current_win(tree_win)
+  local home = line_of("f.txt")
+  vim.api.nvim_feedkeys(home .. "G", "tx", false)
+  eq(mode .. ": a key moved the cursor", vim.api.nvim_win_get_cursor(tree_win)[1], home)
+  settle_all()
+  eq(
+    mode .. ": back on the node it came from, the cursor stays",
+    vim.api.nvim_win_get_cursor(tree_win)[1],
+    home
+  )
+end
+
 -- Nested: the new folders under the first one show up collapsed in a real
 -- tree, so the cursor goes to the outermost new one.
 on_file()

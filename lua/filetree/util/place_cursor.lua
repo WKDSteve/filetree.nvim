@@ -18,7 +18,7 @@ M.DELAYS_MS = { 60, 120, 240, 480 }
 
 ---@class FiletreePlaceCursorOpts
 ---@field anchor? integer  Tree cursor line when the operation started. When set, give up as soon as the cursor is somewhere else: either the tree plugin focused the node itself or the user moved on.
----@field hold? FiletreePlaceCursorHold  Where the tree cursor was when a REFRESH was started (`smart_create`). A refresh puts the cursor back where it was when it renders -- possibly after the cursor was already placed (the path was in the tree before the refresh drew). neo-tree puts it back on the same LINE (it saves `lnum`), other trees on the same NODE. So the cursor is not left after the first hit: through the whole schedule, a cursor found back on that line or that node is placed again; one found anywhere else but the path means the user moved, and that ends it.
+---@field hold? FiletreePlaceCursorHold  Where the tree cursor was when a REFRESH was started (`smart_create`). A refresh puts the cursor back where it was when it renders -- possibly after the cursor was already placed (the path was in the tree before the refresh drew). neo-tree puts it back on the same LINE (it saves `lnum`), other trees on the same NODE. So the cursor is not left after the first hit: through the whole schedule, a cursor found back on that line or that node is placed again; one found anywhere else but the path means the user moved, and that ends it. So does any key typed in the tree window.
 ---@field delays? integer[]  Retry schedule in ms (default `M.DELAYS_MS`).
 ---@field key? string  Calls with the same key replace each other: a second create within the schedule ends the first one's retries, which would otherwise pull the cursor back to the first path.
 
@@ -29,6 +29,13 @@ M.DELAYS_MS = { 60, 120, 240, 480 }
 --- The latest call per `opts.key`.
 ---@type table<string, table>
 local latest = {}
+
+---The listener for the keys typed while a `hold` is on.
+local KEYS = vim.api.nvim_create_namespace("filetree.place_cursor")
+
+--- The call that listener belongs to.
+---@type FiletreePlaceCursorOpts?
+local holding
 
 ---@internal
 ---@param winid integer
@@ -43,8 +50,12 @@ end
 ---@param path string
 ---@param opts FiletreePlaceCursorOpts
 ---@param attempt integer
+---@return boolean? again  Whether it looks once more.
 local function try(adapter, path, opts, attempt)
   if opts.key and latest[opts.key] ~= opts then return end
+  -- A key was pressed in the tree since: the cursor is where the user wants it, also when that is the line it
+  -- was on before. Pulled away from there, the next `a` created in the wrong folder.
+  if opts.hold and holding ~= opts then return end
   local a = type(adapter) == "function" and adapter() or adapter
   if
     type(a) ~= "table"
@@ -72,8 +83,28 @@ local function try(adapter, path, opts, attempt)
   local delay = (opts.delays or M.DELAYS_MS)[attempt]
   if not delay then return end
   vim.defer_fn(function()
-    try(adapter, path, opts, attempt + 1)
+    if not try(adapter, path, opts, attempt + 1) and holding == opts then
+      holding = nil
+      vim.on_key(nil, KEYS)
+    end
   end, delay)
+  return true
+end
+
+---@internal
+---Let go of the cursor with the first key typed in the tree.
+---@param adapter FiletreeAdapter|fun(): FiletreeAdapter?
+---@param opts FiletreePlaceCursorOpts
+local function watch_keys(adapter, opts)
+  holding = opts
+  vim.on_key(function(_, typed)
+    if not typed or typed == "" then return end
+    local a = type(adapter) == "function" and adapter() or adapter
+    local winid = type(a) == "table" and a.get_winid and a.get_winid() or -1
+    if vim.api.nvim_get_current_win() ~= winid then return end
+    holding = nil
+    vim.on_key(nil, KEYS)
+  end, KEYS)
 end
 
 ---Move the tree cursor onto `path` now if it is rendered, otherwise as soon as
@@ -85,7 +116,11 @@ end
 function M.when_rendered(adapter, path, opts)
   opts = vim.tbl_extend("force", {}, opts or {})
   if opts.key then latest[opts.key] = opts end
-  try(adapter, path, opts, 1)
+  if opts.hold then watch_keys(adapter, opts) end
+  if not try(adapter, path, opts, 1) and holding == opts then
+    holding = nil
+    vim.on_key(nil, KEYS)
+  end
 end
 
 return M
